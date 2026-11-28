@@ -35,17 +35,66 @@ import type { AssistantMood } from "@/components/workspace/assistant-robot";
 import type { AssistantPlan } from "@/lib/assistant-plan";
 import type { AssistantGuide } from "@/lib/assistant-tools";
 
-function getSuggestions(networkMode: "mainnet" | "testnet"): string[] {
+function getSuggestions(
+  networkMode: "mainnet" | "testnet",
+  inputText = "",
+  messages: ChatMessage[] = [],
+): string[] {
   const isTestnet = networkMode === "testnet";
+  const typed = inputText.trim().toLowerCase();
+  const lastMsg = messages.length > 1 ? messages[messages.length - 1]?.content?.toLowerCase() || "" : "";
+  const ctx = typed || lastMsg;
+
+  if (/\b(swap|convert|exchange|eurc|cirbtc)\b/i.test(ctx)) {
+    return [
+      "Swap 1 USDC to EURC",
+      "Swap 5 USDC to cirBTC",
+      "Swap 10 EURC to USDC",
+      "Show my balances",
+    ];
+  }
+
+  if (/\b(bridge|cctp|cross-?chain|base|arbitrum|optimism|ethereum|solana)\b/i.test(ctx)) {
+    return isTestnet
+      ? [
+          "Bridge 5 USDC from Arc Testnet to Base Sepolia",
+          "Bridge 5 USDC from Base Sepolia to Arc Testnet",
+          "Bridge 5 USDC from Arc Testnet to Ethereum Sepolia",
+          "Check transaction status",
+        ]
+      : [
+          "Bridge 5 USDC from Arc to Base",
+          "Bridge 10 USDC from Base to Arc",
+          "Bridge 5 USDC from Arc to Arbitrum",
+          "Check transaction status",
+        ];
+  }
+
+  if (/\b(send|pay|transfer|batch)\b|0x[a-f0-9]{4,}/i.test(ctx)) {
+    return [
+      "Send 1 USDC to 0x…",
+      "Show my balances",
+      "Check transaction status",
+      "How do I send USDC?",
+    ];
+  }
+
+  if (/\b(agent|8004|8183|escrow|register)\b/i.test(ctx)) {
+    return [
+      "Register an ERC-8004 Agent",
+      "Show my balances",
+      "What can you do?",
+    ];
+  }
+
   return [
-    "What can you do?",
     "Show my balances",
-    "How do I send USDC?",
-    "Register an ERC-8004 Agent",
+    "Swap 1 USDC to EURC",
     isTestnet
       ? "Bridge 5 USDC from Arc Testnet to Base Sepolia"
       : "Bridge 5 USDC from Arc to Base",
-    "Check transaction status",
+    "Send 1 USDC to 0x…",
+    "What can you do?",
   ];
 }
 
@@ -100,8 +149,11 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
     autoPilotEnabled,
     autoPilotMaxPerTx,
   } = usePilotStore();
-  const suggestions = useMemo(() => getSuggestions(networkMode), [networkMode]);
   const [input, setInput] = useState("");
+  const suggestions = useMemo(
+    () => getSuggestions(networkMode, input, messages),
+    [networkMode, input, messages],
+  );
   const [statusLine, setStatusLine] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const [replyId, setReplyId] = useState<string | null>(null);

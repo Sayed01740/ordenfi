@@ -142,7 +142,7 @@ async function runAnthropicAgentLoop(input: {
     for (let round = 0; round < 6; round++) {
       onEvent?.({
         type: "status",
-        message: `Claude reasoning (${activeModel}, round ${round + 1})…`,
+        message: "Kona is thinking…",
       });
 
       let lastErr = "";
@@ -349,7 +349,7 @@ async function runOpenAiCompatAgentLoop(input: {
     for (let round = 0; round < 6; round++) {
       onEvent?.({
         type: "status",
-        message: `Agent reasoning (${llm.provider}/${activeModel}, round ${round + 1})…`,
+        message: "Kona is thinking…",
       });
 
       let choice: (ChatMsg & { tool_calls?: ChatMsg["tool_calls"] }) | null =
@@ -579,7 +579,7 @@ export async function runSmartAgent(input: {
   if (money) {
     input.onEvent?.({
       type: "status",
-      message: "Building payment plan (estimate → confirm card)…",
+      message: "Preparing your plan…",
     });
     const local = await runAgentLoop(input);
 

@@ -112,7 +112,7 @@ export function WorkspaceAssistant({ requestChain, onSwitchNetwork, switchingNet
           avatar={visible ? <AssistantRobot mood={mood === "idle" && receiptReady ? "reply" : mood} docked guiding={guiding} receipt={receiptReady} signal={signal} /> : undefined}
           assistantName={identity.name}
           tools={visible ? (
-            <div role="region" aria-label="Assistant tools and live status" className="max-h-48 space-y-2 overflow-y-auto overscroll-contain border-b border-border px-4 py-2.5 scrollbar-thin sm:px-6 lg:max-h-60">
+            <div role="region" aria-label="Assistant tools and live status" className="max-h-44 space-y-1.5 overflow-y-auto overscroll-contain border-b border-white/[0.06] bg-white/[0.015] px-4 py-2 scrollbar-thin sm:px-5 lg:max-h-56">
               <AssistantToolbelt onGuide={showGuide} disabled={busy} />
               <AutopilotControl disabled={busy} />
               {networkConflict && (

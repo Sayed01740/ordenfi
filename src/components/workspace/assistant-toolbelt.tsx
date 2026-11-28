@@ -34,8 +34,8 @@ export function AssistantToolbelt({ onGuide, disabled }: { onGuide: (guide: Assi
   return (
     <div role="group" aria-label="Assistant quick actions" className="flex flex-wrap gap-1.5">
       {shortcuts.map(({ label, guide, icon: Icon }) => (
-        <Button key={guide} type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onGuide(guide)} className="min-h-10 gap-1.5 px-2.5 text-xs">
-          <Icon aria-hidden="true" className="size-3.5 text-accent" /> {label}
+        <Button key={guide} type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onGuide(guide)} className="h-8 rounded-full border-white/[0.08] bg-white/[0.02] gap-1.5 px-2.5 text-[11px] hover:border-accent/40 hover:bg-accent/10">
+          <Icon aria-hidden="true" className="size-3 text-accent" /> {label}
         </Button>
       ))}
     </div>

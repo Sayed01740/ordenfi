@@ -682,11 +682,28 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
         {isThinking ? "Agent working. Please wait." : !chatError && messages.at(-1)?.role === "assistant" ? `Agent message ${messages.length} is available in the conversation.` : ""}
       </p>
       <p role="alert" aria-atomic="true" className="sr-only">{chatError}</p>
-      <div className="ordenfi-chat-header flex items-center gap-3">
-        {avatar}
-        <div>
-          <h2>{!avatar && <Bot aria-hidden="true" className="h-4 w-4" />} {assistantName}</h2>
-          <p>{mood === "thinking" ? "Working on your request…" : "Plan first. Confirm in your wallet."}</p>
+      <div className="ordenfi-chat-header flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          {avatar}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2>{!avatar && <Bot aria-hidden="true" className="h-4 w-4" />} {assistantName}</h2>
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium leading-none ${
+                (walletChainId === 5042 || (walletChainId !== 5042002 && networkMode === "mainnet"))
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                  : "border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
+              }`}>
+                {(walletChainId === 5042 || (walletChainId !== 5042002 && networkMode === "mainnet")) ? "Arc Mainnet" : "Arc Testnet"}
+              </span>
+            </div>
+            <p className="truncate">
+              {mood === "thinking"
+                ? "Working on your request…"
+                : autoPilotEnabled
+                  ? `Auto-Pilot active · $${autoPilotMaxPerTx} USDC/tx cap`
+                  : "Plan first. Confirm in your wallet."}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -817,15 +834,15 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
         )}
       </div>
 
-      <div className="border-t border-border bg-card/60 p-2.5 sm:p-4 space-y-2.5 sm:space-y-3 shrink-0">
-        <div className="flex gap-1.5 sm:gap-2 overflow-x-auto scrollbar-thin [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:[scrollbar-width:thin] sm:[&::-webkit-scrollbar]:block pb-0.5">
+      <div className="border-t border-white/[0.06] bg-white/[0.015] p-2.5 sm:p-3.5 space-y-2 shrink-0">
+        <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-0.5">
           {suggestions.map((s) => (
             <button
               key={s}
               type="button"
               disabled={isThinking}
               onClick={() => send(s)}
-              className="shrink-0 rounded-md border border-border bg-muted/40 px-3 py-1.5 min-h-9 flex items-center justify-center text-xs text-foreground hover:text-accent hover:border-accent/40 transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50"
+              className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 min-h-8 flex items-center justify-center text-[11px] font-medium text-foreground/90 hover:text-accent hover:border-accent/40 hover:bg-accent/10 transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50"
             >
               {s}
             </button>
@@ -836,7 +853,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
             e.preventDefault();
             send(input);
           }}
-          className="flex items-end gap-2"
+          className="flex items-end gap-2 rounded-2xl border border-white/[0.1] bg-muted/70 px-3 py-2 focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/30 transition-colors"
         >
           <div className="relative flex-1">
             <label htmlFor="agent-message" className="sr-only">Message the AI Operator</label>
@@ -853,8 +870,8 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
               }}
               rows={2}
               disabled={isThinking}
-              placeholder="Ask Ordenfi to plan a move…"
-              className="w-full resize-none rounded-2xl border border-border bg-muted px-4 py-3.5 text-base sm:text-sm leading-relaxed text-foreground  placeholder:text-muted-foreground focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent disabled:opacity-60"
+              placeholder={autoPilotEnabled ? "Tell Kona what to swap, send, or bridge…" : "Ask Kona to swap, send, or bridge…"}
+              className="w-full resize-none bg-transparent px-1 py-1.5 text-base sm:text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-60"
             />
           </div>
           <Button
@@ -862,7 +879,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
             aria-label="Send message"
             size="icon"
             disabled={!input.trim() || isThinking}
-            className="h-11 w-11 shrink-0 rounded-2xl"
+            className="h-9 w-9 shrink-0 rounded-xl"
           >
             {isThinking ? (
               <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />
@@ -872,9 +889,13 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
           </Button>
         </form>
         <p id="agent-message-hint" className="sr-only">Enter to send. Shift+Enter for a new line.</p>
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-1">
-          <Zap className="h-3 w-3 text-accent" />
-          Requires wallet confirmation before execution
+        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground px-1">
+          <Zap className={`h-3 w-3 ${autoPilotEnabled ? "text-emerald-400" : "text-accent"}`} />
+          {autoPilotEnabled ? (
+            <span className="text-emerald-300/90">Auto-Pilot active · Agent Vault (up to ${autoPilotMaxPerTx} USDC/tx)</span>
+          ) : (
+            <span>Manual confirm · Wallet signs every move</span>
+          )}
         </div>
       </div>
 

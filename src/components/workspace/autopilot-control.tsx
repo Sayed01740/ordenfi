@@ -144,7 +144,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
   }
 
   return (
-    <div className="rounded-xl border border-border bg-background/70 px-3 py-2 text-xs">
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-1.5 text-xs">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -152,16 +152,21 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
           className="flex min-w-0 items-center gap-2 text-left"
         >
           <Bot aria-hidden="true" className={`size-3.5 shrink-0 ${autoPilotEnabled ? "text-emerald-400" : "text-muted-foreground"}`} />
-          <span className="truncate font-semibold text-foreground">Auto-Pilot</span>
+          <span className="truncate font-medium text-foreground">Auto-Pilot</span>
           <span
-            className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
+            className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
               autoPilotEnabled
                 ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
-                : "border-border bg-muted text-muted-foreground"
+                : "border-white/[0.08] bg-white/[0.04] text-muted-foreground"
             }`}
           >
             {autoPilotEnabled ? "ON" : "OFF"}
           </span>
+          {!autoPilotEnabled && !expanded && (
+            <span className="hidden truncate text-[11px] text-muted-foreground/80 sm:inline">
+              · Up to ${autoPilotMaxPerTx}/tx
+            </span>
+          )}
         </button>
 
         <button
@@ -174,7 +179,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
           className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
             autoPilotEnabled
               ? "border-emerald-400/50 bg-emerald-500/30"
-              : "border-border bg-muted"
+              : "border-white/[0.12] bg-muted"
           }`}
         >
           <span
@@ -186,7 +191,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
       </div>
 
       {(expanded || autoPilotEnabled) && (
-        <div className="mt-2 space-y-2 border-t border-border/70 pt-2 text-[11px] text-muted-foreground">
+        <div className="mt-2 space-y-2 border-t border-white/[0.06] pt-2 text-[11px] text-muted-foreground">
           {!autoPilotEnabled ? (
             <p>
               Off by default. Turn <strong className="text-foreground">ON</strong> to let Kona ask missing details and execute up to{" "}

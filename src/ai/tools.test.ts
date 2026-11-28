@@ -65,4 +65,25 @@ describe("money authorization (Phase 4)", () => {
     expect(result.ok).toBe(false);
     expect(result.summary).toMatch(/unknown tool/i);
   });
+
+  it("prepare_payment rejects missing amount, swap pair, or bridge chains", async () => {
+    const missingAmt = await executeTool("prepare_payment", { kind: "swap", token: "USDC", tokenOut: "EURC" }, { wallet: {} });
+    expect(missingAmt.ok).toBe(false);
+    expect(missingAmt.preview).toBeUndefined();
+
+    const missingPair = await executeTool("prepare_payment", { kind: "swap", amount: "5", token: "USDC" }, { wallet: {} });
+    expect(missingPair.ok).toBe(false);
+    expect(missingPair.preview).toBeUndefined();
+
+    const missingChains = await executeTool("prepare_payment", { kind: "bridge", amount: "10" }, { wallet: {} });
+    expect(missingChains.ok).toBe(false);
+    expect(missingChains.preview).toBeUndefined();
+  });
+
+  it("prepare_payment marks send without 0x recipient as non-executable", async () => {
+    const res = await executeTool("prepare_payment", { kind: "send", amount: "5" }, { wallet: {} });
+    expect(res.ok).toBe(true);
+    expect(res.preview?.canExecute).toBe(false);
+    expect(res.needsConfirm).toBe(false);
+  });
 });

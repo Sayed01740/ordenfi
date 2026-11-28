@@ -490,8 +490,17 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
         addMessage(finalMsg);
       }
 
-      // Auto-trigger wallet signature request when Kona produces an executable transaction plan (manual mode only)
-      const autoPreview = !sawError && !execute && !autoPilotEnabled ? finalMsg?.actionPreview : undefined;
+      // Auto-trigger wallet signature only when the user's prompt was explicit and the plan is complete
+      const parsedPrompt = (await import("@/ai/intent")).parseIntent(content);
+      const explicitMoneyPrompt =
+        parsedPrompt.type === "swap" ||
+        parsedPrompt.type === "bridge" ||
+        parsedPrompt.type === "send" ||
+        parsedPrompt.type === "route";
+      const autoPreview =
+        !sawError && !execute && !autoPilotEnabled && explicitMoneyPrompt
+          ? finalMsg?.actionPreview
+          : undefined;
       if (autoPreview?.canExecute && !autoPreview.executed && autoPreview.requiresWallet !== false && finalMsg) {
         const activeMeta = (await import("@/sdk/active-wallet")).getActiveWalletMeta();
         if (walletAddress || activeMeta?.address) {

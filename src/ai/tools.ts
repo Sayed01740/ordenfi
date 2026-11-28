@@ -529,16 +529,63 @@ export async function executeTool(
       }
 
       case "prepare_payment": {
-        const kind = String(args.kind || "send") as ActionPreview["type"];
-        const amount = String(args.amount || "50");
+        const kindRaw = String(args.kind || "").trim();
+        const kind = kindRaw as ActionPreview["type"];
+        const rawAmount = args.amount != null ? String(args.amount).trim() : "";
+        const parsedAmount = Number(rawAmount);
+        if (
+          kindRaw !== "register_agent" &&
+          (!rawAmount || !Number.isFinite(parsedAmount) || parsedAmount <= 0)
+        ) {
+          return {
+            ok: false,
+            summary:
+              "Missing amount. Ask the user how much they want to move before preparing a transaction.",
+          };
+        }
+
+        if (kind === "swap") {
+          const tokenInRaw = args.token != null ? String(args.token).trim() : "";
+          const tokenOutRaw = args.tokenOut != null ? String(args.tokenOut).trim() : "";
+          if (!tokenInRaw || !tokenOutRaw) {
+            return {
+              ok: false,
+              summary:
+                "Missing swap token pair (tokenIn and tokenOut). Ask the user which tokens they want to swap.",
+            };
+          }
+        }
+
+        if (kind === "bridge") {
+          const fromRaw = args.fromChain != null ? String(args.fromChain).trim() : "";
+          const toRaw = args.toChain != null ? String(args.toChain).trim() : "";
+          if (!fromRaw || !toRaw) {
+            return {
+              ok: false,
+              summary:
+                "Missing bridge source or destination chain. Ask the user which networks to bridge from and to.",
+            };
+          }
+        }
+
+        if (kind === "route") {
+          const fromRaw = args.fromChain != null ? String(args.fromChain).trim() : "";
+          if (!fromRaw) {
+            return {
+              ok: false,
+              summary:
+                "Missing source chain for route. Ask the user which network to bridge from.",
+            };
+          }
+        }
+
+        const amount = rawAmount || "0";
         const token = String(args.token || "USDC");
         const tokenOut = String(args.tokenOut || "EURC");
-        // Prefer explicit args; only default when missing (do not force Base→Arc)
+        // Prefer explicit args; only default when non-bridge fallback is needed
         const fromChain = args.fromChain
           ? asChain(args.fromChain, defaultPeer)
-          : kind === "bridge"
-            ? asChain(undefined, defaultPeer)
-            : asChain(args.fromChain, defaultPeer);
+          : asChain(undefined, defaultPeer);
         const toChain = args.toChain
           ? asChain(args.toChain, defaultArc)
           : asChain(undefined, defaultArc);
@@ -549,6 +596,9 @@ export async function executeTool(
         const recipientLabel = args.recipientLabel
           ? String(args.recipientLabel)
           : undefined;
+
+        const needsAddress =
+          (kind === "send" || kind === "route") && !recipient;
 
         const preview = buildPreviewFromKind({
           kind,
@@ -562,15 +612,16 @@ export async function executeTool(
           args,
         });
 
-        const needsAddress =
-          (kind === "send" || kind === "route") && !recipient;
+        if (needsAddress) {
+          preview.canExecute = false;
+        }
 
         return {
           ok: true,
           summary: needsAddress
             ? `Plan ready — paste a real 0x address for ${recipientLabel || "recipient"} before Confirm`
             : `Ready to confirm: ${preview.title}`,
-          needsConfirm: true,
+          needsConfirm: !needsAddress,
           preview,
           data: { ...preview, needsAddress },
         };

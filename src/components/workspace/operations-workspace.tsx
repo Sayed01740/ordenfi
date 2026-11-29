@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { WorkspaceAssistant } from "@/components/workspace/workspace-assistant";
 import { AssistantWorkspaceProvider } from "@/components/workspace/assistant-workspace-context";
-import { assistantNetworkConflict } from "@/lib/assistant-tools";
+import { assistantNetworkConflict, getKonaPageUrl, type KonaView } from "@/lib/assistant-tools";
+import { SWAP_HANDOFF_EVENT } from "@/lib/swap-handoff";
 import { ToolsWorkspace } from "@/components/panels/tools-workspace";
 import { TransactionProgress } from "@/components/tx/transaction-progress";
 import { LiveOperationPanel } from "@/components/tx/live-operation-panel";
@@ -12,12 +14,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { usePilotStore } from "@/store/pilot-store";
 import { cn, shortenAddress } from "@/lib/utils";
-import { ArrowRight, Globe, History, ExternalLink } from "lucide-react";
+import { ArrowRight, History, ExternalLink } from "lucide-react";
 import { executeBridgeRecovery, executeSend } from "@/lib/client-actions";
 import { parsePaymentRequest, type PaymentRequest } from "@/lib/payment-tools";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { CHAINS } from "@/lib/chains";
 import { isValidTxHash } from "@/lib/tx-verify";
 import { getInjectedProvider, switchToArcNetwork } from "@/sdk/wallet-adapter";
@@ -67,6 +68,12 @@ function getTxExplorerHref(tx: TransactionRecord): string | null {
   return explorer ? `${explorer}/tx/${tx.txHash}` : null;
 }
 
+function KonaPageSync({ onChange }: { onChange: (full: boolean) => void }) {
+  const full = useSearchParams().get("kona") === "full";
+  useEffect(() => onChange(full), [full, onChange]);
+  return null;
+}
+
 export function OperationsWorkspace() {
   const {
     transactions,
@@ -83,23 +90,51 @@ export function OperationsWorkspace() {
     loadServerTransactions,
     addMessage,
   } = usePilotStore();
-  const effectiveChainId =
-    walletChainId === 5042 || walletChainId === 5042002
-      ? walletChainId
-      : networkMode === "mainnet"
-        ? 5042
-        : 5042002;
-  const detectedMeta = getArcNetworkMeta(effectiveChainId);
   const [switchingNetwork, setSwitchingNetwork] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
   const active = transactions.find((t) => t.id === activeTxId) || transactions[0];
   const [guideOpen, setGuideOpen] = useState(false);
+  const [assistantView, setAssistantView] = useState<KonaView>("closed");
+  const workspaceView = useRef<Exclude<KonaView, "full">>("closed");
+  const enteredKonaPage = useRef(false);
   const [pendingTarget, setPendingTarget] = useState<"guide" | "tools" | null>(null);
   const [payRequest, setPayRequest] = useState<PaymentRequest | null>(null);
   const [payBusy, setPayBusy] = useState(false);
   const [payConfirm, setPayConfirm] = useState(false);
   const payAttempt = useRef(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const assistantFull = assistantView === "full";
+
+  const syncKonaPage = useCallback((full: boolean) => {
+    setAssistantView(full ? "full" : workspaceView.current);
+  }, []);
+
+  const changeAssistantView = useCallback((next: KonaView) => {
+    if (next === assistantView) return;
+    const url = new URL(window.location.href);
+    if (next === "full") {
+      enteredKonaPage.current = true;
+      window.history.pushState(null, "", getKonaPageUrl(url, true));
+    } else {
+      workspaceView.current = next;
+      if (assistantView === "full" && url.searchParams.get("kona") === "full") {
+        if (enteredKonaPage.current) window.history.back();
+        else window.history.replaceState(null, "", getKonaPageUrl(url, false));
+      }
+    }
+    setAssistantView(next);
+  }, [assistantView]);
+
+  useEffect(() => {
+    function revealSwap() {
+      if (assistantFull || (assistantView !== "closed" && window.matchMedia("(max-width: 1023px)").matches)) {
+        changeAssistantView("closed");
+        setPendingTarget("tools");
+      }
+    }
+    window.addEventListener(SWAP_HANDOFF_EVENT, revealSwap);
+    return () => window.removeEventListener(SWAP_HANDOFF_EVENT, revealSwap);
+  }, [assistantFull, assistantView, changeAssistantView]);
 
   useEffect(() => { if (walletAddress) { refreshBalances(); void loadServerTransactions(walletAddress); } }, [walletAddress, refreshBalances, loadServerTransactions]);
 
@@ -137,7 +172,7 @@ export function OperationsWorkspace() {
   }, []);
 
   useEffect(() => {
-    if (!pendingTarget || (pendingTarget === "guide" && !guideOpen)) return;
+    if (assistantFull || !pendingTarget || (pendingTarget === "guide" && !guideOpen)) return;
     const frame = requestAnimationFrame(() => {
       const target = document.getElementById(pendingTarget);
       if (!target?.getClientRects().length) return;
@@ -146,7 +181,7 @@ export function OperationsWorkspace() {
       setPendingTarget(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [pendingTarget, guideOpen]);
+  }, [pendingTarget, guideOpen, assistantFull]);
 
   async function retryActive() {
     if (active?.type !== "bridge" || !active.fromChain || !active.toChain) return;
@@ -214,37 +249,42 @@ export function OperationsWorkspace() {
   const paymentConflict = assistantNetworkConflict(payRequest?.chain, Boolean(walletAddress), walletChainId, networkMode);
 
   return (
-    <div className="operations-workspace">
-      <header className="operations-heading">
+    <div className="operations-workspace" data-kona-view={assistantView}>
+      <Suspense fallback={null}><KonaPageSync onChange={syncKonaPage} /></Suspense>
+      <header className="operations-heading" hidden={assistantFull}>
         <div>
           <h1>Your money. In order.</h1>
           <p>Swap, send, bridge, and track every move in one place.</p>
         </div>
-        <div role="group" aria-label="Network mode" className="operations-network">
-          <Globe aria-hidden="true" size={16} />
-          {(["mainnet", "testnet"] as const).map(mode => <button key={mode} type="button" aria-pressed={mode === "mainnet" ? detectedMeta.isMainnet : detectedMeta.isTestnet} disabled={switchingNetwork} onClick={() => void switchNetworkMode(mode)}>{mode === "mainnet" ? "Mainnet" : "Testnet"}</button>)}
-        </div>
       </header>
 
-      {payRequest && <div className="operations-payment-request">
+      {payRequest && <div className="operations-payment-request" hidden={assistantFull}>
         <span>Payment Request: <strong>{payRequest.amount} USDC</strong> · {payRequest.chain === "Arc_Mainnet" ? "Arc Mainnet" : "Arc Testnet"}{payRequest.to && <span className="ml-2 text-xs">to <code className="font-mono">{shortenAddress(payRequest.to, 4)}</code></span>}</span>
         <Button size="sm" disabled={!walletAddress || payBusy || Boolean(paymentConflict)} onClick={() => setPayConfirm(true)}>{payBusy ? "Signing…" : "Pay request"}</Button>
         {paymentConflict && <p role="status" className="basis-full text-xs text-warning">Switch to {paymentConflict.expected} to pay this request.</p>}
       </div>}
-      {payError && <p role="alert" className="mb-4 text-sm text-danger">{payError}</p>}
+      {payError && <p hidden={assistantFull} role="alert" className="mb-4 text-sm text-danger">{payError}</p>}
       <ConfirmDialog open={payConfirm && Boolean(payRequest)} title="Review payment request" summary={payRequest ? `Send ${payRequest.amount} USDC to ${payRequest.to} on ${payRequest.chain === "Arc_Mainnet" ? "Arc Mainnet" : "Arc Testnet"}. Memo: ${payRequest.memo}` : ""} busy={payBusy} mode="live" onCancel={() => setPayConfirm(false)} onConfirm={() => void fulfillPayRequest()} />
 
       <AssistantWorkspaceProvider><div className="operations-grid">
-        <div className="operations-action-column" data-workspace-actions>
+        <div className="operations-action-column" data-workspace-actions hidden={assistantFull}>
           <ToolsWorkspace defaultTab="swap" />
           <LiveOperationPanel />
           {active && <TransactionProgress tx={active} onRetry={active.type === "bridge" && (active.status === "error" || active.retryable) ? () => void retryActive() : undefined} />}
           <UserGuideCard open={guideOpen} onOpenChange={setGuideOpen} />
         </div>
-        <WorkspaceAssistant requestChain={payRequest?.chain} onSwitchNetwork={target => void switchNetworkMode(target)} switchingNetwork={switchingNetwork} switchError={switchError} />
+        <WorkspaceAssistant
+          view={assistantView}
+          onViewChange={changeAssistantView}
+          onBack={() => changeAssistantView(workspaceView.current === "docked" ? "docked" : "popup")}
+          requestChain={payRequest?.chain}
+          onSwitchNetwork={target => void switchNetworkMode(target)}
+          switchingNetwork={switchingNetwork}
+          switchError={switchError}
+        />
       </div></AssistantWorkspaceProvider>
 
-      <section className="operations-activity" aria-label="Recent activity">
+      <section className="operations-activity" aria-label="Recent activity" hidden={assistantFull}>
           <Card className="w-full overflow-hidden border-white/[0.08] bg-card/95 ">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between gap-3">

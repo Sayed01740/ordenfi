@@ -28,6 +28,7 @@ export function SwapCard({ connected, initialPlan, onDraftSubmitted }: {
   const refreshBalances = usePilotStore((s) => s.refreshBalances);
   const walletChainId = usePilotStore((s) => s.walletChainId);
   const networkMode = usePilotStore((s) => s.networkMode);
+  const setActiveSwapDraft = usePilotStore((s) => s.setActiveSwapDraft);
   const draftChainId = initialPlan ? (initialPlan.chain === "Arc_Mainnet" ? 5042 : 5042002) : null;
   const effectiveChainId =
     draftChainId ??
@@ -54,6 +55,12 @@ export function SwapCard({ connected, initialPlan, onDraftSubmitted }: {
   const inBal = useArcBalance(activeTokenIn, meta.isMainnet);
   const paySymbol = tokenIn.symbol;
   const receiveSymbol = tokenOut.symbol;
+  useEffect(() => {
+    if (!meta.isMainnet) setActiveSwapDraft({ amount: amountIn, tokenIn: paySymbol, tokenOut: receiveSymbol });
+  }, [amountIn, paySymbol, receiveSymbol, meta.isMainnet, setActiveSwapDraft]);
+  useEffect(() => {
+    if (!meta.isMainnet) return () => setActiveSwapDraft(null);
+  }, [meta.isMainnet, setActiveSwapDraft]);
   const input = Number(amountIn);
   const canQuote = !meta.isMainnet && connected && Number.isFinite(input) && input > 0 && paySymbol !== receiveSymbol;
   const quoteKey = canQuote ? JSON.stringify([amountIn, paySymbol, receiveSymbol, slippageBps]) : null;

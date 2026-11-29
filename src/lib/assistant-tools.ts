@@ -15,6 +15,33 @@ export const assistantGuides = {
   bridgeRecovery: { tab: "bridge", selector: "[data-assistant-recovery]", label: "Open recovery" },
 } as const;
 export type AssistantGuide = keyof typeof assistantGuides;
+export type KonaView = "closed" | "popup" | "docked" | "full";
+
+export function getKonaDockView(docked: boolean): KonaView {
+  return docked ? "docked" : "popup";
+}
+
+export function getKonaPageUrl(current: URL, full: boolean) {
+  const url = new URL(current);
+  if (full) url.searchParams.set("kona", "full");
+  else url.searchParams.delete("kona");
+  return url.pathname + url.search + url.hash;
+}
+
+export function getKonaSwapContext(draft: { amount: string; tokenIn: string; tokenOut: string } | null) {
+  if (!draft) return null;
+  const { amount, tokenIn, tokenOut } = draft;
+  const hasAmount = /^(?:\d+\.?\d*|\.\d+)$/.test(amount) && Number.isFinite(Number(amount)) && Number(amount) > 0;
+  const pay = hasAmount ? `${amount} ${tokenIn}` : tokenIn;
+  return {
+    label: `${pay} → ${tokenOut}`,
+    explanation: [
+      `This draft exchanges **${pay}** for **${tokenOut}**.`,
+      hasAmount ? "The quote shows the estimated amount you would receive." : "Enter an amount in Swap to see an estimate of what you would receive.",
+      "Check the quote and slippage before confirming in your wallet.",
+    ].join("\n\n"),
+  };
+}
 
 export function guideTo(guide: AssistantGuide) {
   window.dispatchEvent(new CustomEvent(ASSISTANT_GUIDE_EVENT, { detail: guide }));

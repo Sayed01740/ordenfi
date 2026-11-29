@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { ArrowDownUp, Loader2, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { encodeFunctionData, maxUint256, parseUnits, type Address } from "viem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +48,133 @@ import {
   SwapQuoteSummaryCard,
 } from "./swap-quote-cards";
 
+function TokenPicker({
+  token,
+  tokens,
+  disabled,
+  onChange,
+}: {
+  token: ArcSwapToken;
+  tokens: ArcSwapToken[];
+  disabled?: boolean;
+  onChange: (t: ArcSwapToken) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  return (
+    <div className="relative inline-block" ref={ref}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#1d2125] hover:bg-[#252a2f] hover:border-white/[0.25] px-3.5 py-1.5 text-xs font-semibold text-white transition-all cursor-pointer shadow-sm disabled:opacity-50"
+      >
+        <TokenMark token={token} size={18} />
+        <span>{token}</span>
+        <ChevronDown className="size-3.5 text-muted-foreground ml-0.5" />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-full z-50 mt-1.5 w-36 rounded-xl border border-white/[0.12] bg-[#1d2125] p-1 shadow-2xl backdrop-blur-md">
+          {tokens.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => {
+                onChange(t);
+                setOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium text-left transition-colors ${
+                t === token ? "bg-accent/15 text-accent font-semibold" : "text-white hover:bg-white/[0.06]"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <TokenMark token={t} size={16} />
+                <span>{t}</span>
+              </div>
+              {t === token && <Check className="size-3 text-accent" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SlippagePicker({
+  slippage,
+  disabled,
+  onChange,
+}: {
+  slippage: string;
+  disabled?: boolean;
+  onChange: (val: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  return (
+    <div className="relative inline-block" ref={ref}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-white transition-colors cursor-pointer py-1"
+      >
+        <span>Slippage</span>
+        <span className="font-semibold text-white">{slippage}%</span>
+        <ChevronDown className="size-3 text-muted-foreground" />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 bottom-full z-50 mb-2 w-48 rounded-xl border border-white/[0.12] bg-[#1d2125] p-2.5 shadow-2xl backdrop-blur-md space-y-2">
+          <div className="text-[11px] font-medium text-muted-foreground">Slippage Tolerance</div>
+          <div className="grid grid-cols-4 gap-1">
+            {["0.5", "1", "2", "3"].map((val) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => {
+                  onChange(val);
+                  setOpen(false);
+                }}
+                className={`py-1 rounded-md text-[11px] font-mono text-center transition-colors ${
+                  slippage === val
+                    ? "bg-accent text-accent-foreground font-semibold"
+                    : "bg-white/[0.04] text-muted-foreground hover:text-white hover:bg-white/[0.08]"
+                }`}
+              >
+                {val}%
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubmitted }: {
   embedded?: boolean;
   initialPlan?: AssistantSwapPlan;
@@ -66,7 +193,13 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
 
   const [tokenIn, setTokenIn] = useState<ArcSwapToken>(initialPlan?.tokenIn ?? "USDC");
   const [tokenOut, setTokenOut] = useState<ArcSwapToken>(initialPlan?.tokenOut ?? "EURC");
-  const [amount, setAmount] = useState(initialPlan?.amount ?? "0.50");
+  const [amount, setAmount] = useState(initialPlan?.amount ?? "50.00");
+  const setActiveSwapDraft = usePilotStore((s) => s.setActiveSwapDraft);
+
+  useEffect(() => {
+    setActiveSwapDraft({ amount, tokenIn, tokenOut });
+  }, [amount, tokenIn, tokenOut, setActiveSwapDraft]);
+  useEffect(() => () => setActiveSwapDraft(null), [setActiveSwapDraft]);
   const [slippage, setSlippage] = useState("1");
   const [quote, setQuote] = useState<SwapQuote | null>(null);
   const [expiredQuote, setExpiredQuote] = useState<SwapQuote | null>(null);
@@ -733,22 +866,38 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     : "Connect wallet to get a quote";
 
   return (
-    <div className="space-y-3.5 sm:space-y-4">
+    <div className="space-y-4 max-w-2xl">
       {initialPlan && <p className="text-xs text-muted-foreground">Assistant draft · {meta.name}. Review the token pair and quote.</p>}
-      {!embedded && <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-accent">{meta.name} Swap</p>
-        <Badge variant="outline" className="shrink-0">{meta.isMainnet ? "Uniswap routing" : "USDC / EURC"}</Badge>
-      </div>}
 
-      <div className="space-y-2">
-        {/* You pay module */}
-        <div className="uniswap-glass-module p-3.5">
-          <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="font-medium text-muted-foreground">You pay</span>
-            {walletAddress && (
-              <div className="flex items-center gap-1.5 text-muted-foreground">
+      {/* Modern Horizontal Swap Board matching mockup */}
+      <div className="rounded-3xl border border-white/[0.08] bg-[#16181a] p-5 sm:p-7 space-y-6 shadow-2xl">
+        {/* Top 2-Column Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-6">
+          {/* Left: You pay */}
+          <div className="space-y-3 min-w-0">
+            <div className="text-xs font-medium text-muted-foreground">You pay</div>
+            <div>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                inputMode="decimal"
+                value={amount}
+                disabled={quoteBusy || swapBusy}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  setQuote(null);
+                  setPrepared(null);
+                  setError(null);
+                  setNotice(null);
+                }}
+                placeholder="0.00"
+                className="w-full bg-transparent font-sans text-4xl sm:text-5xl font-bold tracking-tight text-white outline-none placeholder:text-muted-foreground/30 tabular-nums"
+                aria-label="Amount to pay"
+              />
+              <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span className="tabular-nums">
-                  {inBal.loading ? "Loading…" : `Available: ${formatBalance(displayBalance)} ${tokenIn}`}
+                  {inBal.loading ? "Loading…" : `${formatBalance(displayBalance)} ${tokenIn} available`}
                 </span>
                 {Number(displayBalance) > 0 && (
                   <button
@@ -763,155 +912,147 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                       setError(null);
                       setNotice(null);
                     }}
-                    className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-accent hover:bg-accent/15 transition-colors disabled:opacity-50"
+                    className="font-semibold text-accent hover:underline text-[11px] ml-1"
                   >
                     Max
                   </button>
                 )}
               </div>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
-            <input
-              type="number"
-              min="0"
-              step="any"
-              inputMode="decimal"
-              value={amount}
-              disabled={quoteBusy || swapBusy}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                setQuote(null);
-                setPrepared(null);
-                setError(null);
-                setNotice(null);
-              }}
-              placeholder="0.0"
-              className="h-11 w-full bg-transparent font-sans text-3xl font-semibold tabular-nums text-white outline-none placeholder:text-muted-foreground/30"
-              aria-label="Amount to pay"
-            />
-            <div className="relative shrink-0">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center">
-                <TokenMark token={tokenIn} size={20} />
-              </span>
-              <select
-                aria-label="Token to pay"
-                value={tokenIn}
+            </div>
+
+            {/* Token Selector Pill */}
+            <div className="pt-1">
+              <TokenPicker
+                token={tokenIn}
+                tokens={ARC_SWAP_TOKENS}
                 disabled={quoteBusy || swapBusy}
-                onChange={(e) => {
-                  setTokenIn(e.target.value as ArcSwapToken);
+                onChange={(t) => {
+                  if (t === tokenOut) setTokenOut(tokenIn);
+                  setTokenIn(t);
                   setQuote(null);
                   setPrepared(null);
                   setError(null);
                   setNotice(null);
                 }}
-                className="h-10 rounded-full border border-white/[0.12] bg-white/[0.08] hover:bg-white/[0.14] pl-9 pr-4 text-sm font-semibold text-white shadow-md  focus:border-accent focus:outline-none transition-colors cursor-pointer"
-              >
-                {ARC_SWAP_TOKENS.map((token) => (
-                  <option key={token} value={token} className="bg-card text-white">
-                    {token}
-                  </option>
-                ))}
-              </select>
+              />
+            </div>
+          </div>
+
+          {/* Middle: Connector with Flip Button */}
+          <div className="relative flex md:flex-col items-center justify-center my-2 md:my-0">
+            <div className="hidden md:block h-6 w-px bg-white/[0.08]" />
+            <div className="md:hidden absolute inset-x-0 h-px bg-white/[0.08]" />
+            <button
+              type="button"
+              disabled={quoteBusy || swapBusy}
+              onClick={flip}
+              className="relative z-10 size-10 rounded-xl border border-white/[0.14] bg-[#1e2226] hover:bg-[#282e35] hover:border-accent/50 text-muted-foreground hover:text-accent flex items-center justify-center transition-all shadow-sm"
+              aria-label="Reverse swap direction"
+            >
+              <ArrowLeftRight className="size-4" />
+            </button>
+            <div className="hidden md:block h-6 w-px bg-white/[0.08]" />
+          </div>
+
+          {/* Right: You receive */}
+          <div className="space-y-3 min-w-0">
+            <div className="text-xs font-medium text-muted-foreground">You receive</div>
+            <div>
+              <div className="h-[48px] sm:h-[60px] flex items-center font-sans text-4xl sm:text-5xl font-bold tracking-tight text-white tabular-nums truncate">
+                {quoteBusy ? (
+                  <Loader2 className="size-7 animate-spin text-accent" />
+                ) : (
+                  <span className="truncate">{quoteExpired ? "—" : quote?.amountOut || "—"}</span>
+                )}
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground truncate">
+                {rate ? `1 ${tokenIn} ≈ ${rate} ${tokenOut}` : "Estimated receive"}
+              </div>
+            </div>
+
+            {/* Token Selector Pill */}
+            <div className="pt-1">
+              <TokenPicker
+                token={tokenOut}
+                tokens={ARC_SWAP_TOKENS}
+                disabled={quoteBusy || swapBusy}
+                onChange={(t) => {
+                  if (t === tokenIn) setTokenIn(tokenOut);
+                  setTokenOut(t);
+                  setQuote(null);
+                  setPrepared(null);
+                  setError(null);
+                  setNotice(null);
+                }}
+              />
             </div>
           </div>
         </div>
 
-        {/* Center floating flip button */}
-        <div className="relative -my-2.5 z-10 flex justify-center">
-          <button
-            type="button"
+        {/* Bottom Bar: Slippage on Left, Big Lime Button on Right */}
+        <div className="pt-5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-4">
+          <SlippagePicker
+            slippage={slippage}
             disabled={quoteBusy || swapBusy}
-            onClick={flip}
-            className="grid h-9 w-9 place-items-center rounded-2xl border border-white/[0.12] bg-card text-muted-foreground   transition-colors hover:border-accent/50 hover:bg-card hover:text-accent disabled:opacity-50"
-            aria-label="Reverse swap direction"
-          >
-            <ArrowDownUp className="h-4 w-4" />
-          </button>
-        </div>
+            onChange={updateSlippage}
+          />
 
-        {/* You receive module */}
-        <div className="uniswap-glass-module p-3.5">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
-            <span className="font-medium text-muted-foreground">You receive</span>
-            <span role="status" className={rate ? "font-mono text-muted-foreground tabular-nums" : "text-muted-foreground"}>
-              {receiveStatus}
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-full items-center font-sans text-3xl font-semibold tabular-nums text-white">
-              {quoteBusy ? (
-                <Loader2 className="h-6 w-6 animate-spin text-accent" />
+          {!walletAddress ? (
+            <Button
+              type="button"
+              size="lg"
+              onClick={openConnectModal}
+              className="min-h-12 px-7 rounded-2xl bg-accent text-accent-foreground font-bold hover:bg-accent/90 transition-all text-sm gap-2 shadow-lg"
+            >
+              Connect wallet →
+            </Button>
+          ) : quote && !quoteExpired ? (
+            <Button
+              type="button"
+              size="lg"
+              disabled={swapBusy || !!prepared}
+              onClick={() => void swap()}
+              className="min-h-12 px-8 rounded-2xl bg-accent text-accent-foreground font-bold hover:bg-accent/90 transition-all text-sm gap-2 shadow-lg"
+            >
+              {swapBusy ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  {flowStep === "approving"
+                    ? `Approving ${tokenIn}…`
+                    : flowStep === "signing"
+                      ? "Signing Permit2…"
+                      : flowStep === "preparing"
+                        ? "Validating route…"
+                        : flowStep === "broadcasting"
+                          ? "Confirming swap…"
+                          : "Confirming in wallet…"}
+                </>
+              ) : meta.isMainnet ? (
+                needsTokenApproval ? `Approve ${tokenIn} →` : "Swap →"
               ) : (
-                <span className="truncate">{quoteExpired ? "—" : quote?.amountOut || "—"}</span>
+                "Swap →"
               )}
-            </div>
-            <div className="relative shrink-0">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center">
-                <TokenMark token={tokenOut} size={20} />
-              </span>
-              <select
-                aria-label="Token to receive"
-                value={tokenOut}
-                disabled={quoteBusy || swapBusy}
-                onChange={(e) => {
-                  setTokenOut(e.target.value as ArcSwapToken);
-                  setQuote(null);
-                  setPrepared(null);
-                  setError(null);
-                  setNotice(null);
-                }}
-                className="h-10 rounded-full border border-white/[0.12] bg-white/[0.08] hover:bg-white/[0.14] pl-9 pr-4 text-sm font-semibold text-white shadow-md  focus:border-accent focus:outline-none transition-colors cursor-pointer"
-              >
-                {ARC_SWAP_TOKENS.map((token) => (
-                  <option key={token} value={token} className="bg-card text-white">
-                    {token}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Slippage & Route Settings */}
-        <div className="swap-settings py-2">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span className="text-xs font-medium text-muted-foreground">Slippage tolerance</span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {SLIPPAGE_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  disabled={quoteBusy || swapBusy}
-                  onClick={() => updateSlippage(preset)}
-                  aria-pressed={slippage === preset}
-                  className={`min-h-11 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                    slippage === preset
-                      ? "border border-accent/40 bg-accent/15 text-accent shadow-xs"
-                      : "border border-transparent bg-white/[0.04] text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
-                  }`}
-                >
-                  {preset}%
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-center gap-2">
-            <Input
-              type="number"
-              min="0.1"
-              max="5"
-              step="0.1"
-              inputMode="decimal"
-              value={slippage}
-              disabled={quoteBusy || swapBusy}
-              onChange={(e) => updateSlippage(e.target.value)}
-              className="h-8 w-20 text-center text-xs"
-              aria-label="Custom slippage percentage"
-            />
-            <span className="text-xs text-muted-foreground">%</span>
-            <span className="ml-auto text-xs text-muted-foreground font-mono">Range: 0.1%–5%</span>
-          </div>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="lg"
+              disabled={!canQuote || quoteBusy || swapBusy}
+              onClick={() => void getQuote()}
+              className="min-h-12 px-8 rounded-2xl bg-accent text-accent-foreground font-bold hover:bg-accent/90 transition-all text-sm gap-2 shadow-lg"
+            >
+              {quoteBusy ? (
+                <>
+                  <Loader2 className="size-4 animate-spin mr-1.5" />
+                  Getting quote…
+                </>
+              ) : (
+                <>
+                  Get quote →
+                </>
+              )}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -949,47 +1090,12 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       {notice && <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/10 px-3 py-2.5 text-xs leading-relaxed text-cyan-200">{notice}</div>}
       {error && <div className="rounded-xl border border-red-400/15 bg-red-400/[0.04] px-3 py-2.5 text-xs leading-relaxed text-red-200 whitespace-pre-wrap">{error}</div>}
 
-      {!walletAddress ? (
-        <Button size="lg" data-wallet-connect className="w-full h-12 rounded-xl text-base font-medium" onClick={openConnectModal}>Connect wallet</Button>
-      ) : !quote && <Button size="lg" className="w-full h-12 rounded-xl text-base font-medium" disabled={!canQuote || quoteBusy || swapBusy} onClick={() => void getQuote()}>{quoteBusy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Getting quote…</> : "Get quote"}</Button>}
-
       {quoteExpired && (
         <div className="space-y-2">
           <p role="status" className="text-sm text-warning">This quote expired. Refresh to get the current rate.</p>
           <Button data-assistant-refresh-quote type="button" className="w-full" disabled={quoteBusy || swapBusy || !canQuote} onClick={() => void getQuote()}>
             <RefreshCw aria-hidden="true" className="h-4 w-4" /> Refresh quote
           </Button>
-        </div>
-      )}
-
-      {quote && !quoteExpired && (
-        <div className="space-y-2">
-          <Button size="lg" className="w-full h-12 rounded-2xl text-base font-medium " disabled={swapBusy || !walletAddress || !!prepared} onClick={() => void swap()}>
-            {swapBusy ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                {flowStep === "approving"
-                  ? `Approving ${tokenIn}…`
-                  : flowStep === "signing"
-                    ? "Signing Permit2…"
-                    : flowStep === "preparing"
-                      ? "Validating route…"
-                      : flowStep === "broadcasting"
-                        ? "Confirming swap…"
-                        : "Confirming in wallet…"}
-              </>
-            ) : meta.isMainnet ? (
-              needsTokenApproval ? `Approve ${tokenIn}` : "Confirm & Swap"
-            ) : (
-              "Confirm Swap"
-            )}
-          </Button>
-          <Button type="button" variant="outline" className="w-full text-xs h-9" disabled={swapBusy} onClick={() => void getQuote()}>
-            <RefreshCw className="mr-2 h-3.5 w-3.5" />Refresh Quote
-          </Button>
-          {meta.isMainnet && (
-            <p className="text-center text-xs text-slate-500">Secured by Uniswap Universal Router 2.1.2 &amp; Permit2 on Arc Mainnet.</p>
-          )}
         </div>
       )}
     </div>

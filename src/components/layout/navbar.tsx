@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useRef, useEffect, useId } from "react";
-import { LayoutDashboard, LineChart, LogOut, Wallet } from "lucide-react";
+import { LayoutDashboard, LineChart, LogOut, Wallet, Bot } from "lucide-react";
 import { cn, shortenAddress } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/brand/logo";
@@ -12,6 +12,7 @@ import { usePilotStore } from "@/store/pilot-store";
 import { useWallet } from "@/providers/wallet-provider";
 import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { formatUsdc } from "@/lib/fees";
+import { getOrCreateAgentVault } from "@/sdk/agent-autopilot";
 
 const links = [
   { href: "/app", label: "Workspace", icon: LayoutDashboard },
@@ -22,7 +23,15 @@ const panelClass = "absolute right-0 top-full z-50 mt-2 w-[min(18rem,calc(100dvw
 
 export function Navbar() {
   const pathname = usePathname();
-  const { walletAddress, walletChainId, networkMode, liveBalanceUsdc, transactions } = usePilotStore();
+  const {
+    walletAddress,
+    walletChainId,
+    networkMode,
+    liveBalanceUsdc,
+    transactions,
+    autoPilotEnabled,
+    setAutoPilotEnabled,
+  } = usePilotStore();
   const {
     connect,
     disconnect,
@@ -67,6 +76,13 @@ export function Navbar() {
 
   const isActive = (href: string) => pathname === href || (href === "/app" && (pathname === "/dashboard" || pathname === "/welcome")) || pathname.startsWith(`${href}/`);
   async function onWalletClick() { if (walletAddress) disconnect(); else await connect(); }
+  function toggleAutopilot() {
+    const next = !autoPilotEnabled;
+    if (next) {
+      getOrCreateAgentVault(walletAddress);
+    }
+    setAutoPilotEnabled(next);
+  }
   function closeMenu() {
     const container = walletRef.current;
     setOpenMenu(null);
@@ -93,7 +109,37 @@ export function Navbar() {
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="outline"
+            type="button"
+            role="switch"
+            aria-checked={autoPilotEnabled}
+            aria-label="Toggle Auto-Pilot"
+            onClick={toggleAutopilot}
+            className={cn(
+              "min-h-10 sm:min-h-11 gap-1.5 sm:gap-2 rounded-xl border px-2.5 sm:px-3 text-xs font-semibold transition-all",
+              focusClass,
+              autoPilotEnabled
+                ? "border-accent/40 bg-accent/15 text-accent hover:bg-accent/20"
+                : "border-white/[0.1] bg-white/[0.04] text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
+            )}
+            title={autoPilotEnabled ? "Auto-Pilot is ON (Click to turn OFF)" : "Auto-Pilot is OFF (Click to turn ON)"}
+          >
+            <Bot aria-hidden="true" className={cn("h-4 w-4 shrink-0 transition-colors", autoPilotEnabled ? "text-accent" : "text-muted-foreground")} />
+            <span className="font-medium">Auto-Pilot</span>
+            <span
+              className={cn(
+                "rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tracking-wide",
+                autoPilotEnabled
+                  ? "bg-accent text-accent-foreground shadow-sm"
+                  : "bg-white/[0.08] text-muted-foreground"
+              )}
+            >
+              {autoPilotEnabled ? "ON" : "OFF"}
+            </span>
+          </Button>
+
           {walletAddress ? <div className="relative" ref={walletRef}>
             <Button variant="outline" type="button" onClick={() => setOpenMenu(openMenu === "wallet" ? null : "wallet")} aria-label={`Wallet options for ${shortenAddress(walletAddress)}`} aria-expanded={openMenu === "wallet"} aria-controls={walletId} className={cn("min-h-11 gap-2 rounded-xl border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.08]  px-3 text-foreground", focusClass, openMenu === "wallet" && "bg-muted")}>
               <span className={cn("h-2 w-2 rounded-full", currentMeta.isMainnet ? "bg-emerald-400" : currentMeta.isTestnet ? "bg-cyan-400" : "bg-amber-400")} />

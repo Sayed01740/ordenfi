@@ -3,7 +3,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleAlert, CircleDashed, Clock3, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { ChainMark } from "@/components/brand/chain-mark";
 import { TokenMark } from "@/components/brand/token-mark";
@@ -46,7 +45,7 @@ type BridgeReview = {
   feeLabel?: string;
 };
 
-const bridgeSelect = "h-12 w-full min-w-0 appearance-none truncate rounded-lg border border-field-border bg-background py-2 pl-10 pr-8 text-sm font-medium text-foreground hover:border-muted-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const bridgeSelect = "money-tool-control money-tool-control--with-icon w-full appearance-none truncate font-medium";
 
 function NetworkSelect({ label, name, value, opposite, chains, onChange, disabled }: {
   label: string;
@@ -58,8 +57,8 @@ function NetworkSelect({ label, name, value, opposite, chains, onChange, disable
   disabled: boolean;
 }) {
   return (
-    <label className="block min-w-0 space-y-2">
-      <span className="block text-xs font-medium text-muted-foreground">{label}</span>
+    <label className="grid min-w-0 gap-2">
+      <span className="money-tool-label">{label}</span>
       <span className="relative block">
         <ChainMark chain={value} compact size={19} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2" />
         <select aria-label={name} className={bridgeSelect} value={value} disabled={disabled} onChange={event => onChange(event.target.value as ChainId)}>
@@ -102,6 +101,7 @@ export function BridgePanelBody() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<BridgeReview | null>(null);
+  const amountId = useId();
   const reviewId = useId();
   const settlementId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -283,69 +283,65 @@ export function BridgePanelBody() {
 
   return (
     <>
-      <form aria-label="Bridge funds" className="min-w-0 space-y-5" noValidate onSubmit={event => { event.preventDefault(); openReview(); }}>
-        <div className="space-y-3">
+      <form aria-label="Bridge funds" className="money-tool-flow" noValidate onSubmit={event => { event.preventDefault(); openReview(); }}>
+        <div className="grid gap-2">
           <div className="flex items-center justify-between gap-2">
-            <h4 className="text-sm font-semibold">Network route</h4>
+            <span className="text-sm font-medium">Network route</span>
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={flipDirection} aria-label="Reverse bridge direction">
               <ArrowDownUp className="size-3.5" aria-hidden="true" /> Reverse
             </Button>
           </div>
-          <div className="grid gap-3 rounded-xl border border-border bg-inset p-3 @container">
-            <div className="grid gap-3 @min-[23rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[23rem]:items-end">
-              <NetworkSelect label="From" name="Source network" value={from} opposite={to} chains={CCTP_BRIDGE_CHAINS} disabled={busy}
-                onChange={chain => { setFrom(chain); setError(null); }} />
-              <ArrowRight className="mb-4 hidden size-4 text-muted-foreground @min-[23rem]:block" aria-hidden="true" />
-              <NetworkSelect label="To" name="Destination network" value={to} opposite={from} chains={CCTP_BRIDGE_CHAINS} disabled={busy}
-                onChange={chain => { setTo(chain); setError(null); }} />
-            </div>
+          <div className="money-tool-inset money-tool-pair">
+            <NetworkSelect label="Source" name="Source network" value={from} opposite={to} chains={CCTP_BRIDGE_CHAINS} disabled={busy}
+              onChange={chain => { setFrom(chain); setError(null); }} />
+            <NetworkSelect label="Destination" name="Destination network" value={to} opposite={from} chains={CCTP_BRIDGE_CHAINS} disabled={busy}
+              onChange={chain => { setTo(chain); setError(null); }} />
           </div>
         </div>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 rounded-xl border border-border bg-inset p-3">
-          <label className="block min-w-0 space-y-1">
-            <span className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-              <span>Amount</span>
-              {walletAddress && bridgeToken === "USDC" && (from === "Arc_Mainnet" || from === "Arc_Testnet") && (
-                <span className="inline-flex items-center gap-1.5 font-normal tabular-nums">
-                  <span>{liveBalanceUsdc !== null ? `Avail: ${formatBalance(liveBalanceUsdc)}` : "Loading…"}</span>
-                  {liveBalanceUsdc !== null && Number(liveBalanceUsdc) > 0 && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        const maxBridge = Math.max(0, Number(liveBalanceUsdc) - 0.01)
-                          .toFixed(6)
-                          .replace(/\.?0+$/, "");
-                        setAmount(maxBridge);
-                        setError(null);
-                      }}
-                      className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-accent hover:bg-accent/15 transition-colors disabled:opacity-50"
-                    >
-                      Max
-                    </button>
-                  )}
-                </span>
-              )}
-            </span>
-            <Input aria-label="Bridge amount" type="number" inputMode="decimal" min="0" step="any" placeholder="0.00"
-              className="h-12 rounded-none border-0 bg-transparent px-0 text-[1.75rem] font-medium tabular-nums sm:text-[2rem]"
+
+        <div className="money-tool-inset grid gap-2">
+          <label className="money-tool-label" htmlFor={amountId}>Amount</label>
+          <div className="flex min-w-0 items-center gap-3">
+            <input id={amountId} aria-label="Bridge amount" type="number" inputMode="decimal" min="0" step="any" placeholder="0.00"
+              className="money-tool-amount flex-1 disabled:cursor-not-allowed disabled:opacity-50"
               value={amount} disabled={busy} onChange={event => { setAmount(event.target.value); setError(null); }} />
-          </label>
-          <div className="relative w-29 shrink-0 sm:w-32">
-            <TokenMark token={bridgeToken} size={18} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2" />
-            <select aria-label="Bridge token" className={bridgeSelect} value={bridgeToken} disabled={busy}
-              onChange={event => { setBridgeToken(event.target.value as BridgeToken); setError(null); }}>
-              {BRIDGE_TOKENS.map(token => <option key={token} value={token}>{token}</option>)}
-            </select>
-            <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <div className="relative w-32 shrink-0">
+              <TokenMark token={bridgeToken} size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2" />
+              <select aria-label="Bridge token" className={bridgeSelect} value={bridgeToken} disabled={busy}
+                onChange={event => { setBridgeToken(event.target.value as BridgeToken); setError(null); }}>
+                {BRIDGE_TOKENS.map(token => <option key={token} value={token}>{token}</option>)}
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            </div>
           </div>
+          {walletAddress && bridgeToken === "USDC" && (from === "Arc_Mainnet" || from === "Arc_Testnet") && (
+            <div className="money-tool-note flex flex-wrap items-center gap-x-2 tabular-nums">
+              <span>{liveBalanceUsdc !== null ? `${formatBalance(liveBalanceUsdc)} USDC available` : "Loading…"}</span>
+              {liveBalanceUsdc !== null && Number(liveBalanceUsdc) > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const maxBridge = Math.max(0, Number(liveBalanceUsdc) - 0.01)
+                      .toFixed(6)
+                      .replace(/\.?0+$/, "");
+                    setAmount(maxBridge);
+                    setError(null);
+                  }}
+                  className="rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                >
+                  Max
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {supportsSettlementChoice && (
           <fieldset disabled={busy} className="min-w-0">
-            <legend className="mb-2 text-sm font-semibold">Settlement</legend>
-            <div className="grid grid-cols-2 gap-2">
+            <legend className="money-tool-label mb-2">Settlement</legend>
+            <div className="money-tool-pair">
               {([
                 { value: "fast-direct", title: "Manual mint", description: "Approve on the destination." },
                 { value: "auto-relayer", title: "Automatic mint", description: "Circle handles the destination." },
@@ -353,12 +349,12 @@ export function BridgePanelBody() {
                 <label key={option.value} className="relative min-w-0 cursor-pointer">
                   <input type="radio" name={settlementId} value={option.value} checked={bridgeMode === option.value}
                     onChange={() => { setBridgeMode(option.value); setError(null); }} className="peer sr-only" />
-                  <span className="block h-full rounded-lg border border-border px-3 py-2.5 text-sm hover:bg-muted peer-checked:border-accent/60 peer-checked:bg-accent/5 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-50">
-                    <span className="flex items-center gap-1.5 font-medium">
+                  <span className="block h-full rounded-lg border border-border bg-inset px-3 py-2.5 text-[13px] hover:bg-muted peer-checked:border-field-border peer-checked:bg-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-50">
+                    <span className="flex items-center justify-between gap-1.5 font-medium">
                       {option.title}
                       {bridgeMode === option.value && <Check className="size-3.5 text-accent" aria-hidden="true" />}
                     </span>
-                    <span className="mt-1 block text-xs leading-snug text-muted-foreground">{option.description}</span>
+                    <span className="money-tool-note mt-1 block">{option.description}</span>
                   </span>
                 </label>
               ))}
@@ -367,9 +363,9 @@ export function BridgePanelBody() {
         )}
 
         {bridgeToken !== "USDC" && (
-          <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="font-medium">Transfer speed</span>
-            <select className="min-h-11 rounded-lg border border-field-border bg-inset px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          <label className="flex flex-wrap items-center justify-between gap-2">
+            <span className="money-tool-label">Transfer speed</span>
+            <select className="money-tool-control max-w-full disabled:cursor-not-allowed disabled:opacity-50"
               value={transferSpeed} disabled={busy} onChange={event => { setTransferSpeed(event.target.value as "FAST" | "SLOW"); setError(null); }}>
               <option value="FAST">Fast</option>
               <option value="SLOW">Standard</option>
@@ -377,21 +373,24 @@ export function BridgePanelBody() {
           </label>
         )}
 
-        <dl className="space-y-2 border-t border-border pt-3 text-sm">
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Protocol</dt><dd className="text-right">Circle {bridgeToken === "USDC" ? "CCTP" : "CCTPx"}</dd>
+        <dl className="money-tool-section grid gap-2">
+          <div className="money-tool-meta">
+            <dt>Protocol</dt><dd>Circle {bridgeToken === "USDC" ? "CCTP" : "CCTPx"}</dd>
           </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">{supportsSettlementChoice ? "Indicative fees" : "Fees"}</dt>
-            <dd className="text-right font-medium tabular-nums">{fee?.headline ?? (supportsSettlementChoice ? "Enter an amount" : "Depend on the route")}</dd>
+          <div className="money-tool-meta">
+            <dt>{supportsSettlementChoice ? "Indicative fees" : "Fees"}</dt>
+            <dd>{fee?.headline ?? (supportsSettlementChoice ? "Enter an amount" : "Depend on the route")}</dd>
           </div>
         </dl>
-        {error && <p role="alert" className="wrap-anywhere rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm text-danger">{error}</p>}
-        <Button type="submit" size="lg" className="w-full font-semibold" disabled={busy || isThinking}>
-          {busy ? "Bridge in progress…" : walletAddress ? "Review bridge" : "Connect wallet"}
-          {walletAddress ? <ArrowRight className="size-4" aria-hidden="true" /> : <Wallet className="size-4" aria-hidden="true" />}
-        </Button>
-        <p className="text-center text-xs text-muted-foreground">Review your route before approving in your wallet.</p>
+
+        {error && <p role="alert" className="wrap-anywhere rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>}
+
+        <div className="grid gap-2">
+          <Button type="submit" disabled={busy || isThinking} className="money-tool-primary">
+            {busy ? "Bridge in progress…" : walletAddress ? <>Review bridge <ArrowRight className="size-4" aria-hidden="true" /></> : <><Wallet className="size-4" aria-hidden="true" /> Connect wallet</>}
+          </Button>
+          <p className="money-tool-note text-center">Review your route before approving in your wallet.</p>
+        </div>
       </form>
 
       {lastTxId && currentBridgeState && (
@@ -400,28 +399,34 @@ export function BridgePanelBody() {
 
       <ModalDialog open={Boolean(review)} onDismiss={() => setReview(null)} labelledBy={reviewId} initialFocusRef={heading}>
         {review && (
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-5">
+          <div className="money-tool-flow w-full max-w-md rounded-2xl border border-border bg-card p-5">
             <div>
-              <h2 id={reviewId} ref={heading} tabIndex={-1} className="text-lg font-semibold">Review bridge</h2>
-              <p className="mt-1 break-all text-3xl font-medium tabular-nums">{review.amount} {review.token}</p>
+              <h2 id={reviewId} ref={heading} tabIndex={-1} className="text-lg font-medium">Review bridge</h2>
+              <p className="mt-2 flex flex-wrap items-center gap-x-2">
+                <span className="money-tool-amount min-w-0 wrap-anywhere">{review.amount}</span>
+                <span className="flex items-center gap-1.5 text-sm font-medium">
+                  <TokenMark token={review.token} size={18} />
+                  {review.token}
+                </span>
+              </p>
             </div>
-            <dl className="divide-y divide-border rounded-xl border border-border bg-inset px-3 text-sm">
-              {([["From", review.from], ["To", review.to]] as const).map(([label, chain]) => (
-                <div key={label} className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="flex min-w-0 items-center gap-2 text-right"><ChainMark chain={chain} compact size={18} />{CHAINS[chain].label}</dd>
+            <dl className="money-tool-inset grid gap-2.5">
+              {([["Source", review.from], ["Destination", review.to]] as const).map(([label, chain]) => (
+                <div key={label} className="money-tool-meta">
+                  <dt>{label}</dt>
+                  <dd className="flex min-w-0 items-center justify-end gap-2"><ChainMark chain={chain} compact size={18} />{CHAINS[chain].label}</dd>
                 </div>
               ))}
-              <div className="flex justify-between gap-3 py-2.5">
-                <dt className="text-muted-foreground">{review.token === "USDC" ? "Settlement" : "Transfer speed"}</dt>
-                <dd className="text-right">{review.token === "USDC" ? review.settlementLabel : review.speed === "FAST" ? "Fast" : "Standard"}</dd>
+              <div className="money-tool-meta">
+                <dt>{review.token === "USDC" ? "Settlement" : "Transfer speed"}</dt>
+                <dd>{review.token === "USDC" ? review.settlementLabel : review.speed === "FAST" ? "Fast" : "Standard"}</dd>
               </div>
-              {review.feeLabel && <div className="flex justify-between gap-3 py-2.5"><dt className="text-muted-foreground">Indicative fees</dt><dd className="tabular-nums">{review.feeLabel}</dd></div>}
+              {review.feeLabel && <div className="money-tool-meta"><dt>Indicative fees</dt><dd>{review.feeLabel}</dd></div>}
             </dl>
-            <p className="text-sm text-muted-foreground">Check the final transaction and network fees in your wallet.</p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setReview(null)}>Edit bridge</Button>
-              <Button type="button" disabled={isThinking} onClick={() => void run()}>Continue in wallet</Button>
+            <p className="money-tool-note">Check the final transaction and network fees in your wallet.</p>
+            <div className="grid gap-2">
+              <Button type="button" variant="ghost" onClick={() => setReview(null)}>Edit bridge</Button>
+              <Button type="button" disabled={isThinking} onClick={() => void run()} className="money-tool-primary">Continue in wallet</Button>
             </div>
           </div>
         )}
@@ -438,19 +443,19 @@ function BridgeProgressStepper({ state, transaction, busy }: { state: BridgeStat
     : busy ? "In progress" : "Awaiting confirmation";
 
   return (
-    <section aria-label="Bridge progress" className="mt-5 space-y-3 border-t border-border pt-4">
+    <section aria-label="Bridge progress" className="money-tool-section mt-4 grid gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold">Bridge progress</h4>
+        <h4 className="text-sm font-medium">Bridge progress</h4>
         <span role="status" className={cn("text-xs font-medium", status === "Completed" ? "text-success" : status === "Failed" ? "text-danger" : "text-muted-foreground")}>{status}</span>
       </div>
-      <ol className="divide-y divide-border rounded-xl border border-border bg-inset px-3">
+      <ol className="divide-y divide-[var(--rule-soft)]">
         {steps.map((step, index) => {
           const chain = /mint|destination|receive/i.test(step.name) ? state.toChain : state.fromChain;
           const Icon = step.state === "success" ? Check : step.state === "error" ? CircleAlert : step.state === "active" ? Clock3 : CircleDashed;
           const label = step.state === "success" ? "Confirmed" : step.state === "error" ? "Failed"
             : step.state === "active" ? "In progress" : step.state === "noop" ? "Skipped" : "Pending";
           return (
-            <li key={`${step.name}-${index}`} className="flex min-w-0 items-center justify-between gap-2 py-2.5 text-sm">
+            <li key={`${step.name}-${index}`} className="flex min-h-9 min-w-0 items-center justify-between gap-2 py-1 text-[13px]">
               <span className="flex min-w-0 items-center gap-2">
                 <Icon className={cn("size-4 shrink-0", step.state === "success" ? "text-success" : step.state === "error" ? "text-danger" : "text-muted-foreground")} aria-hidden="true" />
                 <span className="wrap-anywhere">{step.name}<span className="sr-only">, {label}</span></span>

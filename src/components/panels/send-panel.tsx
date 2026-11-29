@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { FeeLineItems } from "@/components/ui/fee-line-items";
+import { Input } from "@/components/ui/input";
 import { TokenMark } from "@/components/brand/token-mark";
-import { Field } from "@/components/panels/field";
 import { usePilotStore } from "@/store/pilot-store";
 import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { executeSend } from "@/lib/client-actions";
@@ -34,7 +33,9 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const amountId = useId();
   const mode = executionMode();
+  const feeQuote = quoteSendFee(amount);
 
   async function run() {
     const wallet = usePilotStore.getState();
@@ -81,15 +82,38 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
 
   return (
     <>
-      <div className="space-y-3">
-        {initialPlan && <p className="text-xs text-muted-foreground">Assistant draft · {meta.name}. Review the amount and address before sending.</p>}
-        <Field label="Amount (USDC)">
-          {walletAddress && (
-            <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-              <span className="tabular-nums">
-                Available: {liveBalanceUsdc !== null ? `${formatBalance(liveBalanceUsdc)} USDC` : "Loading…"}
-              </span>
-              {liveBalanceUsdc !== null && Number(liveBalanceUsdc) > 0 && (
+      <div className="money-tool-flow">
+        {initialPlan && (
+          <p className="money-tool-note">
+            Assistant draft · {meta.name}. Review before sending.
+          </p>
+        )}
+
+        <div className="money-tool-inset grid gap-2">
+          <label className="money-tool-label" htmlFor={amountId}>Amount</label>
+          <div className="flex min-w-0 items-center gap-3">
+            <input
+              id={amountId}
+              aria-label="Amount (USDC)"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              value={amount}
+              onChange={(e) => { setAmount(e.target.value); setError(null); }}
+              disabled={busy}
+              placeholder="0.00"
+              className="money-tool-amount flex-1 [appearance:textfield] disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <div className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[var(--rule-soft)] bg-card px-3 py-2 text-sm font-medium">
+              <TokenMark token="USDC" size={18} />
+              USDC
+            </div>
+          </div>
+          {walletAddress && liveBalanceUsdc !== null && (
+            <div className="money-tool-note flex flex-wrap items-center gap-x-2 tabular-nums">
+              <span>{formatBalance(liveBalanceUsdc)} USDC available</span>
+              {Number(liveBalanceUsdc) > 0 && (
                 <button
                   type="button"
                   disabled={busy}
@@ -100,59 +124,52 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
                     setAmount(maxSend);
                     setError(null);
                   }}
-                  className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-accent hover:bg-accent/15 transition-colors disabled:opacity-50"
+                  className="rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-muted disabled:opacity-50"
                 >
                   Max
                 </button>
               )}
             </div>
           )}
-          <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center">
-              <TokenMark token="USDC" size={18} />
-            </span>
-            <Input
-              aria-label="Amount (USDC)"
-              type="number"
-              min="0"
-              step="0.01"
-              className="pl-10 pr-14"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              disabled={busy}
-            />
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold tracking-normal text-muted-foreground">
-              USDC
-            </span>
-          </div>
-        </Field>
-        <Field label="Recipient Address">
+        </div>
+
+        <label className="grid gap-2">
+          <span className="money-tool-label">Recipient address</span>
           <Input
             aria-label="Recipient address"
             value={to}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => { setTo(e.target.value); setError(null); }}
             disabled={busy}
             placeholder="0x…"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="money-tool-control font-mono"
           />
-        </Field>
-        <FeeLineItems quote={quoteSendFee(amount)} compact />
-        {error && <p className="text-xs text-red-400">{error}</p>}
+        </label>
+
+        <dl className="money-tool-section money-tool-meta">
+          <dt>Estimated network fee</dt>
+          <dd>{feeQuote.headline}</dd>
+        </dl>
+
+        {error && (
+          <p role="alert" className="wrap-anywhere rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>
+        )}
+
         <Button
-          className="w-full font-semibold"
+          type="button"
+          className="money-tool-primary"
           disabled={busy}
           onClick={() => setConfirm(true)}
-          type="button"
         >
-          {busy ? "Sending…" : "Send USDC"}
+          {busy ? "Sending…" : <>Review payment <ArrowRight className="size-4" aria-hidden="true" /></>}
         </Button>
       </div>
+
       <ConfirmDialog
         open={confirm}
         title="Confirm payment"
         summary={`Send ${amount} USDC to ${to} on ${meta.name}. Live mode opens your wallet.`}
-        feeQuote={quoteSendFee(amount)}
+        feeQuote={feeQuote}
         mode={mode}
         busy={busy}
         onCancel={() => setConfirm(false)}

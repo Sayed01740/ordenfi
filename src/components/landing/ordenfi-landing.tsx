@@ -8,6 +8,7 @@ import { KonaMotionToggle, LandingKona, LandingKonaMotion } from "./landing-kona
 import { CinematicFooter } from "@/components/ui/motion-footer";
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import KineticGrid from "@/components/ui/kinetic-grid";
+import { ORDENFI_SUPPORT_EMAIL, ORDENFI_X_HANDLE, ORDENFI_X_URL } from "@/lib/social";
 import styles from "./ordenfi-landing.module.css";
 
 const steps = [
@@ -163,14 +164,9 @@ export function OrdenfiLanding() {
       </main>
 
       <CinematicFooter
-        brandName="ORDENFI"
-        heading="Put your USDC to work."
-        subheading="Open Ordenfi to make your first Stablecoin transaction."
-        topSlot={<LandingKona scene="farewell" />}
-        primaryActionUrl="/app"
-        primaryActionLabel="Go to App"
-        docsUrl="/docs"
-        variant="blended"
+        xUrl={ORDENFI_X_URL}
+        xHandle={ORDENFI_X_HANDLE}
+        supportEmail={ORDENFI_SUPPORT_EMAIL}
       />
       </KineticGrid>
     </LandingKonaMotion>

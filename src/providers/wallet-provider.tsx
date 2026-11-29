@@ -557,7 +557,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           setError(null);
         }}
         onSelect={(w) => void connectWith(w)}
-        onConnectCircle={connectCircleWallet}
         connecting={connecting}
         error={error}
       />

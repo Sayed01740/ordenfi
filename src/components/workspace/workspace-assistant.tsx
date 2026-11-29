@@ -1,42 +1,45 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { ArrowRight, Minus } from "lucide-react";
+import { ArrowLeft, ChevronDown, X } from "lucide-react";
 import { ChatPanel } from "@/components/ai/chat-panel";
 import { ASSISTANT_PLAN_EVENT, type AssistantPlan } from "@/lib/assistant-plan";
-import { assistantNetworkConflict, assistantReceipt, guideTo, type AssistantGuide } from "@/lib/assistant-tools";
+import { assistantNetworkConflict, assistantReceipt, getKonaDockView, guideTo, type AssistantGuide, type KonaView } from "@/lib/assistant-tools";
 import type { PaymentChain } from "@/lib/payment-tools";
 import { usePilotStore } from "@/store/pilot-store";
 import { AssistantRobot, type AssistantMood } from "./assistant-robot";
-import { AssistantNetworkNotice, AssistantQuoteNotice, AssistantToolbelt, AssistantTransactionCard, transactionStatus } from "./assistant-toolbelt";
-import { AutopilotControl } from "./autopilot-control";
+import { AssistantNetworkNotice, AssistantQuoteNotice, AssistantTransactionCard, transactionStatus } from "./assistant-toolbelt";
 import { useAssistantWorkspace } from "./assistant-workspace-context";
+import { KonaViewToggle } from "./kona-view-toggle";
 import styles from "./assistant-robot.module.css";
 import identity from "./kona-identity.json";
 
 const launcherDescription: Record<AssistantMood, string> = {
-  idle: "Got a move in mind?",
+  idle: "AI assistant",
   thinking: "Working on your request…",
   reply: "Reply ready",
   error: "Check the conversation",
 };
 
-export function WorkspaceAssistant({ requestChain, onSwitchNetwork, switchingNetwork, switchError }: {
+export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, onSwitchNetwork, switchingNetwork, switchError }: {
+  view: KonaView;
+  onViewChange: (view: KonaView) => void;
+  onBack: () => void;
   requestChain?: PaymentChain;
   onSwitchNetwork: (target: "mainnet" | "testnet") => void;
   switchingNetwork: boolean;
   switchError?: string | null;
 }) {
-  const [visible, setVisible] = useState(false);
+  const visible = view !== "closed";
   const [mood, setMood] = useState<AssistantMood>("idle");
   const [unreadReply, setUnreadReply] = useState(false);
   const [revealReply, setRevealReply] = useState(false);
   const [guiding, setGuiding] = useState(false);
   const guideTimer = useRef<number | undefined>(undefined);
   const latestVisibility = useRef(false);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const surfaceRef = useRef<HTMLElement>(null);
   const restoreRef = useRef<HTMLButtonElement>(null);
-  const toggled = useRef(false);
+  const moveFocus = useRef(false);
   const { planChain, quoteExpired } = useAssistantWorkspace() ?? {};
   const walletAddress = usePilotStore(state => state.walletAddress);
   const walletChainId = usePilotStore(state => state.walletChainId);
@@ -56,6 +59,7 @@ export function WorkspaceAssistant({ requestChain, onSwitchNetwork, switchingNet
   const receiptReady = Boolean(receipt && (activeTx?.type !== "bridge" || receipt.scope === "Destination receipt"));
 
   function showGuide(guide: AssistantGuide) {
+    revealWorkspace();
     setGuiding(true);
     window.clearTimeout(guideTimer.current);
     guideTimer.current = window.setTimeout(() => setGuiding(false), 500);
@@ -64,12 +68,20 @@ export function WorkspaceAssistant({ requestChain, onSwitchNetwork, switchingNet
 
   useEffect(() => () => window.clearTimeout(guideTimer.current), []);
 
-  function toggle(next: boolean) {
-    toggled.current = true;
-    latestVisibility.current = next;
-    setRevealReply(next && unreadReply);
-    if (next) setUnreadReply(false);
-    setVisible(next);
+  function revealWorkspace() {
+    if (view === "full" || window.matchMedia("(max-width: 1023px)").matches) {
+      latestVisibility.current = false;
+      onViewChange("closed");
+    }
+  }
+
+  function changeView(next: KonaView) {
+    const opening = next !== "closed";
+    moveFocus.current = true;
+    latestVisibility.current = opening;
+    setRevealReply(opening && !visible && unreadReply);
+    if (opening) setUnreadReply(false);
+    onViewChange(next);
   }
 
   const updateMood = useCallback((next: AssistantMood) => {
@@ -96,25 +108,78 @@ export function WorkspaceAssistant({ requestChain, onSwitchNetwork, switchingNet
   const launcherStatus = launcherMood !== "idle" ? launcherDescription[launcherMood] :
     networkConflict ? "Network mismatch" : quoteExpired ? "Swap quote expired" : status ?? launcherDescription.idle;
   const launcherTone = unreadReply ? "reply" : launcherMood === "idle" && (networkConflict || quoteExpired) ? "warning" : undefined;
-  const launcherAction = unreadReply ? "Read reply" : launcherTone === "warning" ? "Open details" : `Ask ${identity.name}`;
-
   useEffect(() => {
-    if (toggled.current) (visible ? closeRef.current : restoreRef.current)?.focus();
-  }, [visible]);
+    latestVisibility.current = visible;
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    (visible ? surfaceRef.current : restoreRef.current)?.focus({ preventScroll: true });
+    if (view === "full") window.scrollTo({ top: 0, behavior: "instant" });
+  }, [view, visible]);
 
   return (
     <aside className="operations-assistant-column" data-workspace-assistant aria-label="AI assistant">
-      <section id="workspace-assistant" hidden={!visible} className="assistant-surface" aria-label={`${identity.name}, ${identity.descriptor}`}>
-        <button ref={closeRef} type="button" className="assistant-close" onClick={() => toggle(false)} aria-label="Hide assistant" aria-controls="workspace-assistant" aria-expanded={visible}>
-          <Minus aria-hidden="true" size={19} />
+      {(view === "closed" || view === "popup") && (
+        <button
+          ref={restoreRef}
+          data-assistant-restore
+          type="button"
+          className={styles.launcher}
+          onClick={() => changeView(visible ? "closed" : "popup")}
+          onPointerMove={trackPointer}
+          onPointerLeave={resetGaze}
+          aria-label={visible ? "Hide Kona" : "Ask Kona"}
+          aria-describedby="assistant-launcher-status"
+          aria-expanded={visible}
+          aria-controls="workspace-assistant"
+        >
+          <AssistantRobot mood={launcherMood === "idle" && receiptReady ? "reply" : launcherMood} unread={unreadReply} docked={visible} guiding={guiding} receipt={receiptReady} signal={unreadReply ? undefined : signal} />
+          <span className={styles.launcherCopy} data-tone={launcherTone}>
+            <strong>{identity.name}</strong>
+            <span id="assistant-launcher-status" aria-live="polite">{launcherStatus}</span>
+          </span>
+          <ChevronDown aria-hidden="true" size={16} />
         </button>
+      )}
+      <section
+        id="workspace-assistant"
+        ref={surfaceRef}
+        hidden={!visible}
+        tabIndex={-1}
+        className="kona-surface"
+        aria-labelledby="kona-chat-heading"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            changeView("closed");
+          }
+        }}
+      >
         <ChatPanel
-          avatar={visible ? <AssistantRobot mood={mood === "idle" && receiptReady ? "reply" : mood} docked guiding={guiding} receipt={receiptReady} signal={signal} /> : undefined}
           assistantName={identity.name}
-          tools={visible ? (
-            <div role="region" aria-label="Assistant tools and live status" className="max-h-44 space-y-1.5 overflow-y-auto overscroll-contain border-b border-white/[0.06] bg-white/[0.015] px-4 py-2 scrollbar-thin sm:px-5 lg:max-h-56">
-              <AssistantToolbelt onGuide={showGuide} disabled={busy} />
-              <AutopilotControl disabled={busy} />
+          workspaceHeader={
+            <header className="kona-chat-header">
+              <div className="kona-chat-identity">
+                {(view === "full" || view === "docked") && (
+                  <AssistantRobot mood={mood === "idle" && receiptReady ? "reply" : mood} docked guiding={guiding} receipt={receiptReady} signal={signal} />
+                )}
+                <h2 id="kona-chat-heading">{identity.name}</h2>
+              </div>
+              <div role="group" aria-label="Kona view controls" className="kona-view-controls">
+                {view === "full" ? (
+                  <button type="button" className="kona-back-control" onClick={() => { moveFocus.current = true; onBack(); }}>
+                    <ArrowLeft size={16} aria-hidden="true" /> <span>Back to workspace</span>
+                  </button>
+                ) : (
+                  <KonaViewToggle docked={view === "docked"} onDockChange={docked => onViewChange(getKonaDockView(docked))} />
+                )}
+                <button type="button" title="Close chat" aria-label="Close chat" onClick={() => changeView("closed")}>
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+            </header>
+          }
+          tools={visible && (networkConflict || quoteExpired || tx) ? (
+            <div role="region" aria-label="Assistant tools and live status" className="kona-live-status scrollbar-thin">
               {networkConflict && (
                 <AssistantNetworkNotice
                   {...networkConflict}
@@ -123,40 +188,25 @@ export function WorkspaceAssistant({ requestChain, onSwitchNetwork, switchingNet
                   onSwitch={() => onSwitchNetwork(requiredChain === "Arc_Mainnet" ? "mainnet" : "testnet")}
                 />
               )}
-              {quoteExpired && <AssistantQuoteNotice />}
-              {tx && <AssistantTransactionCard key={tx.id} tx={tx} onGuide={showGuide} disabled={busy} />}
+              {quoteExpired && <AssistantQuoteNotice onGuide={showGuide} />}
+              {tx && (
+                <details key={tx.id}>
+                  <summary>Transaction status</summary>
+                  <AssistantTransactionCard tx={tx} onGuide={showGuide} disabled={busy} />
+                </details>
+              )}
             </div>
           ) : undefined}
           onAssistantMoodChange={updateMood}
-          onReviewPlan={(plan: AssistantPlan) => window.dispatchEvent(new CustomEvent(ASSISTANT_PLAN_EVENT, { detail: plan }))}
+          onReviewPlan={(plan: AssistantPlan) => {
+            revealWorkspace();
+            window.dispatchEvent(new CustomEvent(ASSISTANT_PLAN_EVENT, { detail: plan }));
+          }}
           onGuide={showGuide}
           revealReply={revealReply}
           visible={visible}
         />
       </section>
-      {!visible && (
-        <button
-          ref={restoreRef}
-          data-assistant-restore
-          type="button"
-          className={styles.launcher}
-          onClick={() => toggle(true)}
-          onPointerMove={trackPointer}
-          onPointerLeave={resetGaze}
-          aria-label="Open assistant"
-          aria-describedby="assistant-launcher-status"
-          aria-expanded="false"
-          aria-controls="workspace-assistant"
-        >
-          <AssistantRobot mood={launcherMood === "idle" && receiptReady ? "reply" : launcherMood} unread={unreadReply} resting={toggled.current} receipt={receiptReady} signal={unreadReply ? undefined : signal} />
-          <span className={styles.bubble} data-tone={launcherTone}>
-            <span id="assistant-launcher-status" className={styles.status} aria-live="polite">{launcherStatus}</span>
-            <span className={styles.prompt} aria-hidden="true">
-              {launcherAction}<ArrowRight aria-hidden="true" size={13} className={styles.arrow} />
-            </span>
-          </span>
-        </button>
-      )}
     </aside>
   );
 }

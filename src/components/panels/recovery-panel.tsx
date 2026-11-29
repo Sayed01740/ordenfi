@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, History } from "lucide-react";
+import { ArrowRight, ChevronDown, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePilotStore } from "@/store/pilot-store";
 import { executeBridgeRecovery } from "@/lib/client-actions";
@@ -57,31 +57,39 @@ export function RecoveryPanelBody() {
   if (!failedTx?.fromChain || !failedTx.toChain) return null;
 
   return (
-    <section aria-label="Bridge recovery" className="mt-5 space-y-3 border-t border-border pt-4">
-      <div className="flex items-center gap-2">
-        <History className="size-4 text-muted-foreground" aria-hidden="true" />
-        <h4 className="text-sm font-semibold">Bridge recovery</h4>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span className="wrap-anywhere font-medium tabular-nums">{failedTx.amount} {failedTx.token || "USDC"}</span>
-        <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-          {CHAINS[failedTx.fromChain]?.label ?? failedTx.fromChain}
-          <ArrowRight className="size-3.5" aria-label="to" />
-          {CHAINS[failedTx.toChain]?.label ?? failedTx.toChain}
-        </span>
-      </div>
-      <p className="text-xs text-muted-foreground">Check the original transfer in Activity before starting recovery.</p>
-      {error && <p role="alert" className="wrap-anywhere text-sm text-danger">{error}</p>}
-      <Button
-        size="sm"
-        variant="secondary"
-        data-assistant-recovery
-        disabled={busy}
-        type="button"
-        onClick={() => void run()}
-      >
-        {busy ? "Recovering…" : "Resume bridge"}
-      </Button>
+    <section aria-label="Bridge recovery" className="money-tool-section mt-4">
+      <details className="group">
+        <summary
+          data-assistant-recovery
+          className="flex min-h-11 list-none items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-muted [&::-webkit-details-marker]:hidden"
+        >
+          <History className="size-4 text-muted-foreground" aria-hidden="true" />
+          Bridge recovery
+          <ChevronDown className="ml-auto size-4 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="money-tool-inset mt-2 grid gap-3">
+          <dl className="grid gap-2">
+            <div className="money-tool-meta">
+              <dt>Amount</dt>
+              <dd>{failedTx.amount} {failedTx.token || "USDC"}</dd>
+            </div>
+            <div className="money-tool-meta">
+              <dt>Route</dt>
+              <dd className="flex flex-wrap items-center justify-end gap-1.5">
+                <span>{CHAINS[failedTx.fromChain]?.label ?? failedTx.fromChain}</span>
+                <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                <span className="sr-only">to</span>
+                <span>{CHAINS[failedTx.toChain]?.label ?? failedTx.toChain}</span>
+              </dd>
+            </div>
+          </dl>
+          <p className="money-tool-note">Check the original transfer in Activity before starting recovery.</p>
+          {error && <p role="alert" className="wrap-anywhere text-sm text-danger">{error}</p>}
+          <Button variant="secondary" size="sm" className="justify-self-start" disabled={busy} type="button" onClick={() => void run()}>
+            {busy ? "Recovering…" : "Resume bridge"}
+          </Button>
+        </div>
+      </details>
     </section>
   );
 }

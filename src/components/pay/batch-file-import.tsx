@@ -67,20 +67,15 @@ export function BatchFileImport({
   const canAppend = preview && draftCount + preview.rows.length <= BATCH_RECIPIENT_LIMIT;
 
   return (
-    <div className="min-w-0 space-y-3">
-      <div className="rounded-xl border border-border bg-background/60 p-3 sm:p-4">
-        <div className="flex items-start gap-3">
-          <div className="grid size-9 shrink-0 place-items-center rounded-lg border border-accent/20 bg-accent/10 text-accent">
-            <FileUp aria-hidden="true" className="size-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold">Import recipient list</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              CSV or TSV with address, amount and an optional label. Up to {BATCH_RECIPIENT_LIMIT} payments.
-            </p>
-          </div>
+    <section aria-labelledby={`${pasteId}-heading`} className="grid min-w-0 gap-3 @container">
+      <div className="grid gap-3">
+        <div>
+          <h4 id={`${pasteId}-heading`} className="text-sm font-medium">Import recipient list</h4>
+          <p className="money-tool-note mt-1">
+            CSV or TSV with address, amount and an optional label. Up to {BATCH_RECIPIENT_LIMIT} payments.
+          </p>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-2">
           <input ref={fileInput} type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden
             onChange={event => {
               const file = event.currentTarget.files?.[0];
@@ -88,49 +83,50 @@ export function BatchFileImport({
               if (file) void readFile(file);
             }}
           />
-          <Button type="button" size="sm" variant="secondary" disabled={reading} onClick={() => fileInput.current?.click()}>
-            {reading ? "Reading file…" : "Upload file"}
+          <Button type="button" size="sm" variant="secondary" className="flex-1 @min-[24rem]:flex-none" disabled={reading} onClick={() => fileInput.current?.click()}>
+            <FileUp aria-hidden="true" className="size-3.5" /> {reading ? "Reading file…" : "Upload file"}
           </Button>
-          <Button type="button" size="sm" variant="ghost" disabled={reading} aria-expanded={pasting} aria-controls={pasteId} onClick={() => setPasting(value => !value)}>
+          <Button type="button" size="sm" variant="outline" className="flex-1 @min-[24rem]:flex-none" disabled={reading} aria-expanded={pasting} aria-controls={pasteId} onClick={() => setPasting(value => !value)}>
             <Clipboard aria-hidden="true" className="size-3.5" /> Paste rows
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => downloadBatchCsv("ordenfi-batch-template.csv", BATCH_TEMPLATE_CSV)}>
             <Download aria-hidden="true" className="size-3.5" /> CSV template
           </Button>
         </div>
-        <div hidden={!pasting} id={pasteId} className="mt-3 space-y-2">
-          <label className="block text-xs font-medium" htmlFor={`${pasteId}-text`}>Paste CSV or TSV, including the header</label>
+        <div hidden={!pasting} id={pasteId} className="space-y-2">
+          <label className="money-tool-label block" htmlFor={`${pasteId}-text`}>Paste CSV or TSV, including the header</label>
           <textarea
             id={`${pasteId}-text`}
-            className="min-h-24 w-full rounded-lg border border-border bg-background p-2 font-mono text-xs focus-visible:outline-2 focus-visible:outline-accent"
+            className="money-tool-control w-full resize-y font-mono text-sm focus-visible:outline-2 focus-visible:outline-accent"
+            rows={4}
             placeholder="address,amount,label"
             spellCheck={false}
             value={paste}
             onChange={event => setPaste(event.target.value)}
           />
-          <Button type="button" size="sm" variant="outline" disabled={!paste.trim() || reading} onClick={() => previewImport(paste, "Pasted rows")}>Preview rows</Button>
+          <Button type="button" size="sm" variant="secondary" className="w-full @min-[24rem]:w-auto" disabled={!paste.trim() || reading} onClick={() => previewImport(paste, "Pasted rows")}>Preview rows</Button>
         </div>
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {preview && (
-        <div className="space-y-2 rounded-xl border border-accent/25 bg-accent/5 p-3">
+        <div className="money-tool-inset grid gap-3">
           <div role="status">
             <p className="break-all text-sm font-medium">{preview.name}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="money-tool-note mt-1">
               {preview.rows.length} {preview.rows.length === 1 ? "payment" : "payments"} found
               {invalidCount > 0 && ` · ${invalidCount} ${invalidCount === 1 ? "row needs" : "rows need"} corrections`}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid gap-2 @min-[25rem]:flex @min-[25rem]:flex-wrap">
             <Button type="button" size="sm" variant="secondary" onClick={() => applyImport(false)}>
               {draftCount ? "Replace draft" : "Import payments"}
             </Button>
             {draftCount > 0 && <Button type="button" size="sm" variant="outline" disabled={!canAppend} onClick={() => applyImport(true)}>Append payments</Button>}
             <Button type="button" size="sm" variant="ghost" onClick={() => setPreview(null)}>Cancel import</Button>
           </div>
-          {draftCount > 0 && !canAppend && <p className="text-xs text-muted-foreground">Appending would exceed {BATCH_RECIPIENT_LIMIT} payments.</p>}
+          {draftCount > 0 && !canAppend && <p className="money-tool-note">Appending would exceed {BATCH_RECIPIENT_LIMIT} payments.</p>}
         </div>
       )}
-    </div>
+    </section>
   );
 }

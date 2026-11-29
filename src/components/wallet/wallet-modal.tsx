@@ -7,14 +7,7 @@ import { ModalDialog } from "@/components/ui/modal-dialog";
 import {
   discoverWallets,
   type DiscoveredWallet,
-  type InjectedProvider,
 } from "@/sdk/wallet-adapter";
-import {
-  ARC_CHAIN_ID,
-  ARC_CHAIN_ID_HEX,
-  ARC_NETWORK_NAME,
-  ARC_RPC,
-} from "@/lib/arc-chain";
 import { cn } from "@/lib/utils";
 
 const INSTALL_LINKS = [
@@ -64,29 +57,21 @@ export function WalletModal({
   open,
   onClose,
   onSelect,
-  onConnectCircle,
   connecting,
   error,
 }: {
   open: boolean;
   onClose: () => void;
   onSelect: (wallet: DiscoveredWallet) => void;
-  onConnectCircle?: (provider: InjectedProvider, address: string) => void;
   connecting?: boolean;
   error?: string | null;
 }) {
   const [wallets, setWallets] = useState<DiscoveredWallet[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
-  const [emailConnecting, setEmailConnecting] = useState(false);
-  const [emailError, setEmailError] = useState<string | null>(null);
   const titleId = useId();
   const summaryId = useId();
-  const emailId = useId();
-  const emailHintId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const busy = Boolean(connecting || emailConnecting);
 
   useEffect(() => {
     if (!open) return;
@@ -98,7 +83,7 @@ export function WalletModal({
   }, [open]);
 
   return (
-    <ModalDialog open={open} onDismiss={onClose} busy={busy} labelledBy={titleId} describedBy={summaryId} initialFocusRef={titleRef}>
+    <ModalDialog open={open} onDismiss={onClose} busy={connecting} labelledBy={titleId} describedBy={summaryId} initialFocusRef={titleRef}>
       <div className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground ">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-5 py-4">
           <div className="min-w-0">
@@ -112,7 +97,7 @@ export function WalletModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={busy}
+            disabled={connecting}
             aria-label="Close wallet connection dialog"
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
           >
@@ -121,94 +106,6 @@ export function WalletModal({
         </div>
 
         <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4 scrollbar-thin">
-          {/* Circle Email Wallet — enabled only when NEXT_PUBLIC_CIRCLE_WALLET_ENABLED=true */}
-          {process.env.NEXT_PUBLIC_CIRCLE_WALLET_ENABLED === "true" ? (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!email) return;
-                setEmailConnecting(true);
-                try {
-                  const { authenticateWithCircleEmail, createCircleMockProvider } = await import("@/sdk/circle-pw");
-                  const { setActiveProvider } = await import("@/sdk/active-wallet");
-                  const { usePilotStore } = await import("@/store/pilot-store");
-                  const { address } = await authenticateWithCircleEmail(email);
-
-                  // For a User-Controlled Wallet, we don't have a standard window.ethereum.
-                  // Build the shared mock provider so the app recognizes a wallet is
-                  // connected AND so it can be reconstructed after a page reload.
-                  const chainIdRef = { value: ARC_CHAIN_ID_HEX };
-                  const { provider: mockProvider } = createCircleMockProvider({
-                    address,
-                    chainIdRef,
-                  });
-
-                  setActiveProvider(mockProvider as unknown as InjectedProvider, {
-                    uuid: "circle-pw",
-                    name: "Circle Email Wallet",
-                    address: address.toLowerCase(),
-                    smartAccountAddress: address.toLowerCase(),
-                  });
-                  usePilotStore.getState().setWalletType("circle");
-
-                  // A Circle user-controlled wallet is already the user's funded wallet.
-                  // Keep its address unchanged so balances and transfers use this wallet.
-                  usePilotStore.getState().setWallet(address, ARC_CHAIN_ID);
-                  usePilotStore.getState().setAuthenticated(true);
-                  onConnectCircle?.(mockProvider as unknown as InjectedProvider, address);
-                  onClose();
-                } catch (err: unknown) {
-                  setEmailError(err instanceof Error ? err.message : "Failed to connect Circle Email Wallet.");
-                } finally {
-                  setEmailConnecting(false);
-                }
-              }}
-              className="space-y-3"
-            >
-              <div className="flex flex-col gap-2">
-                <label htmlFor={emailId} className="text-xs font-medium text-muted-foreground">
-                  Create a wallet with email
-                </label>
-                <div className="flex flex-col gap-2 min-[400px]:flex-row">
-                  <input
-                    id={emailId}
-                    name="email"
-                    autoComplete="email"
-                    aria-describedby={emailHintId}
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    required
-                    className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  />
-                  <Button
-                    type="submit"
-                    disabled={emailConnecting || !email}
-                    aria-label={emailConnecting ? "Connecting email wallet" : undefined}
-                    className="min-h-11 min-w-[100px] border-accent bg-accent bg-none text-accent-foreground hover:bg-accent/90 focus-visible:ring-accent motion-reduce:transition-none motion-reduce:transform-none"
-                  >
-                    {emailConnecting ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : "Continue"}
-                  </Button>
-                </div>
-              </div>
-            </form>
-          ) : (
-            <div className="flex items-center justify-between rounded-xl border border-border bg-muted/40 px-4 py-3 opacity-60 cursor-not-allowed select-none">
-              <div>
-                <div className="text-sm font-medium text-foreground">Circle Email Wallet</div>
-                <div className="text-xs text-muted-foreground">Use an EVM wallet below for now</div>
-              </div>
-              <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">Soon</span>
-            </div>
-          )}
-
-          <div className="relative flex items-center py-2">
-            <div className="flex-grow border-t border-border"></div>
-            <span className="flex-shrink-0 mx-4 text-xs text-muted-foreground">or</span>
-            <div className="flex-grow border-t border-border"></div>
-          </div>
-
           {loading ? (
             <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
               <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-accent motion-reduce:animate-none" />
@@ -290,41 +187,13 @@ export function WalletModal({
             })
           )}
 
-          <p role="status" className="sr-only">{emailConnecting ? "Connecting email wallet. Complete the sign-in prompt." : connecting ? "Connecting wallet. Check your wallet for a connection request." : ""}</p>
+          <p role="status" className="sr-only">{connecting ? "Connecting wallet. Check your wallet for a connection request." : ""}</p>
 
           {error && (
             <p role="alert" className="text-xs text-danger whitespace-pre-wrap rounded-xl border border-danger/20 bg-danger/10 px-3 py-2">
               {error}
             </p>
           )}
-
-          <div className="rounded-xl border border-accent/20 bg-accent/5 px-3 py-2 text-xs text-muted-foreground space-y-1.5">
-            <div className="font-medium text-accent">
-              Security notes
-            </div>
-            <ul className="list-disc pl-4 space-y-0.5">
-              <li>
-                Connecting only reveals your public address. Ordenfi never asks
-                for your seed phrase.
-              </li>
-              <li>
-                Sign-in (later) uses a standard login message — not a transfer or
-                token approval. Your wallet should not show a risk warning for a
-                normal SIWE sign-in.
-              </li>
-              <li>
-                Reject any prompt that tries to send assets or set unlimited
-                allowances during connect.
-              </li>
-            </ul>
-            <div className="pt-1 border-t border-border text-muted-foreground font-mono break-words">
-              {ARC_NETWORK_NAME} · Chain ID {ARC_CHAIN_ID} · RPC {ARC_RPC} · USDC gas
-            </div>
-            <div className="text-muted-foreground">
-              Network tip: if add-network fails, delete a stale “{ARC_NETWORK_NAME}” in
-              wallet settings and connect again.
-            </div>
-          </div>
 
           {wallets.length > 0 && (
             <Button

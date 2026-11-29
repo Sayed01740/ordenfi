@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Host_Grotesk, JetBrains_Mono } from "next/font/google";
 import { BRAND_DESCRIPTION, BRAND_NAME, BRAND_URL } from "@/lib/brand";
+import { ORDENFI_X_HANDLE } from "@/lib/social";
 import "./globals.css";
 import "./ordenfi-web3-premium.css";
 
@@ -39,6 +40,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
+    site: ORDENFI_X_HANDLE,
+    creator: ORDENFI_X_HANDLE,
     title,
     description: BRAND_DESCRIPTION,
     images: [ogImageUrl],

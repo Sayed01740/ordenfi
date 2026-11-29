@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CreditCard, ExternalLink, Loader2 } from "lucide-react";
+import { ExternalLink, Loader2 } from "lucide-react";
+import { TokenMark } from "@/components/brand/token-mark";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { cn, shortenAddress } from "@/lib/utils";
 import { usePilotStore } from "@/store/pilot-store";
 import { getAppKit } from "@/sdk/appkit-client";
 
@@ -64,68 +65,76 @@ export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
   }
 
   return (
-    <div className={embedded ? "space-y-3" : "rounded-2xl border border-border bg-card p-4 space-y-3"}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <CreditCard aria-hidden="true" className="h-4 w-4 text-accent" />
-          <span className="text-xs font-semibold text-foreground">
-            Buy USDC with Fiat (Circle Onramp)
-          </span>
+    <div className={cn("money-tool-flow", !embedded && "rounded-2xl border border-border bg-card p-5")}>
+      {!embedded && <h2 className="text-lg font-semibold text-foreground">Buy USDC</h2>}
+
+      <div className="money-tool-inset space-y-3">
+        <div className="flex items-center gap-3">
+          <TokenMark token="USDC" size={28} />
+          <div>
+            <p className="font-semibold text-foreground">Circle Onramp</p>
+            <p className="money-tool-note">Pay in fiat and receive USDC in your wallet.</p>
+          </div>
         </div>
-        <Badge variant="outline" className="text-xs border-accent/30 text-accent">
-          Card · Apple Pay · Bank
-        </Badge>
+        <dl className="space-y-2 border-t border-border pt-3">
+          <div className="money-tool-meta">
+            <dt>Payment methods</dt>
+            <dd>Card, Apple Pay or bank</dd>
+          </div>
+          <div className="money-tool-meta">
+            <dt>Destination wallet</dt>
+            <dd title={walletAddress ?? undefined}>
+              {walletAddress ? <span className="font-mono">{shortenAddress(walletAddress, 6)}</span> : "Connect to add a wallet"}
+            </dd>
+          </div>
+        </dl>
       </div>
 
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        Fund your connected wallet directly with fiat via Circle&apos;s hosted Onramp widget.
-      </p>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-lg border border-border bg-muted p-0.5 text-xs">
-          <button
+      <fieldset className="min-w-0">
+        <legend className="money-tool-label mb-2">Checkout display</legend>
+        <div className="grid grid-cols-2 gap-2">
+          <Button
             type="button"
+            variant={mode === "popup" ? "secondary" : "outline"}
+            aria-pressed={mode === "popup"}
+            className="min-w-0 whitespace-normal px-2 aria-pressed:border-field-border"
             onClick={() => setMode("popup")}
-            className={`px-2.5 py-1 rounded-md transition-colors ${
-              mode === "popup" ? "bg-card text-foreground font-semibold" : "text-muted-foreground"
-            }`}
           >
-            Popup
-          </button>
-          <button
+            New window
+          </Button>
+          <Button
             type="button"
+            variant={mode === "inline" ? "secondary" : "outline"}
+            aria-pressed={mode === "inline"}
+            className="min-w-0 whitespace-normal px-2 aria-pressed:border-field-border"
             onClick={() => setMode("inline")}
-            className={`px-2.5 py-1 rounded-md transition-colors ${
-              mode === "inline" ? "bg-card text-foreground font-semibold" : "text-muted-foreground"
-            }`}
           >
             Inline
-          </button>
+          </Button>
         </div>
+      </fieldset>
 
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy || !walletAddress}
-          onClick={launchOnramp}
-          className="ml-auto bg-accent text-accent-foreground hover:bg-accent/90"
-        >
-          {busy ? (
-            <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin mr-1" />
-          ) : (
-            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 mr-1" />
-          )}
-          {walletAddress ? "Buy USDC" : "Connect Wallet First"}
-        </Button>
-      </div>
+      <Button
+        type="button"
+        disabled={busy || !walletAddress}
+        onClick={launchOnramp}
+        className="money-tool-primary"
+      >
+        {busy ? (
+          <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+        ) : mode === "popup" && walletAddress ? (
+          <ExternalLink aria-hidden="true" className="size-4" />
+        ) : null}
+        {busy ? "Opening Circle Onramp…" : walletAddress ? "Buy USDC" : "Connect wallet first"}
+      </Button>
 
       {status && (
-        <p className="text-xs text-emerald-400 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5">
+        <p role="status" className="text-sm text-success">
           {status}
         </p>
       )}
       {error && (
-        <p className="text-xs text-danger rounded-lg border border-danger/20 bg-danger/10 px-2.5 py-1.5">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}

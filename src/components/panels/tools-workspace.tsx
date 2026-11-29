@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   ArrowLeftRight,
-  ChevronDown,
+  Bot,
   CreditCard,
-  MoreHorizontal,
+  Loader2,
   QrCode,
   Send,
-  ShieldAlert,
   Users,
   Wallet,
   Waypoints,
@@ -21,11 +20,21 @@ import {
   SendPanelBody,
 } from "@/components/panels/action-panels";
 import { SwapCard } from "@/components/dapp/swap-card";
+import { AutopilotFundPanel } from "@/components/panels/autopilot-fund-panel";
 import { SWAP_HANDOFF_EVENT } from "@/lib/swap-handoff";
 import { ASSISTANT_PLAN_EVENT, type AssistantPlan } from "@/lib/assistant-plan";
 import { ASSISTANT_GUIDE_EVENT, assistantGuides, assistantNetworkConflict, type AssistantGuide } from "@/lib/assistant-tools";
 import { useAssistantWorkspace } from "@/components/workspace/assistant-workspace-context";
 import { Button } from "@/components/ui/button";
+
+function ToolPanelLoading() {
+  return (
+    <p role="status" className="money-tool-empty money-tool-note flex items-center gap-2">
+      <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+      Loading tool…
+    </p>
+  );
+}
 
 const RecoveryPanelBody = dynamic(
   () => import("@/components/panels/action-panels").then((m) => m.RecoveryPanelBody),
@@ -33,60 +42,22 @@ const RecoveryPanelBody = dynamic(
 );
 const QrPayCard = dynamic(
   () => import("@/components/pay/qr-pay").then((m) => m.QrPayCard),
-  { ssr: false },
+  { ssr: false, loading: ToolPanelLoading },
 );
 const BatchPayrollCard = dynamic(
   () => import("@/components/pay/batch-payroll").then((m) => m.BatchPayrollCard),
-  { ssr: false },
-);
-const RiskOracleCard = dynamic(
-  () => import("@/components/pay/risk-oracle").then((m) => m.RiskOracleCard),
-  { ssr: false },
+  { ssr: false, loading: ToolPanelLoading },
 );
 const OnrampCard = dynamic(
   () => import("@/components/pay/onramp-card").then((m) => m.OnrampCard),
-  { ssr: false },
+  { ssr: false, loading: ToolPanelLoading },
 );
 const UnifiedBalanceCard = dynamic(
   () => import("@/components/balance/unified-balance").then((m) => m.UnifiedBalanceCard),
-  { ssr: false },
+  { ssr: false, loading: ToolPanelLoading },
 );
 
-type TabId = "send" | "swap" | "bridge" | "receive" | "batch" | "more";
-
-const TABS: Array<{
-  id: TabId;
-  label: string;
-  short: string;
-  icon: typeof Send;
-}> = [
-  {
-    id: "swap",
-    label: "Swap",
-    short: "Exchange",
-    icon: ArrowLeftRight,
-  },
-  {
-    id: "send",
-    label: "Send",
-    short: "USDC Transfer",
-    icon: Send,
-  },
-  {
-    id: "bridge",
-    label: "Bridge",
-    short: "Cross-Chain",
-    icon: Waypoints,
-  },
-  { id: "receive", label: "Receive", short: "Payment links & QR", icon: QrCode },
-  { id: "batch", label: "Batch Payments", short: "Sequential USDC payments", icon: Users },
-  {
-    id: "more",
-    label: "More",
-    short: "Utilities",
-    icon: MoreHorizontal,
-  },
-];
+type TabId = "send" | "swap" | "autopilot" | "bridge" | "receive" | "batch" | "buy-usdc" | "unified-balance";
 
 /**
  * Reset every transaction amount field rendered inside the money-tools workspace
@@ -150,9 +121,56 @@ export function ToolsWorkspace({
   const walletAddress = usePilotStore((state) => state.walletAddress);
   const walletChainId = usePilotStore((state) => state.walletChainId);
   const networkMode = usePilotStore((state) => state.networkMode);
+  const autoPilotEnabled = usePilotStore((state) => state.autoPilotEnabled);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const plan = draft?.plan;
   const planConflict = assistantNetworkConflict(plan?.chain, Boolean(walletAddress), walletChainId, networkMode);
+  const needsSigning = tab === "swap" || tab === "send" || tab === "bridge" || tab === "batch" || tab === "autopilot";
+
+  const tabs = useMemo(() => [
+    {
+      id: "swap" as const,
+      label: "Swap",
+      short: "Exchange",
+      icon: ArrowLeftRight,
+    },
+    ...(autoPilotEnabled
+      ? [
+          {
+            id: "autopilot" as const,
+            label: "Transfer Fund",
+            short: "Auto-Pilot Vault Transfer",
+            icon: Bot,
+          },
+        ]
+      : []),
+    {
+      id: "send" as const,
+      label: "Send",
+      short: "USDC Transfer",
+      icon: Send,
+    },
+    {
+      id: "bridge" as const,
+      label: "Bridge",
+      short: "Cross-Chain",
+      icon: Waypoints,
+    },
+    { id: "receive" as const, label: "Receive", short: "Payment links & QR", icon: QrCode },
+    { id: "batch" as const, label: "Batch Payments", short: "Sequential USDC payments", icon: Users },
+    { id: "buy-usdc" as const, label: "Buy USDC", short: "Fiat Onramp", icon: CreditCard },
+    { id: "unified-balance" as const, label: "Unified Balance", short: "Cross-chain balance", icon: Wallet },
+  ], [autoPilotEnabled]);
+
+  const prevAutoPilot = useRef(autoPilotEnabled);
+  useEffect(() => {
+    if (autoPilotEnabled && !prevAutoPilot.current) {
+      setTab("autopilot");
+    } else if (!autoPilotEnabled && tab === "autopilot") {
+      setTab("swap");
+    }
+    prevAutoPilot.current = autoPilotEnabled;
+  }, [autoPilotEnabled, tab]);
 
   useEffect(() => {
     setPlanChain?.(plan?.chain);
@@ -226,6 +244,9 @@ export function ToolsWorkspace({
       if (!field?.getClientRects().length || field.matches(":disabled")) return false;
       marked = field;
       field.dataset.assistantGuided = "true";
+      if (guide?.target === "bridgeRecovery" && field.parentElement instanceof HTMLDetailsElement) {
+        field.parentElement.open = true;
+      }
       field.focus({ preventScroll: true });
       field.scrollIntoView({ behavior, block: "center" });
       if (guide?.target === "refreshQuote" && field instanceof HTMLButtonElement) field.click();
@@ -268,7 +289,7 @@ export function ToolsWorkspace({
         <h2 id="tools-heading">Actions</h2>
 
         <div role="tablist" aria-label="Money tools" aria-orientation={compactNavigation ? "horizontal" : "vertical"} className="operations-action-list">
-          {TABS.map((t, index) => {
+          {tabs.map((t, index) => {
             const Icon = t.icon;
             const on = tab === t.id;
             return (
@@ -286,16 +307,16 @@ export function ToolsWorkspace({
                 onKeyDown={(event) => {
                   let nextIndex: number;
                   switch (event.key) {
-                    case "ArrowDown": if (compactNavigation) return; nextIndex = (index + 1) % TABS.length; break;
-                    case "ArrowUp": if (compactNavigation) return; nextIndex = (index - 1 + TABS.length) % TABS.length; break;
-                    case "ArrowRight": if (!compactNavigation) return; nextIndex = (index + 1) % TABS.length; break;
-                    case "ArrowLeft": if (!compactNavigation) return; nextIndex = (index - 1 + TABS.length) % TABS.length; break;
+                    case "ArrowDown": if (compactNavigation) return; nextIndex = (index + 1) % tabs.length; break;
+                    case "ArrowUp": if (compactNavigation) return; nextIndex = (index - 1 + tabs.length) % tabs.length; break;
+                    case "ArrowRight": if (!compactNavigation) return; nextIndex = (index + 1) % tabs.length; break;
+                    case "ArrowLeft": if (!compactNavigation) return; nextIndex = (index - 1 + tabs.length) % tabs.length; break;
                     case "Home": nextIndex = 0; break;
-                    case "End": nextIndex = TABS.length - 1; break;
+                    case "End": nextIndex = tabs.length - 1; break;
                     default: return;
                   }
                   event.preventDefault();
-                  chooseTab(TABS[nextIndex].id);
+                  chooseTab(tabs[nextIndex].id);
                   tabRefs.current[nextIndex]?.focus();
                 }}
                 className={cn(
@@ -315,12 +336,12 @@ export function ToolsWorkspace({
 
       <div className="trade-surface operations-tool-surface">
         <div className="operations-tools-header flex items-center justify-between gap-3">
-          <h3 className="text-lg font-medium">{TABS.find(action => action.id === tab)?.label}</h3>
-          <span className="text-xs text-muted-foreground">Review before signing</span>
+          <h3 className="text-lg font-medium">{tabs.find(action => action.id === tab)?.label}</h3>
+          {needsSigning && <span className="text-right text-xs text-muted-foreground">Review before signing</span>}
         </div>
 
-      {TABS.map((t) => (
-        <div key={t.id} id={`tools-panel-${t.id}`} role="tabpanel" aria-labelledby={`tools-tab-${t.id}`} hidden={tab !== t.id} tabIndex={0} className={cn(t.id === "swap" ? "trade-body" : "p-4 sm:p-5", "focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset")}>
+      {tabs.map((t) => (
+        <div key={t.id} id={`tools-panel-${t.id}`} role="tabpanel" aria-labelledby={`tools-tab-${t.id}`} hidden={tab !== t.id} tabIndex={0} className="trade-body focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset">
           {(tab === t.id || t.id === "batch" || t.id === "receive") && (
             planConflict && t.id === plan?.type ? (
               <div className="space-y-3">
@@ -328,70 +349,17 @@ export function ToolsWorkspace({
                 <Button type="button" variant="outline" size="sm" onClick={() => setDraft(null)}>Discard plan</Button>
               </div>
             ) :
+            t.id === "autopilot" ? <AutopilotFundPanel /> :
             t.id === "send" ? <SendPanelBody key={draft?.revision ?? 0} initialPlan={plan?.type === "send" ? plan : undefined} onDraftSubmitted={draft ? clearSubmittedDraft : undefined} /> :
             t.id === "swap" ? <SwapCard key={draft?.revision ?? 0} connected={Boolean(walletAddress)} initialPlan={plan?.type === "swap" ? plan : undefined} onDraftSubmitted={draft ? clearSubmittedDraft : undefined} /> :
             t.id === "bridge" ? <><BridgePanelBody /><RecoveryPanelBody /></> :
             t.id === "receive" ? <QrPayCard embedded /> :
-            t.id === "batch" ? <BatchPayrollCard /> : <MoreTools />
+            t.id === "batch" ? <BatchPayrollCard /> :
+            t.id === "buy-usdc" ? <OnrampCard embedded /> : <UnifiedBalanceCard embedded />
           )}
         </div>
       ))}
       </div>
     </section>
-  );
-}
-
-function MoreTools() {
-  return (
-    <div className="space-y-2.5">
-      <Accordion icon={CreditCard} title="Buy USDC (Fiat Onramp)" plain="Fund your wallet with Debit Card, Apple Pay, Google Pay, or Bank Transfer.">
-        <OnrampCard embedded />
-      </Accordion>
-
-      <Accordion icon={ShieldAlert} title="Route Risk Analysis" plain="Local route estimate based on amount and network; no live market data.">
-        <RiskOracleCard embedded />
-      </Accordion>
-
-      <Accordion icon={Wallet} title="Unified Balance" plain="Cross-chain deposit and balance aggregation.">
-        <UnifiedBalanceCard embedded />
-      </Accordion>
-
-    </div>
-  );
-}
-
-function Accordion({
-  icon: Icon,
-  title,
-  plain,
-  children,
-}: {
-  icon: typeof Send;
-  title: string;
-  plain: string;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const contentId = useId();
-  return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-card/70 transition-colors hover:border-accent/30">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={contentId}
-        onClick={() => setOpen((v) => !v)}
-        className="flex min-h-11 w-full items-start gap-3 px-3.5 py-3 text-left transition-colors motion-reduce:transition-none hover:bg-card focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
-      >
-        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/10 ring-1 ring-accent/20">
-          <Icon aria-hidden="true" className="h-4 w-4 text-accent" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-display text-sm font-medium tracking-tight text-foreground">{title}</span>
-          <span className="mt-0.5 block text-xs leading-relaxed text-slate-400">{plain}</span>
-        </span>
-        <ChevronDown aria-hidden="true" className={cn("mt-1.5 h-4 w-4 shrink-0 text-slate-400 transition-transform motion-reduce:transition-none", open && "rotate-180 text-accent")} />
-      </button>
-      <div id={contentId} hidden={!open} className="border-t border-white/[0.08] px-3.5 pb-3.5 pt-3">{open && children}</div>
-    </div>
   );
 }

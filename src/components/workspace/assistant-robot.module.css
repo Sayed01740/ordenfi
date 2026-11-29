@@ -1,94 +1,47 @@
 .launcher {
   display: inline-flex;
   align-items: center;
-  gap: 13px;
+  gap: 12px;
+  width: 100%;
   max-width: 100%;
-  min-height: 104px;
-  padding: 5px 6px 4px 2px;
-  border-radius: 16px;
+  min-height: 80px;
+  padding: 8px 16px 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
   text-align: left;
 }
 
+.launcher:hover, .launcher[aria-expanded="true"] { border-color: var(--color-field-border); }
 .launcher:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 3px;
 }
 
-.bubble {
-  --bubble-surface: #1a211b;
-  --bubble-edge: #3b493d;
-  --bubble-accent: var(--color-accent);
-  position: relative;
+.launcherCopy {
   display: grid;
-  gap: 5px;
+  gap: 2px;
   min-width: 0;
-  max-width: 14rem;
-  margin-bottom: 23px;
-  padding: 10px 13px;
-  border: 1px solid var(--bubble-edge);
-  border-radius: 15px 15px 15px 7px;
-  background: var(--bubble-surface);
-  box-shadow: 0 5px 16px #080a0b33;
-  transition: transform 180ms ease-out, border-color 180ms ease-out, background-color 180ms ease-out;
-}
-
-.bubble::before {
-  position: absolute;
-  left: -6px;
-  top: calc(50% + 3px);
-  width: 11px;
-  height: 11px;
-  border: solid var(--bubble-edge);
-  border-width: 0 0 1px 1px;
-  border-radius: 0 0 0 2px;
-  background: var(--bubble-surface);
-  transform: rotate(45deg);
-  content: "";
-}
-
-.bubble[data-tone="warning"] {
-  --bubble-surface: #25211a;
-  --bubble-edge: #5b4933;
-  --bubble-accent: var(--color-warning);
-}
-
-.bubble[data-tone="reply"] {
-  --bubble-edge: #748e44;
-  animation: bubble-reply 450ms cubic-bezier(.16, 1, .3, 1) both;
-}
-
-.launcher:is(:hover, :focus-visible) .bubble {
-  --bubble-edge: var(--bubble-accent);
-  transform: translateY(-2px);
-}
-
-.status {
-  position: relative;
-  color: var(--color-foreground);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
-.prompt {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--bubble-accent);
-  font-size: 12px;
-  font-weight: 500;
+.launcherCopy strong {
+  color: var(--color-foreground);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.launcherCopy span {
+  color: var(--color-muted-foreground);
+  font-size: 13px;
   line-height: 1.2;
 }
 
-.arrow { flex: none; transition: transform 160ms ease; }
-.launcher:hover .arrow { transform: translateX(2px); }
-
-@keyframes bubble-reply {
-  0%, 100% { transform: translateY(0); }
-  38% { transform: translateY(-3px); }
-}
+.launcherCopy[data-tone="warning"] span { color: var(--color-warning); }
+.launcherCopy[data-tone="reply"] span { color: var(--color-accent); }
+.launcher > svg { flex: none; margin-inline-start: auto; color: var(--color-muted-foreground); }
+.launcher[aria-expanded="true"] > svg { transform: rotate(180deg); }
 
 .robot {
   --signal: var(--color-accent, #b9fa0a);
@@ -104,9 +57,10 @@
 }
 
 .robot[data-docked] { font-size: var(--kona-size, 52px); }
-.launcher > .robot { font-size: 94px; }
-@media (max-width: 380px) {
-  .launcher > .robot { font-size: 80px; }
+.launcher > .robot { font-size: 60px; }
+@media (max-width: 1023px) {
+  .launcher { width: auto; min-height: 68px; padding: 6px 14px 6px 10px; }
+  .launcher > .robot { font-size: 52px; }
 }
 .robot[data-robot-mood="error"] { --signal: var(--color-danger, #ee9b98); }
 .robot[data-signal="network"] { --signal: var(--color-warning, #e9bd75); }
@@ -448,9 +402,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .launcher .arrow, .launcher .bubble, .robot .head { transition: none; }
-  .launcher:hover .arrow, .launcher:is(:hover, :focus-visible) .bubble, .launcher:is(:hover, :focus-visible, :active) .head { transform: none; }
-  .bubble[data-tone="reply"] { animation: none; }
+  .robot .head { transition: none; }
+  .launcher:is(:hover, :focus-visible, :active) .head { transform: none; }
   .robot[data-robot-mood], .robot[data-robot-mood] *, .robot[data-robot-mood] *::before { animation: none !important; }
   .robot .eyes { transform: none; transition: none; }
   .robot[data-unread] .antenna::before { animation: none; }

@@ -7,7 +7,8 @@
   "project": {
     "name": "OrdenFi",
     "website": "https://ordenfi.xyz",
-    "x": "https://x.com/AGfusion_",
+    "x": "https://x.com/ordenfi",
+    "support": "support@ordenfi.xyz",
     "docs": "https://ordenfi.xyz/docs",
     "network": "Arc Mainnet",
     "chainId": 5042,

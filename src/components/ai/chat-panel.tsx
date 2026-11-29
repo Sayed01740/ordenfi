@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowUp,
@@ -33,7 +33,7 @@ import {
 } from "@/sdk/agent-autopilot";
 import type { AssistantMood } from "@/components/workspace/assistant-robot";
 import type { AssistantPlan } from "@/lib/assistant-plan";
-import type { AssistantGuide } from "@/lib/assistant-tools";
+import { getKonaSwapContext, type AssistantGuide } from "@/lib/assistant-tools";
 
 function getSuggestions(
   networkMode: "mainnet" | "testnet",
@@ -123,9 +123,10 @@ function renderMarkdownish(text: string) {
 }
 
 
-export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, onAssistantMoodChange, onReviewPlan, onGuide, revealReply = false, visible = true }: {
+export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspaceHeader, tools, onAssistantMoodChange, onReviewPlan, onGuide, revealReply = false, visible = true }: {
   avatar?: ReactNode;
   assistantName?: string;
+  workspaceHeader?: ReactNode;
   tools?: ReactNode;
   onAssistantMoodChange?: (mood: AssistantMood) => void;
   onReviewPlan?: (plan: AssistantPlan) => void;
@@ -148,8 +149,17 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
     forceDemo,
     autoPilotEnabled,
     autoPilotMaxPerTx,
+    activeSwapDraft,
   } = usePilotStore();
   const [input, setInput] = useState("");
+  const messageInputId = useId();
+  const workspace = Boolean(workspaceHeader);
+  const swapContext = workspace ? getKonaSwapContext(activeSwapDraft) : null;
+  const firstMessage = messages[0];
+  const thread = workspace && firstMessage?.role === "assistant" && firstMessage.intent === "unknown"
+    ? messages.slice(1)
+    : messages;
+  const showConversation = !workspace || thread.length > 0 || isThinking;
   const suggestions = useMemo(
     () => getSuggestions(networkMode, input, messages),
     [networkMode, input, messages],
@@ -182,6 +192,16 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
     const top = reply ? conversation.scrollTop + reply.getBoundingClientRect().top - conversation.getBoundingClientRect().top - 16 : conversation.scrollHeight;
     conversation.scrollTo({ top, behavior: opened || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }, [messages, isThinking, statusLine, liveTrace, visible, revealReply]);
+
+  function explainSwap() {
+    if (!swapContext || isThinking || sendingRef.current) return;
+    const id = uid("msg");
+    const createdAt = new Date().toISOString();
+    setChatError(null);
+    addMessage({ id: uid("msg"), role: "user", content: "Explain this swap", createdAt });
+    addMessage({ id, role: "assistant", content: swapContext.explanation, createdAt });
+    setReplyId(id);
+  }
 
   async function send(text: string, execute = false) {
     const content = text.trim();
@@ -736,14 +756,14 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
 
   return (
     <div
-      className="ordenfi-chat flex h-full min-h-0 flex-col overflow-hidden"
+      className={workspace ? "kona-chat flex min-h-0 flex-col overflow-hidden" : "ordenfi-chat flex h-full min-h-0 flex-col overflow-hidden"}
     >
 
       <p role="status" aria-atomic="true" className="sr-only">
-        {isThinking ? "Agent working. Please wait." : !chatError && messages.at(-1)?.role === "assistant" ? `Agent message ${messages.length} is available in the conversation.` : ""}
+        {isThinking ? "Agent working. Please wait." : !chatError && thread.at(-1)?.role === "assistant" ? `Agent message ${thread.length} is available in the conversation.` : ""}
       </p>
       <p role="alert" aria-atomic="true" className="sr-only">{chatError}</p>
-      <div className="ordenfi-chat-header flex items-center justify-between gap-3">
+      {workspaceHeader ?? <div className="ordenfi-chat-header flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           {avatar}
           <div className="min-w-0">
@@ -766,12 +786,19 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
             </p>
           </div>
         </div>
-      </div>
+      </div>}
 
       {tools}
 
-      <div ref={conversationRef} role="region" aria-label="Agent conversation" tabIndex={0} className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin p-4 space-y-4 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset">
-        {messages.length === 0 && (
+      {swapContext && (
+        <div className="kona-swap-context">
+          <span>Current swap</span>
+          <span>{swapContext.label}</span>
+        </div>
+      )}
+
+      <div ref={conversationRef} role="region" aria-label="Agent conversation" hidden={!showConversation} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin p-4 space-y-4 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset">
+        {!workspace && messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full text-center space-y-3.5 px-4 py-12 animate-fade-in">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent/15 ring-1 ring-accent/30  shadow-accent/10">
               <Zap className="h-6 w-6 text-accent" />
@@ -787,7 +814,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
         )}
 
         <AnimatePresence initial={false}>
-          {messages.map((m) => (
+          {thread.map((m) => (
             <motion.div
               key={m.id}
               ref={m.id === replyId ? replyRef : undefined}
@@ -895,8 +922,12 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
         )}
       </div>
 
-      <div className="border-t border-white/[0.06] bg-white/[0.015] p-2.5 sm:p-3.5 space-y-2 shrink-0">
-        <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-0.5">
+      <div className={workspace ? "kona-composer" : "border-t border-white/[0.06] bg-white/[0.015] p-2.5 sm:p-3.5 space-y-2 shrink-0"}>
+        {workspace ? !showConversation && (
+          <Button type="button" variant="outline" size="sm" onClick={swapContext ? explainSwap : () => void send("Show my balances")}>
+            {swapContext ? "Explain this swap" : "Show my balances"}
+          </Button>
+        ) : <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-0.5">
           {suggestions.map((s) => (
             <button
               key={s}
@@ -908,19 +939,19 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
               {s}
             </button>
           ))}
-        </div>
+        </div>}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             send(input);
           }}
-          className="flex items-end gap-2 rounded-2xl border border-white/[0.1] bg-muted/70 px-3 py-2 focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/30 transition-colors"
+          className={workspace ? "kona-message-form" : "flex items-end gap-2 rounded-2xl border border-white/[0.1] bg-muted/70 px-3 py-2 focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/30 transition-colors"}
         >
           <div className="relative flex-1">
-            <label htmlFor="agent-message" className="sr-only">Message the AI Operator</label>
+            <label htmlFor={messageInputId} className="sr-only">{workspace ? "Message Kona" : "Message the AI Operator"}</label>
             <textarea
-              id="agent-message"
-              aria-describedby="agent-message-hint"
+              id={messageInputId}
+              aria-describedby={`${messageInputId}-hint`}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -929,9 +960,9 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
                   send(input);
                 }
               }}
-              rows={2}
+              rows={workspace ? 1 : 2}
               disabled={isThinking}
-              placeholder={autoPilotEnabled ? "Tell Kona what to swap, send, or bridge…" : "Ask Kona to swap, send, or bridge…"}
+              placeholder={workspace ? "Message Kona…" : autoPilotEnabled ? "Tell Kona what to swap, send, or bridge…" : "Ask Kona to swap, send, or bridge…"}
               className="w-full resize-none bg-transparent px-1 py-1.5 text-base sm:text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-60"
             />
           </div>
@@ -939,6 +970,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
             type="submit"
             aria-label="Send message"
             size="icon"
+            variant={workspace ? "secondary" : "default"}
             disabled={!input.trim() || isThinking}
             className="h-9 w-9 shrink-0 rounded-xl"
           >
@@ -949,15 +981,20 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", tools, 
             )}
           </Button>
         </form>
-        <p id="agent-message-hint" className="sr-only">Enter to send. Shift+Enter for a new line.</p>
-        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground px-1">
+        <p id={`${messageInputId}-hint`} className="sr-only">Enter to send. Shift+Enter for a new line.</p>
+        {workspace ? (
+          <div className="kona-chat-status">
+            <span data-active={autoPilotEnabled}>Auto-Pilot {autoPilotEnabled ? "on" : "off"}</span>
+            <span>{autoPilotEnabled ? `${autoPilotMaxPerTx} USDC per transaction` : "Confirm in wallet"}</span>
+          </div>
+        ) : <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground px-1">
           <Zap className={`h-3 w-3 ${autoPilotEnabled ? "text-emerald-400" : "text-accent"}`} />
           {autoPilotEnabled ? (
             <span className="text-emerald-300/90">Auto-Pilot active · Agent Vault (up to ${autoPilotMaxPerTx} USDC/tx)</span>
           ) : (
             <span>Manual confirm · Wallet signs every move</span>
           )}
-        </div>
+        </div>}
       </div>
 
     </div>

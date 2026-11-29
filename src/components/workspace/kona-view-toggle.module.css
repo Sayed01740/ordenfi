@@ -1,0 +1,182 @@
+/*
+ * From Uiverse.io by chicogale - https://uiverse.io/chicogale/brown-panda-75
+ * MIT License, Copyright (c) chicogale (federico)
+ */
+
+.wrapper {
+  display: inline-flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  padding: 3px 5px 2px;
+}
+
+.checkbox {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.toggle {
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 32px;
+  cursor: pointer;
+}
+
+.track {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #101211;
+  box-shadow: 0 4px 8px #080a0b80, inset 0 0 4px #080a0bcc;
+  transition: all 400ms cubic-bezier(.3, 1.5, .7, 1);
+}
+
+.track::before {
+  position: absolute;
+  z-index: 0;
+  inset: 2px;
+  border-radius: 14px;
+  background: #222623;
+  box-shadow: inset 0 0 5px #080a0b80;
+  content: "";
+  transition: background 400ms ease;
+}
+
+.trackGlow {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: 16px;
+  background: linear-gradient(90deg, var(--color-accent), #79ae08);
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.thumb {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #171a18;
+  box-shadow: 0 2px 5px #080a0b66;
+  transition: all 400ms cubic-bezier(.3, 1.5, .7, 1);
+}
+
+.thumbShadow,
+.thumbHighlight,
+.thumbIcon {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.thumbShadow { z-index: 1; background: radial-gradient(circle at 30% 30%, #ffffff1a, transparent 70%); }
+.thumbHighlight { z-index: 1; background: radial-gradient(circle at 70% 70%, #0003, transparent 70%); }
+.thumbIcon {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: .7;
+  transition: opacity 400ms ease, transform 400ms ease;
+}
+.thumbIcon svg { width: 14px; height: 14px; fill: #697069; transition: fill 400ms ease; }
+
+.trackDots {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding-right: 10px;
+}
+.trackDots > span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #59605a;
+  opacity: .5;
+  transition: all 400ms ease;
+}
+
+.particles { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
+.particles > span {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--color-accent) 80%, transparent);
+  filter: blur(1px);
+  opacity: 0;
+  transition: all 300ms ease;
+}
+.particles > span:nth-child(1) { top: 15%; right: 20%; }
+.particles > span:nth-child(2) { top: 45%; right: 30%; }
+.particles > span:nth-child(3) { top: 25%; right: 40%; }
+.particles > span:nth-child(4) { top: 60%; right: 15%; }
+
+.labels {
+  display: flex;
+  width: 64px;
+  justify-content: space-between;
+  margin-top: 3px;
+  color: #697069;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.labels > span { transition: color 400ms ease, text-shadow 400ms ease; }
+.labels > span:first-child { color: var(--color-ink-secondary); }
+
+.checkbox:checked + .toggle .trackGlow { opacity: .42; }
+.checkbox:checked + .toggle .thumb { left: calc(100% - 28px); background: #222622; }
+.checkbox:checked + .toggle .thumbIcon { transform: rotate(360deg); }
+.checkbox:checked + .toggle .thumbIcon svg { fill: var(--color-accent); }
+.checkbox:checked + .toggle .trackDots > span {
+  background: var(--color-accent);
+  box-shadow: 0 0 4px var(--color-accent);
+  opacity: 1;
+}
+.checkbox:checked ~ .labels > span:first-child { color: #697069; text-shadow: none; }
+.checkbox:checked ~ .labels > span:last-child { color: var(--color-accent); text-shadow: 0 0 5px color-mix(in srgb, var(--color-accent) 45%, transparent); }
+.checkbox:checked + .toggle .particles > span { opacity: 1; animation: kona-toggle-float 3s infinite alternate; }
+.checkbox:checked + .toggle .particles > span:nth-child(2) { animation-delay: .5s; }
+.checkbox:checked + .toggle .particles > span:nth-child(3) { animation-delay: 1s; }
+.checkbox:checked + .toggle .particles > span:nth-child(4) { animation-delay: 1.5s; }
+
+.toggle:hover .track::before { background: #292e2a; }
+.toggle:hover .thumb { box-shadow: 0 2px 8px #080a0b99; }
+.checkbox:checked + .toggle:hover .trackGlow { opacity: .58; }
+.checkbox:focus-visible + .toggle { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 18px; }
+
+@keyframes kona-toggle-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track,
+  .track::before,
+  .trackGlow,
+  .thumb,
+  .thumbIcon,
+  .thumbIcon svg,
+  .trackDots > span,
+  .labels > span { transition: none; }
+  .checkbox:checked + .toggle .particles > span { animation: none; }
+}

@@ -52,6 +52,8 @@ interface PilotState {
   authenticated: boolean;
   autoPilotEnabled: boolean;
   autoPilotMaxPerTx: number;
+  activeSwapDraft: { amount: string; tokenIn: string; tokenOut: string } | null;
+  setActiveSwapDraft: (draft: { amount: string; tokenIn: string; tokenOut: string } | null) => void;
   addMessage: (msg: ChatMessage) => void;
   setMessages: (msgs: ChatMessage[]) => void;
   addTransaction: (tx: TransactionRecord) => void;
@@ -92,6 +94,8 @@ export const usePilotStore = create<PilotState>((set, get) => ({
   authenticated: false,
   autoPilotEnabled: false,
   autoPilotMaxPerTx: 5,
+  activeSwapDraft: null,
+  setActiveSwapDraft: (draft) => set({ activeSwapDraft: draft }),
 
   addMessage: (msg) => set((s) => ({ messages: [...s.messages, msg] })),
   setMessages: (msgs) => set({ messages: msgs }),

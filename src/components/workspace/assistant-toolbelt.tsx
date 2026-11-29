@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowLeftRight, ArrowRight, Check, ChevronDown, Copy, ExternalLink, QrCode, ReceiptText, RefreshCw, Send, ShieldAlert, Waypoints } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { assistantReceipt, bridgeCheckpoints, guideTo, type AssistantGuide } from "@/lib/assistant-tools";
+import { assistantReceipt, bridgeCheckpoints, type AssistantGuide } from "@/lib/assistant-tools";
 import { CHAINS } from "@/lib/chains";
 import type { TransactionRecord } from "@/types";
 
@@ -57,11 +57,11 @@ export function AssistantNetworkNotice({ scope, actual, expected, busy, error, o
   );
 }
 
-export function AssistantQuoteNotice() {
+export function AssistantQuoteNotice({ onGuide }: { onGuide: (guide: AssistantGuide) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2">
       <span role="status" className="text-xs text-warning">Swap quote expired</span>
-      <Button type="button" size="sm" variant="outline" onClick={() => guideTo("refreshQuote")} className="min-h-10 text-xs">
+      <Button type="button" size="sm" variant="outline" onClick={() => onGuide("refreshQuote")} className="min-h-10 text-xs">
         <RefreshCw aria-hidden="true" className="size-3.5" /> Refresh quote
       </Button>
     </div>

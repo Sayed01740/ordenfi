@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import { Layers, RefreshCw, TrendingUp } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, ChevronDown, RefreshCw, Wallet } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePilotStore } from "@/store/pilot-store";
+import { useWallet } from "@/providers/wallet-provider";
 import { formatUsd } from "@/lib/utils";
 import {
   executeUnifiedDeposit,
@@ -39,17 +38,28 @@ const TESTNET_GATEWAY_CHAINS: Array<{ id: ChainId; label: string }> = [
   { id: "Polygon_Amoy_Testnet", label: "Polygon Amoy" },
 ];
 
+type TransferAction = "deposit" | "spend";
+
+type GatewaySync =
+  | { key: string; state: "loading" }
+  | { key: string; state: "ready"; balance: string }
+  | { key: string; state: "error"; message: string };
+
+const usdcFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+
 export function UnifiedBalanceCard({
   embedded = false,
 }: {
   embedded?: boolean;
 }) {
+  const { openConnectModal } = useWallet();
   const {
     balances,
     liveBalanceUsdc,
     walletAddress,
     walletChainId,
     networkMode,
+    hydrated,
     addTransaction,
     setActiveTx,
     setThinking,
@@ -68,13 +78,11 @@ export function UnifiedBalanceCard({
 
   const liveN = Number(String(liveBalanceUsdc || "").replace(/,/g, ""));
   const hasVerifiedLiveBalance = Boolean(
-    walletAddress && Number.isFinite(liveN) && liveN >= 0,
+    walletAddress && liveBalanceUsdc?.trim() && Number.isFinite(liveN) && liveN >= 0,
   );
 
-  // Never present the demo portfolio total as the user's real spendable balance.
-  // A connected wallet without a verified live balance is shown as unavailable,
-  // not as a fabricated/estimated amount.
-  const total = hasVerifiedLiveBalance ? liveN : 0;
+  const fieldId = useId();
+  const [transferAction, setTransferAction] = useState<TransferAction>("deposit");
   const [amount, setAmount] = useState("1");
   const [depositFrom, setDepositFrom] = useState<ChainId>(
     isMainnet ? "Base" : "Base_Sepolia",
@@ -92,32 +100,42 @@ export function UnifiedBalanceCard({
     }
   }, [isMainnet, gatewayChains, depositFrom, spendToChain]);
   const [useForwarder, setUseForwarder] = useState(true);
-  const [gatewayTotal, setGatewayTotal] = useState<string | null>(null);
-  const [syncingGateway, setSyncingGateway] = useState(false);
+  const [gatewaySync, setGatewaySync] = useState<GatewaySync | null>(null);
   const [spendTo, setSpendTo] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<"deposit" | "spend" | null>(null);
+  const [confirm, setConfirm] = useState<TransferAction | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [lastNote, setLastNote] = useState<string | null>(null);
 
+  const gatewayKey = walletAddress ? `${walletAddress.toLowerCase()}:${effectiveChainId}` : null;
+  const currentGateway = gatewaySync?.key === gatewayKey ? gatewaySync : null;
+  const syncingGateway = currentGateway?.state === "loading";
+
   async function syncGateway() {
-    if (!walletAddress) return;
-    setSyncingGateway(true);
-    setErr(null);
+    if (!walletAddress || !gatewayKey || syncingGateway) return;
+    const request: GatewaySync = { key: gatewayKey, state: "loading" };
+    setGatewaySync(request);
     try {
       const snap = await fetchUnifiedGatewayBalances(walletAddress);
-      setGatewayTotal(snap.totalUsdc);
-      setLastNote(`Gateway unified balance synced: ${snap.totalUsdc} USDC across ${snap.chains.length} chain(s).`);
+      setGatewaySync(current => current === request ? { key: gatewayKey, state: "ready", balance: snap.totalUsdc } : current);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Could not fetch Gateway unified balance.");
-    } finally {
-      setSyncingGateway(false);
+      const message = e instanceof Error ? e.message : "Could not fetch Gateway unified balance.";
+      setGatewaySync(current => current === request ? { key: gatewayKey, state: "error", message } : current);
     }
   }
 
   const amountN = Number(amount);
   const validAmount = Number.isFinite(amountN) && amountN > 0;
-  const canSpend = hasVerifiedLiveBalance && validAmount && amountN <= liveN;
+  const spendSelected = transferAction === "spend";
+  const selectedChain = spendSelected ? spendToChain : depositFrom;
+  let reviewIssue: string | null = null;
+  if (walletAddress && !validAmount) {
+    reviewIssue = "Enter a USDC amount greater than zero.";
+  } else if (walletAddress && spendSelected) {
+    if (!hasVerifiedLiveBalance) reviewIssue = "Refresh your Arc balance before spending.";
+    else if (amountN > liveN) reviewIssue = `Only ${usdcFormat.format(liveN)} USDC is available on Arc.`;
+    else if (!/^0x[a-fA-F0-9]{40}$/.test(spendTo.trim())) reviewIssue = "Enter a full recipient address to review.";
+  }
 
   const byChain = balances.balances.reduce<
     Record<string, { label: string; value: number; color: string }>
@@ -128,8 +146,7 @@ export function UnifiedBalanceCard({
     acc[b.chain].value += b.usdValue;
     return acc;
   }, {});
-  const segments = Object.values(byChain);
-  const max = Math.max(...segments.map((s) => s.value), 1);
+  const ledgerRows = Object.entries(byChain);
   const mode = executionMode();
 
   async function runDeposit() {
@@ -209,240 +226,179 @@ export function UnifiedBalanceCard({
     }
   }
 
-  const header = (
-    <div className="flex items-start justify-between gap-2">
-      <div>
-        {!embedded && (
-          <div className="mb-1 flex items-center gap-2 text-xs text-cyan-300/80">
-            <Layers className="h-3.5 w-3.5" />
-            Unified Balance
-          </div>
-        )}
-        <p
-          className={
-            embedded
-              ? "text-2xl font-semibold tracking-tight text-slate-50"
-              : "text-3xl font-semibold tracking-tight text-slate-50"
-          }
-        >
-          <motion.span
-            key={hasVerifiedLiveBalance ? total : "unavailable"}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            {hasVerifiedLiveBalance ? formatUsd(total) : "—"}
-          </motion.span>
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {walletAddress
-            ? hasVerifiedLiveBalance
-              ? `Verified live Arc USDC · ${liveN.toFixed(6)}`
-              : "Live Arc balance unavailable · refresh to verify"
-            : "Connect wallet for verified live Arc USDC"}
-        </p>
-        {walletAddress && (
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
-              type="button"
-              disabled={busy}
-              onClick={() => refreshBalances()}
-            >
-              <RefreshCw className="mr-1 h-3 w-3" />
-              Refresh balance
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 px-2 text-xs border-cyan-500/30 text-cyan-300"
-              type="button"
-              disabled={busy || syncingGateway}
-              onClick={() => void syncGateway()}
-            >
-              {syncingGateway ? "Syncing…" : gatewayTotal !== null ? `Gateway: ${gatewayTotal} USDC` : "Sync Gateway"}
-            </Button>
-          </div>
-        )}
-        {hasVerifiedLiveBalance && (
-          <p className="mt-1 text-xs text-emerald-400/90">
-            Available to spend: {liveN.toFixed(6)} USDC
-          </p>
-        )}
-      </div>
-      <Badge variant="cyan" className="gap-1">
-        <TrendingUp className="h-3 w-3" />
-        {hasVerifiedLiveBalance ? "Verified live" : "Needs refresh"}
-      </Badge>
-    </div>
-  );
-
   const body = (
-    <div className="space-y-4">
-      {header}
+    <div className="money-tool-flow">
+      {!embedded && <h2 className="text-lg font-semibold text-foreground">Unified Balance</h2>}
 
-      <div className="rounded-xl border border-white/5 bg-slate-950/30 p-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium text-slate-300">
-              Network allocation
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Informational portfolio data. Spendable balance above is always sourced from the live wallet.
-            </p>
+      <section className="money-tool-inset space-y-4" aria-label="Balance overview">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <p className="money-tool-label">Available on Arc</p>
+            {hasVerifiedLiveBalance ? (
+              <p className="flex flex-wrap items-baseline gap-x-2">
+                <span className="money-tool-amount wrap-anywhere">{usdcFormat.format(liveN)}</span>
+                <span className="text-sm font-medium text-muted-foreground">USDC</span>
+              </p>
+            ) : (
+              <p className="money-tool-note" role="status">
+                {!hydrated
+                  ? "Loading balance…"
+                  : walletAddress
+                    ? "Balance unavailable. Refresh to retry."
+                    : "Connect your wallet to see your balance."}
+              </p>
+            )}
           </div>
-          <span className="text-xs text-slate-400">
-            {segments.length} network{segments.length === 1 ? "" : "s"}
-          </span>
+          {walletAddress && (
+            <Button type="button" size="icon" variant="ghost" aria-label="Refresh Arc balance" title="Refresh Arc balance"
+              disabled={busy} onClick={() => refreshBalances()}>
+              <RefreshCw aria-hidden="true" className="size-4" />
+            </Button>
+          )}
         </div>
-        <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-900">
-          {segments.map((s) => (
-            <motion.div
-              key={s.label}
-              initial={{ width: 0 }}
-              animate={{ width: `${Math.min((s.value / Math.max(max, 1)) * 100, 100)}%` }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-              style={{ background: s.color }}
-              className="h-full"
-              title={`${s.label}: ${formatUsd(s.value)}`}
-            />
-          ))}
-        </div>
-        <div className="mt-2 space-y-2">
-          {segments.map((s) => (
-            <div
-              key={s.label}
-              className="flex items-center justify-between text-sm"
-            >
-              <div className="flex items-center gap-2">
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ background: s.color }}
-                />
-                <span className="text-slate-300">{s.label}</span>
-              </div>
-              <span className="font-medium tabular-nums text-slate-100">
-                {formatUsd(s.value)}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
 
-      <div className="space-y-2 border-t border-white/5 pt-3">
-        <label className="text-xs font-medium text-slate-300">
-          Amount (USDC)
-        </label>
-        <div className="relative">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center">
-            <TokenMark token="USDC" size={18} />
-          </span>
-          <Input
-            type="number"
-            min="0"
-            step="0.01"
-            className="pl-10 pr-14"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            disabled={busy}
-          />
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold tracking-normal text-slate-400">
-            USDC
-          </span>
+        {walletAddress && (
+          <div className="space-y-2 border-t border-[var(--rule-soft)] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <dl className="min-w-0">
+                <dt className="money-tool-label">Circle Gateway balance</dt>
+                <dd className="money-tool-note tabular-nums" aria-live="polite">
+                  {currentGateway?.state === "ready" ? `${currentGateway.balance} USDC`
+                    : syncingGateway ? "Syncing…"
+                    : currentGateway?.state === "error" ? "Unavailable" : "Not synced"}
+                </dd>
+              </dl>
+              <Button type="button" size="sm" variant="outline" aria-label="Sync Gateway balance"
+                disabled={busy || syncingGateway} onClick={() => void syncGateway()}>
+                {syncingGateway ? "Syncing…" : "Sync"}
+              </Button>
+            </div>
+            {currentGateway?.state === "error" && <p role="alert" className="text-sm text-danger wrap-anywhere">{currentGateway.message}</p>}
+          </div>
+        )}
+      </section>
+
+      {walletAddress && (
+        <details className="group rounded-xl border border-border">
+          <summary className="flex min-h-11 list-none items-center justify-between gap-2 rounded-xl px-3 text-sm font-medium hover:bg-muted [&::-webkit-details-marker]:hidden">
+            Network balances
+            <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground group-open:rotate-180" />
+          </summary>
+          <div className="space-y-2 border-t border-[var(--rule-soft)] p-3">
+            {hasVerifiedLiveBalance && ledgerRows.length > 0 ? (
+              <>
+                <dl className="divide-y divide-[var(--rule-soft)]">
+                  {ledgerRows.map(([chain, row]) => (
+                    <div key={chain} className="money-tool-meta py-2">
+                      <dt className="flex min-w-0 items-center gap-2">
+                        <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: row.color }} />
+                        {row.label}
+                      </dt>
+                      <dd>{formatUsd(row.value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="money-tool-note">Portfolio estimates by network</p>
+              </>
+            ) : (
+              <p className="money-tool-note">{hydrated ? "Network estimates unavailable." : "Loading network balances…"}</p>
+            )}
+          </div>
+        </details>
+      )}
+
+      <section className="money-tool-section money-tool-flow" aria-labelledby={fieldId + "-transfer"}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h4 id={fieldId + "-transfer"} className="text-sm font-semibold">Transfer USDC</h4>
+          <div role="group" aria-label="Transfer action" className="inline-flex gap-1 rounded-xl border border-border bg-inset p-1">
+            <Button type="button" size="sm" variant={spendSelected ? "ghost" : "secondary"} aria-pressed={!spendSelected}
+              disabled={busy} onClick={() => setTransferAction("deposit")}>
+              <ArrowDownToLine aria-hidden="true" className="size-3.5" /> Deposit
+            </Button>
+            <Button type="button" size="sm" variant={spendSelected ? "secondary" : "ghost"} aria-pressed={spendSelected}
+              disabled={busy} onClick={() => setTransferAction("spend")}>
+              <ArrowUpRight aria-hidden="true" className="size-3.5" /> Spend
+            </Button>
+          </div>
         </div>
-        <label className="text-xs font-medium text-slate-300">
-          Deposit from chain
-        </label>
-        <div className="relative">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center">
-            <ChainMark chain={depositFrom} compact size={18} />
-          </span>
-          <select
-            className="h-11 w-full min-w-0 rounded-xl border border-white/10 bg-slate-950/60 pl-10 pr-3 text-sm text-slate-100"
-            value={depositFrom}
-            disabled={busy}
-            onChange={(e) => setDepositFrom(e.target.value as ChainId)}
-          >
-            {gatewayChains.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div>
-            <label className="text-xs font-medium text-slate-300">
-              Spend destination chain
+        <p className="money-tool-note">
+          {spendSelected ? "Send USDC to a recipient on the network you choose." : "Add USDC to Circle Gateway from the network you choose."}
+        </p>
+
+        <div className="money-tool-inset money-tool-pair items-center">
+          <div className="grid min-w-0 gap-2">
+            <label className="money-tool-label" htmlFor={fieldId + "-amount"}>Amount in USDC</label>
+            <div className="flex min-w-0 items-center gap-3">
+              <input
+                id={fieldId + "-amount"}
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                className="money-tool-amount min-w-0 flex-1 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                value={amount}
+                onChange={e => setAmount(e.target.value)}
+                disabled={busy}
+              />
+              <TokenMark token="USDC" size={20} />
+            </div>
+          </div>
+          <div className="grid min-w-0 gap-2">
+            <label className="money-tool-label" htmlFor={fieldId + "-network"}>
+              {spendSelected ? "Destination network" : "Source network"}
             </label>
-            <div className="relative mt-1">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center">
-                <ChainMark chain={spendToChain} compact size={18} />
+            <div className="relative">
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 flex items-center">
+                <ChainMark chain={selectedChain} compact size={18} />
               </span>
               <select
-                className="h-11 w-full min-w-0 rounded-xl border border-white/10 bg-slate-950/60 pl-10 pr-3 text-sm text-slate-100"
-                value={spendToChain}
+                id={fieldId + "-network"}
+                className="money-tool-control money-tool-control--with-icon w-full appearance-none truncate"
+                value={selectedChain}
                 disabled={busy}
-                onChange={(e) => setSpendToChain(e.target.value as ChainId)}
+                onChange={e => (spendSelected ? setSpendToChain : setDepositFrom)(e.target.value as ChainId)}
               >
-              {gatewayChains.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+                {gatewayChains.map(chain => (
+                  <option key={chain.id} value={chain.id}>{chain.label}</option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             </div>
           </div>
-          <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2 text-xs text-slate-300 sm:mt-5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={useForwarder}
-              onChange={(e) => setUseForwarder(e.target.checked)}
-              className="accent-emerald-400"
-            />
-            <span>Gateway Forwarder (&lt;500ms)</span>
-          </label>
         </div>
-        <label className="text-xs font-medium text-slate-300">
-          Spend recipient (0x)
-        </label>
-        <Input
-          value={spendTo}
-          onChange={(e) => setSpendTo(e.target.value)}
-          disabled={busy}
-          placeholder="0x… wallet you control"
-          spellCheck={false}
-        />
-        {err && (
-          <p className="whitespace-pre-wrap text-xs text-red-400">{err}</p>
+
+        {spendSelected && (
+          <>
+            <label className="grid min-w-0 gap-2">
+              <span className="money-tool-label">Recipient address</span>
+              <Input className="money-tool-control font-mono" value={spendTo} onChange={e => setSpendTo(e.target.value)}
+                disabled={busy} placeholder="0x…" autoCapitalize="none" spellCheck={false} />
+            </label>
+            <details className="group rounded-xl border border-border">
+              <summary className="flex min-h-11 list-none items-center justify-between gap-2 rounded-xl px-3 text-sm hover:bg-muted [&::-webkit-details-marker]:hidden">
+                Transfer settings
+                <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground group-open:rotate-180" />
+              </summary>
+              <label className="flex min-h-11 items-center gap-2 border-t border-[var(--rule-soft)] px-3 text-sm">
+                <input type="checkbox" checked={useForwarder} disabled={busy} onChange={e => setUseForwarder(e.target.checked)} className="size-4 accent-accent" />
+                Use Gateway Forwarder
+              </label>
+            </details>
+          </>
         )}
-        {lastNote && (
-          <p className="text-xs text-emerald-400/90">{lastNote}</p>
-        )}
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy || !walletAddress || !validAmount}
-            type="button"
-            onClick={() => setConfirm("deposit")}
-          >
-            {busy && confirm === "deposit" ? "…" : "Deposit (Gateway)"}
-          </Button>
-          <Button
-            size="sm"
-            disabled={busy || !canSpend}
-            type="button"
-            onClick={() => setConfirm("spend")}
-          >
-            {busy && confirm === "spend" ? "…" : "Spend on Arc"}
-          </Button>
-        </div>
-        <p className="text-xs leading-relaxed text-slate-500">
-          Deposits and spends update the verified live balance after execution. A spend is blocked until the live Arc USDC balance is verified and sufficient.
-        </p>
-      </div>
+
+        <Button type="button" className="money-tool-primary" disabled={busy || Boolean(reviewIssue)}
+          onClick={walletAddress ? () => setConfirm(transferAction) : openConnectModal}>
+          {busy ? "Processing transfer…" : walletAddress ? (
+            <>{spendSelected ? "Review spend" : "Review deposit"} <ArrowRight aria-hidden="true" className="size-4" /></>
+          ) : (
+            <><Wallet aria-hidden="true" className="size-4" /> Connect wallet</>
+          )}
+        </Button>
+        {reviewIssue && !busy && <p className="money-tool-note">{reviewIssue}</p>}
+        {err && <p role="alert" className="text-sm whitespace-pre-wrap text-danger">{err}</p>}
+        {lastNote && <p role="status" className="text-sm text-success">{lastNote}</p>}
+      </section>
     </div>
   );
 
@@ -451,7 +407,7 @@ export function UnifiedBalanceCard({
       {embedded ? (
         body
       ) : (
-        <Card className="glow-border overflow-hidden">
+        <Card>
           <CardContent className="pt-5">{body}</CardContent>
         </Card>
       )}
@@ -468,8 +424,8 @@ export function UnifiedBalanceCard({
       />
       <ConfirmDialog
         open={confirm === "spend"}
-        title="Spend Unified Balance on Arc"
-        summary={`Spend ${amount} USDC on Arc Testnet to ${spendTo.trim() || "recipient"} via Gateway / App Kit. Current verified balance: ${hasVerifiedLiveBalance ? `${liveN.toFixed(6)} USDC` : "unavailable"}.`}
+        title="Spend Unified Balance"
+        summary={`Request a Gateway spend of ${amount} USDC to ${spendTo.trim() || "recipient"} on ${spendToChain.replace(/_/g, " ")}. Current verified Arc balance: ${hasVerifiedLiveBalance ? `${liveN.toFixed(6)} USDC` : "unavailable"}.`}
         feeUsd={0.08}
         mode={mode}
         busy={busy}

@@ -327,9 +327,6 @@
   padding-block: var(--landing-section-padding);
   border-top: 1px solid var(--landing-rule);
 }
-.pageSection:nth-of-type(even) {
-  background: color-mix(in srgb, var(--landing-surface) 38%, var(--landing-canvas));
-}
 .sectionContent { display: grid; gap: clamp(2rem, 4vw, 3rem); }
 .sectionHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--landing-gap); }
 .sectionHeading .konaStage { flex: none; }

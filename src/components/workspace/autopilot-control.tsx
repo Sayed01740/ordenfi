@@ -154,11 +154,10 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
           <Bot aria-hidden="true" className={`size-3.5 shrink-0 ${autoPilotEnabled ? "text-emerald-400" : "text-muted-foreground"}`} />
           <span className="truncate font-medium text-foreground">Auto-Pilot</span>
           <span
-            className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-              autoPilotEnabled
-                ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
-                : "border-white/[0.08] bg-white/[0.04] text-muted-foreground"
-            }`}
+            className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${autoPilotEnabled
+              ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+              : "border-white/[0.08] bg-white/[0.04] text-muted-foreground"
+              }`}
           >
             {autoPilotEnabled ? "ON" : "OFF"}
           </span>
@@ -176,16 +175,14 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
           aria-label="Toggle Kona Auto-Pilot"
           disabled={disabled || busy}
           onClick={toggleAutopilot}
-          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-            autoPilotEnabled
-              ? "border-emerald-400/50 bg-emerald-500/30"
-              : "border-white/[0.12] bg-muted"
-          }`}
+          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${autoPilotEnabled
+            ? "border-emerald-400/50 bg-emerald-500/30"
+            : "border-white/[0.12] bg-muted"
+            }`}
         >
           <span
-            className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
-              autoPilotEnabled ? "translate-x-4" : "translate-x-0.5"
-            }`}
+            className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${autoPilotEnabled ? "translate-x-4" : "translate-x-0.5"
+              }`}
           />
         </button>
       </div>
@@ -220,25 +217,38 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1">
                   <ShieldCheck className="size-3 text-emerald-400" /> Max / tx:
                 </span>
-                <div className="flex gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   {LIMITS.map((l) => (
                     <button
                       key={l}
                       type="button"
                       onClick={() => setAutoPilotMaxPerTx(l)}
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                        autoPilotMaxPerTx === l
-                          ? "bg-accent/20 text-accent border border-accent/40"
-                          : "border border-border hover:text-foreground"
-                      }`}
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${autoPilotMaxPerTx === l
+                        ? "bg-accent/20 text-accent border border-accent/40"
+                        : "border border-border hover:text-foreground"
+                        }`}
                     >
                       ${l}
                     </button>
                   ))}
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    value={autoPilotMaxPerTx}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v) && v >= 0.01) {
+                        setAutoPilotMaxPerTx(v);
+                      }
+                    }}
+                    aria-label="Custom Auto-Pilot max per transaction USDC"
+                    className="h-5 w-14 rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-foreground tabular-nums focus:border-accent focus:outline-none"
+                  />
                 </div>
               </div>
 

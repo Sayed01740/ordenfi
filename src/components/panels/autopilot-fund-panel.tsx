@@ -381,9 +381,9 @@ export function AutopilotFundPanel() {
       </section>
 
       <div className="money-tool-section">
-        <fieldset className="min-w-0 space-y-2">
+        <fieldset className="min-w-0 space-y-2.5">
           <legend className="money-tool-label">Auto-Pilot limit per transfer</legend>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {LIMITS.map((limit) => (
               <Button
                 key={limit}
@@ -397,7 +397,28 @@ export function AutopilotFundPanel() {
                 ${limit}
               </Button>
             ))}
+            <div className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 py-1">
+              <span className="text-xs font-medium text-muted-foreground">$</span>
+              <input
+                type="number"
+                min="0.01"
+                step="any"
+                value={autoPilotMaxPerTx}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v) && v >= 0.01) {
+                    setAutoPilotMaxPerTx(v);
+                  }
+                }}
+                aria-label="Custom Auto-Pilot limit per transfer in USDC"
+                className="w-20 bg-transparent font-mono text-xs font-semibold text-foreground tabular-nums focus:outline-none"
+              />
+              <span className="text-[11px] font-medium text-muted-foreground">USDC</span>
+            </div>
           </div>
+          <p className="text-[11px] text-muted-foreground">
+            Choose a preset or enter any custom USDC limit per Auto-Pilot transaction.
+          </p>
         </fieldset>
       </div>
     </div>

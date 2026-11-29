@@ -227,7 +227,10 @@ export const usePilotStore = create<PilotState>((set, get) => ({
   setForceDemo: () => set({ forceDemo: false }),
   setAuthenticated: (v) => set({ authenticated: v }),
   setAutoPilotEnabled: (v) => set({ autoPilotEnabled: v }),
-  setAutoPilotMaxPerTx: (n) => set({ autoPilotMaxPerTx: Math.max(0.1, Math.min(100, n)) }),
+  setAutoPilotMaxPerTx: (n) =>
+    set((s) => ({
+      autoPilotMaxPerTx: Number.isFinite(n) && n >= 0.01 ? Number(n) : s.autoPilotMaxPerTx,
+    })),
   loadServerTransactions: async (wallet) => {
     try {
       const q = wallet ? `?address=${encodeURIComponent(wallet)}` : "";

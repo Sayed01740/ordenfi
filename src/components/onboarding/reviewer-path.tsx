@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { CheckCircle2, ExternalLink } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AGFUSION_X_URL } from "@/lib/social";
+import { ORDENFI_X_URL } from "@/lib/social";
 import { ARC_EXPLORER } from "@/lib/arc-chain";
 import {
-  AGFUSION_DEPLOYER,
-  AGFUSION_REGISTRY,
+  ORDENFI_DEPLOYER,
+  ORDENFI_REGISTRY,
   registryExplorerUrl,
   txExplorerUrl,
   walletExplorerUrl,
@@ -59,7 +59,7 @@ export function ReviewerPathCard() {
               rel="noreferrer"
               className="text-cyan-300 hover:underline break-all"
             >
-              {AGFUSION_REGISTRY}
+              {ORDENFI_REGISTRY}
             </a>
           </div>
           <div>
@@ -70,7 +70,7 @@ export function ReviewerPathCard() {
               rel="noreferrer"
               className="text-cyan-300 hover:underline break-all"
             >
-              {AGFUSION_DEPLOYER}
+              {ORDENFI_DEPLOYER}
             </a>
           </div>
           <a
@@ -100,12 +100,12 @@ export function ReviewerPathCard() {
             Explorer <ExternalLink className="h-3 w-3" />
           </a>
           <a
-            href={AGFUSION_X_URL}
+            href={ORDENFI_X_URL}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300"
           >
-            X @AGfusion_ <ExternalLink className="h-3 w-3" />
+            X @ordenfi <ExternalLink className="h-3 w-3" />
           </a>
           <Link
             href="/docs"

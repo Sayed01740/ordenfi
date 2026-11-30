@@ -27,7 +27,7 @@ const DEFAULT_CLIENT_URL = "https://modular-sdk.circle.com/v1/rpc/w3s/buidl";
 const USDC_DECIMALS = 6;
 
 function getModularConfig(isMainnet: boolean) {
-  const clientUrl = (process.env.NEXT_PUBLIC_CLIENT_URL || DEFAULT_CLIENT_URL).replace(/\/+$/, "");
+  const clientUrl = (process.env.NEXT_PUBLIC_CLIENT_URL || DEFAULT_CLIENT_URL).trim().replace(/\/+$/, "");
   const clientKey = isMainnet
     ? (process.env.NEXT_PUBLIC_LIVE_CLIENT_KEY || "").trim()
     : (process.env.NEXT_PUBLIC_CLIENT_KEY || "").trim();
@@ -42,6 +42,18 @@ function getModularConfig(isMainnet: boolean) {
 export function isModularConfigured(isMainnet: boolean): boolean {
   const { clientKey } = getModularConfig(isMainnet);
   return clientKey.length > 0;
+}
+
+function createPasskeyClient(isMainnet: boolean) {
+  const { clientUrl, clientKey } = getModularConfig(isMainnet);
+  if (!clientKey) {
+    throw new Error(
+      isMainnet
+        ? "Mainnet Circle Modular Client Key (NEXT_PUBLIC_LIVE_CLIENT_KEY) is not configured."
+        : "Testnet Circle Modular Client Key (NEXT_PUBLIC_CLIENT_KEY) is not configured.",
+    );
+  }
+  return toPasskeyTransport(clientUrl, clientKey);
 }
 
 function createClients(isMainnet: boolean) {
@@ -89,13 +101,14 @@ export async function registerModularPasskey(
   isMainnet: boolean,
   username: string,
 ): Promise<{ credential: P256Credential; account: SmartAccount }> {
-  const { client, passkeyTransport } = createClients(isMainnet);
+  const passkeyTransport = createPasskeyClient(isMainnet);
   const credential = await toWebAuthnCredential({
     transport: passkeyTransport,
     mode: WebAuthnMode.Register,
     username: username.trim() || `ordenfi-${Date.now()}`,
   });
   await saveModularCredential(credential);
+  const { client } = createClients(isMainnet);
   const account = await toCircleSmartAccount({
     client,
     owner: toWebAuthnAccount({ credential }) as WebAuthnAccount,
@@ -107,12 +120,13 @@ export async function registerModularPasskey(
 export async function loginModularPasskey(
   isMainnet: boolean,
 ): Promise<{ credential: P256Credential; account: SmartAccount }> {
-  const { client, passkeyTransport } = createClients(isMainnet);
+  const passkeyTransport = createPasskeyClient(isMainnet);
   const credential = await toWebAuthnCredential({
     transport: passkeyTransport,
     mode: WebAuthnMode.Login,
   });
   await saveModularCredential(credential);
+  const { client } = createClients(isMainnet);
   const account = await toCircleSmartAccount({
     client,
     owner: toWebAuthnAccount({ credential }) as WebAuthnAccount,

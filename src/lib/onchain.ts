@@ -6,28 +6,19 @@ export { ARC_CHAIN_ID };
 /** Deployed OrdenFiRegistry (Foundry Path A) */
 export const ORDENFI_REGISTRY =
   process.env.NEXT_PUBLIC_ORDENFI_REGISTRY?.trim() ||
-  process.env.NEXT_PUBLIC_AGFUSION_REGISTRY?.trim() ||
   "0x06B16942e9bcE49b38281704eDBeE4CAE28FD884";
 
 /** Deployer / owner wallet that broadcast the deploy tx */
 export const ORDENFI_DEPLOYER =
   process.env.NEXT_PUBLIC_ORDENFI_DEPLOYER?.trim() ||
-  process.env.NEXT_PUBLIC_AGFUSION_DEPLOYER?.trim() ||
   "0xB00f41172c23d31571a3bE850AA0e81e58Ab8828";
 
 export const ORDENFI_DEPLOY_TX =
   process.env.NEXT_PUBLIC_ORDENFI_DEPLOY_TX?.trim() ||
-  process.env.NEXT_PUBLIC_AGFUSION_DEPLOY_TX?.trim() ||
   "0xb864ca803b70a7de7be681d97506d6f35eb6c879f7e51a6c5d5c044163e212d4";
 
 export const ORDENFI_METADATA_URI =
   `${BRAND_URL}/identity/ordenfi-agent.json`;
-
-// Backwards-compatible exports
-export const AGFUSION_REGISTRY = ORDENFI_REGISTRY;
-export const AGFUSION_DEPLOYER = ORDENFI_DEPLOYER;
-export const AGFUSION_DEPLOY_TX = ORDENFI_DEPLOY_TX;
-export const AGFUSION_METADATA_URI = ORDENFI_METADATA_URI;
 
 /** ERC-8004 IdentityRegistry — see src/lib/erc8004.ts */
 export const ERC8004_IDENTITY_REGISTRY =
@@ -88,4 +79,3 @@ export const ORDENFI_REGISTRY_ABI = [
   },
 ] as const;
 
-export const AGFUSION_REGISTRY_ABI = ORDENFI_REGISTRY_ABI;

@@ -4,9 +4,9 @@
 
 **OrdenFi is the AI-native command layer for stablecoin finance on Arc:** natural language → fee estimate → confirm → live wallet signature (Circle App Kit bridge/swap + native Arc USDC send).
 
-**Live demo:** https://ordenfi.vercel.app  
-**Documentation:** https://ordenfi.vercel.app/docs  
-**X:** https://x.com/AGfusion_
+**Live demo:** https://ordenfi.xyz  
+**Documentation:** https://ordenfi.xyz/docs  
+**X:** https://x.com/ordenfi
 
 ## Honest model (live-only)
 
@@ -34,11 +34,11 @@ Every transaction records `executionMode: "live"`. Demo money paths are disabled
 | Explorer | https://testnet.arcscan.app |
 | Faucet | https://faucet.circle.com |
 
-Health: https://ordenfi.vercel.app/api/rpc?chain=arc → `ok: true`
+Health: https://ordenfi.xyz/api/rpc?chain=arc → `ok: true`
 
 ## 10-minute review path (recommended)
 
-1. Open https://ordenfi.vercel.app/dashboard  
+1. Open https://ordenfi.xyz/dashboard  
 2. **Connect** Rabby → **Arc Testnet**  
 3. Fund test USDC: https://faucet.circle.com  
 4. **Payment Engine**: amount `0.05`, recipient = **a 0x you control** → Confirm → ArcScan  
@@ -64,7 +64,7 @@ Arc’s infrastructure (USDC gas, CCTP, App Kit, agentic economy) makes that pos
 
 ## Contact
 
-- Site: https://ordenfi.vercel.app  
-- Documentation: https://ordenfi.vercel.app/docs  
-- X: https://x.com/AGfusion_  
+- Site: https://ordenfi.xyz  
+- Documentation: https://ordenfi.xyz/docs  
+- X: https://x.com/ordenfi  
 - Architecture: `docs/ARCHITECTURE.md`

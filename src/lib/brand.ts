@@ -3,15 +3,12 @@ export const BRAND_DESCRIPTION = "Swap, send, and bridge stablecoins on Arc. Rev
 
 // Primary production custom domain
 const PRIMARY_CUSTOM_DOMAIN = "https://ordenfi.xyz";
-const FALLBACK_DEPLOYMENT_URL = "https://ordenfi.vercel.app";
 
 export function resolveBrandUrl(value: string | undefined): string {
   if (!value?.trim()) return PRIMARY_CUSTOM_DOMAIN;
   try {
     const url = new URL(value.trim());
     if (url.protocol !== "https:" && url.protocol !== "http:") return PRIMARY_CUSTOM_DOMAIN;
-    // Reject obsolete AGFusion domains so legacy environment variables never leak into metadata or links
-    if (url.hostname.includes("agfusion")) return PRIMARY_CUSTOM_DOMAIN;
     return url.origin;
   } catch {
     return PRIMARY_CUSTOM_DOMAIN;

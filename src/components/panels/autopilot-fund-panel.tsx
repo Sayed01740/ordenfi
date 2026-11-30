@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { TokenMark } from "@/components/brand/token-mark";
 import { ModularVaultCard } from "@/components/panels/modular-vault-card";
 import { usePilotStore } from "@/store/pilot-store";
+import { useWallet } from "@/providers/wallet-provider";
 import {
   fetchAgentVaultBalance,
   fundAgentVault,
@@ -29,6 +30,7 @@ const PRESET_AMOUNTS = ["1", "2", "5", "10", "25"];
 
 export function AutopilotFundPanel() {
   const amountId = useId();
+  const { openConnectModal } = useWallet();
   const walletAddress = usePilotStore((s) => s.walletAddress);
   const walletChainId = usePilotStore((s) => s.walletChainId);
   const networkMode = usePilotStore((s) => s.networkMode);
@@ -347,8 +349,14 @@ export function AutopilotFundPanel() {
         <Button
           type="button"
           className="money-tool-primary whitespace-normal"
-          disabled={busy || !walletAddress || (!depositing && vaultUsdc <= 0.002)}
-          onClick={depositing ? () => void handleFund() : () => void handleWithdraw()}
+          disabled={busy || (Boolean(walletAddress) && !depositing && vaultUsdc <= 0.002)}
+          onClick={
+            !walletAddress
+              ? openConnectModal
+              : depositing
+                ? () => void handleFund()
+                : () => void handleWithdraw()
+          }
         >
           {busy && <Loader2 aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}
           {!walletAddress

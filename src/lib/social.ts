@@ -3,8 +3,6 @@ export const ORDENFI_X_URL = "https://x.com/ordenfi";
 export const ORDENFI_X_HANDLE = "@ordenfi";
 export const ORDENFI_SUPPORT_EMAIL = "support@ordenfi.xyz";
 export const ORDENFI_SUPPORT_MAILTO = `mailto:${ORDENFI_SUPPORT_EMAIL}`;
-export const AGFUSION_X_URL = ORDENFI_X_URL;
-export const AGFUSION_X_HANDLE = ORDENFI_X_HANDLE;
 
 export function getLandingFooterLinks(options: {
   supportEmail?: string;

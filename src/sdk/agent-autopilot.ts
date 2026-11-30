@@ -77,6 +77,27 @@ export function clearAgentVault(ownerAddress?: string | null): void {
   }
 }
 
+export function importAgentVaultKey(
+  ownerAddress: string | null | undefined,
+  privateKeyRaw: string,
+): StoredVault {
+  const trimmed = privateKeyRaw.trim();
+  const normalized = (trimmed.startsWith("0x") ? trimmed : `0x${trimmed}`) as Hex;
+  if (!/^0x[a-fA-F0-9]{64}$/.test(normalized)) {
+    throw new Error("Invalid private key format (expected 64-character hex string).");
+  }
+  const account = privateKeyToAccount(normalized);
+  const vault: StoredVault = {
+    privateKey: normalized,
+    address: account.address,
+    createdAt: new Date().toISOString(),
+  };
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(storageKey(ownerAddress), JSON.stringify(vault));
+  }
+  return vault;
+}
+
 function getArcRpcProxyUrl(isMainnet: boolean): string {
   if (typeof window !== "undefined") {
     return `${window.location.origin}/api/rpc?chain=${isMainnet ? "arc_mainnet" : "arc_testnet"}`;

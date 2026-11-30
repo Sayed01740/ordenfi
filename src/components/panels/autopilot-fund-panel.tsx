@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TokenMark } from "@/components/brand/token-mark";
+import { ModularVaultCard } from "@/components/panels/modular-vault-card";
 import { usePilotStore } from "@/store/pilot-store";
 import {
   fetchAgentVaultBalance,
@@ -421,6 +422,8 @@ export function AutopilotFundPanel() {
           </p>
         </fieldset>
       </div>
+
+      <ModularVaultCard isMainnet={isMainnet} onVaultUpdated={() => void refreshVault()} />
     </div>
   );
 }

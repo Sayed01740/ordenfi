@@ -207,7 +207,7 @@ function buildBazaarConfig(rawKey: string): LlmConfig | null {
     ? appUrl.startsWith("http")
       ? appUrl
       : `https://${appUrl}`
-    : "https://agfusion.vercel.app";
+    : "https://ordenfi.xyz";
   return {
     provider: "bazaarlink",
     apiKey,

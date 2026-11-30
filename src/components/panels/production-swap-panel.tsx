@@ -243,13 +243,14 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
 
   useEffect(() => {
     setQuote(null);
+    setExpiredQuote(null);
     setPrepared(null);
     setPendingApproval(null);
     setNeedsTokenApproval(false);
     setFlowStep("idle");
     setError(null);
     setNotice(null);
-  }, [walletAddress, walletChainId]);
+  }, [walletAddress, walletChainId, meta.isMainnet]);
 
   // Chat Agent handoff: pre-fill tokens/amount and fetch a live quote automatically.
   const [autoQuote, setAutoQuote] = useState(false);
@@ -419,6 +420,17 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     if (canQuote) void getQuote();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoQuote, canQuote, walletAddress]);
+
+  // Automatic debounced live quote on both Arc Mainnet and Arc Testnet
+  // whenever amount, token pair, slippage, wallet, or network changes.
+  useEffect(() => {
+    if (!canQuote || quote !== null || quoteBusy || swapBusy || error !== null) return;
+    const timer = window.setTimeout(() => {
+      void getQuote();
+    }, 500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canQuote, amount, tokenIn, tokenOut, slippageBps, walletAddress, meta.isMainnet, quote, quoteBusy, swapBusy, error]);
 
   async function approvePermit2InWallet() {
     if (!pendingApproval || !walletAddress) return;

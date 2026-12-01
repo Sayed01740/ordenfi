@@ -260,7 +260,33 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   const { setQuoteExpired } = useAssistantWorkspace() ?? {};
   const quoteExpired = quote !== null && expiredQuote === quote;
   const activeTokens = useMemo(() => getArcTokens(meta.isMainnet), [meta.isMainnet]);
-  const inBal = useArcBalance(activeTokens[tokenIn as ArcSwapToken] ?? null, meta.isMainnet);
+  const resolveBalanceToken = (sym: string): import("@/lib/dapp/tokens").ArcToken | null => {
+    const known = activeTokens[sym as ArcSwapToken];
+    if (known) return known;
+    const lifi = lifiTokens.find((t) => t.symbol.toUpperCase() === sym.toUpperCase());
+    if (lifi) {
+      return {
+        symbol: lifi.symbol,
+        name: lifi.name || lifi.symbol,
+        address: lifi.address,
+        decimals: lifi.decimals,
+        accent: "#22d3ee",
+      };
+    }
+    return null;
+  };
+  const resolvedInToken = useMemo(
+    () => resolveBalanceToken(tokenIn),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tokenIn, activeTokens, lifiTokens],
+  );
+  const resolvedOutToken = useMemo(
+    () => resolveBalanceToken(tokenOut),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tokenOut, activeTokens, lifiTokens],
+  );
+  const inBal = useArcBalance(resolvedInToken, meta.isMainnet);
+  const outBal = useArcBalance(resolvedOutToken, meta.isMainnet);
   const displayBalance =
     tokenIn === "USDC" && Number(inBal.balance) === 0 && liveBalanceUsdc
       ? liveBalanceUsdc
@@ -940,6 +966,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         setAmount("0");
         setQuote(null);
         setNotice(tx.message || "LI.FI swap confirmed on-chain!");
+        void inBal.refresh();
+        void outBal.refresh();
         return;
       }
       if (meta.isMainnet) {
@@ -1119,8 +1147,12 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                   <span className="truncate">{quoteExpired ? "—" : quote?.amountOut || "—"}</span>
                 )}
               </div>
-              <div className="mt-1 text-xs text-muted-foreground truncate">
-                {rate ? `1 ${tokenIn} ≈ ${rate} ${tokenOut}` : "Estimated receive"}
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground truncate">
+                <span>{rate ? `1 ${tokenIn} ≈ ${rate} ${tokenOut}` : "Estimated receive"}</span>
+                <span>·</span>
+                <span className="tabular-nums">
+                  Balance: {outBal.loading ? "…" : formatBalance(outBal.balance)} {tokenOut}
+                </span>
               </div>
             </div>
 

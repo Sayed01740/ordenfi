@@ -40,9 +40,7 @@ function getCircleClient(): CircleDeveloperControlledWalletsClient {
   return cachedClient;
 }
 
-type EvmBlockchain = Parameters<CircleDeveloperControlledWalletsClient["deriveWallet"]>[0]["blockchain"];
-
-const CHAIN_ID_TO_CIRCLE_BLOCKCHAIN: Record<number, EvmBlockchain> = {
+const CHAIN_ID_TO_CIRCLE_BLOCKCHAIN: Record<number, Blockchain> = {
   5042: Blockchain.Arc,
   5042002: Blockchain.ArcTestnet,
   8453: Blockchain.Base,
@@ -61,7 +59,7 @@ export function circleBlockchainForArc(isMainnet: boolean): Blockchain {
   return isMainnet ? Blockchain.Arc : Blockchain.ArcTestnet;
 }
 
-export function circleBlockchainForChainId(chainId: number): EvmBlockchain {
+export function circleBlockchainForChainId(chainId: number): Blockchain {
   const mapped = CHAIN_ID_TO_CIRCLE_BLOCKCHAIN[chainId];
   if (!mapped) {
     throw new Error(`Unsupported EVM chainId for Circle Auto-Pilot Vault: ${chainId}`);
@@ -189,7 +187,10 @@ export async function getOrCreateCircleVaultForChain(
     const baseVault = await getOrCreateCircleVault(ownerAddress, MAINNET_CHAIN_IDS.has(chainId));
     const derived = await client.deriveWallet({
       id: baseVault.walletId,
-      blockchain,
+      blockchain:
+        blockchain as unknown as Parameters<
+          CircleDeveloperControlledWalletsClient["deriveWallet"]
+        >[0]["blockchain"],
     });
     wallet = derived.data?.wallet;
   }

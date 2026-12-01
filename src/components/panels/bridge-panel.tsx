@@ -97,7 +97,7 @@ export function BridgePanelBody() {
   const [transferSpeed, setTransferSpeed] = useState<"FAST" | "SLOW">("FAST");
   const [from, setFrom] = useState<ChainId>(defaultFrom);
   const [to, setTo] = useState<ChainId>(defaultTo);
-  const [bridgeMode, setBridgeMode] = useState<"fast-direct" | "auto-relayer">("fast-direct");
+  const [bridgeMode, setBridgeMode] = useState<"fast-direct" | "auto-relayer" | "lifi">("fast-direct");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<BridgeReview | null>(null);
@@ -114,8 +114,13 @@ export function BridgePanelBody() {
   const supportsSettlementChoice = bridgeToken === "USDC" && (
     from === "Arc_Mainnet" || from === "Arc_Testnet" || to === "Arc_Mainnet" || to === "Arc_Testnet"
   );
-  const settlementLabel = supportsSettlementChoice && bridgeMode === "fast-direct" ? "Manual mint" : "Automatic mint";
-  const fee = supportsSettlementChoice && Number(amount) > 0 && Number.isFinite(Number(amount)) ? quoteBridgeFee(amount, bridgeMode) : null;
+  const settlementLabel =
+    bridgeMode === "lifi"
+      ? "LI.FI Best Route"
+      : supportsSettlementChoice && bridgeMode === "fast-direct"
+        ? "Manual mint"
+        : "Automatic mint";
+  const fee = supportsSettlementChoice && bridgeMode !== "lifi" && Number(amount) > 0 && Number.isFinite(Number(amount)) ? quoteBridgeFee(amount, bridgeMode) : null;
 
   // Sync chains if active network flips between testnet and mainnet
   useEffect(() => {
@@ -169,7 +174,8 @@ export function BridgePanelBody() {
     }
     setError(null);
     setReview({
-      from, to, amount, token: bridgeToken, speed: transferSpeed, settlement: bridgeMode,
+      from, to, amount, token: bridgeToken, speed: transferSpeed,
+      settlement: bridgeMode === "lifi" ? "auto-relayer" : bridgeMode,
       wallet: walletAddress, mainnet: isMainnet, settlementLabel, feeLabel: fee?.headline,
     });
   }
@@ -239,6 +245,7 @@ export function BridgePanelBody() {
         token,
         preferLive: true,
         bridgeMode: settlement,
+        routeProvider: bridgeMode === "lifi" ? "lifi" : "circle",
         transferSpeed: speed,
         txId,
       });
@@ -340,11 +347,12 @@ export function BridgePanelBody() {
 
         {supportsSettlementChoice && (
           <fieldset disabled={busy} className="min-w-0">
-            <legend className="money-tool-label mb-2">Settlement</legend>
-            <div className="money-tool-pair">
+            <legend className="money-tool-label mb-2">Settlement & Route</legend>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {([
-                { value: "fast-direct", title: "Manual mint", description: "Approve on the destination." },
-                { value: "auto-relayer", title: "Automatic mint", description: "Circle handles the destination." },
+                { value: "fast-direct", title: "Manual mint", description: "Circle CCTP (0.00 fee)." },
+                { value: "auto-relayer", title: "Automatic mint", description: "Circle relayer handles dest." },
+                { value: "lifi", title: "LI.FI Route", description: "Cross-chain aggregator." },
               ] as const).map(option => (
                 <label key={option.value} className="relative min-w-0 cursor-pointer">
                   <input type="radio" name={settlementId} value={option.value} checked={bridgeMode === option.value}

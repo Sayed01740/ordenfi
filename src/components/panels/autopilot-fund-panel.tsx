@@ -393,14 +393,6 @@ export function AutopilotFundPanel() {
           </div>
         ) : null}
 
-        {mode === "local" && (
-          <p className="text-[11px] text-muted-foreground">
-            Running on 1-click Local Agent Vault. Add{" "}
-            <code className="font-mono text-foreground">CIRCLE_ENTITY_SECRET</code> to{" "}
-            <code className="font-mono text-foreground">.env.local</code> for Circle server-managed cross-device auto-recovery.
-          </p>
-        )}
-
         {backupOpen && mode === "local" && localVault && (
           <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">

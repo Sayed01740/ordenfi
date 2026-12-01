@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { Blockchain } from "@circle-fin/developer-controlled-wallets";
-import { circleBlockchainForArc, isCircleDevWalletConfigured, ownerRefId } from "@/lib/circle-dev-wallet";
+import {
+  circleBlockchainForArc,
+  circleBlockchainForChainId,
+  isCircleDevWalletConfigured,
+  ownerRefId,
+} from "@/lib/circle-dev-wallet";
 import { createCircleVaultProvider } from "@/sdk/circle-autopilot";
 import { GET, POST } from "./route";
 
@@ -30,6 +35,9 @@ describe("Circle Developer-Controlled Auto-Pilot Wallet", () => {
   it("maps Arc mainnet/testnet and normalizes owner refId", () => {
     expect(circleBlockchainForArc(true)).toBe(Blockchain.Arc);
     expect(circleBlockchainForArc(false)).toBe(Blockchain.ArcTestnet);
+    expect(circleBlockchainForChainId(8453)).toBe(Blockchain.Base);
+    expect(circleBlockchainForChainId(84532)).toBe(Blockchain.BaseSepolia);
+    expect(circleBlockchainForChainId(42161)).toBe(Blockchain.Arb);
     expect(ownerRefId("0xAbCdEf0123456789AbCdEf0123456789AbCdEf01")).toBe(
       "ordenfi-ap:0xabcdef0123456789abcdef0123456789abcdef01",
     );
@@ -93,5 +101,11 @@ describe("Circle Developer-Controlled Auto-Pilot Wallet", () => {
       params: [{ chainId: "0x13b2" }],
     });
     expect(await provider.request({ method: "eth_chainId" })).toBe("0x13b2");
+
+    await provider.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: "0x2105" }],
+    });
+    expect(await provider.request({ method: "eth_chainId" })).toBe("0x2105");
   });
 });

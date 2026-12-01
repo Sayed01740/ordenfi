@@ -1,6 +1,18 @@
 import { isAddress, parseEther, type Address, type Hex } from "viem";
 import { explorerTxUrl } from "@/lib/arc-chain";
-import type { InjectedProvider } from "@/sdk/wallet-adapter";
+import { EVM_CHAIN_PARAMS, type InjectedProvider } from "@/sdk/wallet-adapter";
+
+const SUPPORTED_EVM_CHAIN_IDS = new Set([
+  5042, 5042002, 8453, 84532, 42161, 421614, 10, 11155420, 1, 11155111,
+]);
+
+function resolveRpcUrlForChain(chainId: number): string {
+  if (chainId === 5042) return "/api/arc/rpc?network=mainnet";
+  if (chainId === 5042002) return "/api/arc/rpc?network=testnet";
+  const match = Object.values(EVM_CHAIN_PARAMS).find((c) => c.chainId === chainId);
+  if (match?.rpcUrls?.[0]) return match.rpcUrls[0];
+  throw new Error(`No RPC URL configured for chainId ${chainId}`);
+}
 
 export interface CircleVaultStatus {
   configured: boolean;
@@ -154,7 +166,12 @@ export function createCircleVaultProvider(
 
   return {
     request: async ({ method, params }) => {
-      const isMain = activeChainId === 5042;
+      const isMainnet =
+        activeChainId === 5042 ||
+        activeChainId === 8453 ||
+        activeChainId === 42161 ||
+        activeChainId === 10 ||
+        activeChainId === 1;
       switch (method) {
         case "eth_accounts":
         case "eth_requestAccounts":
@@ -165,8 +182,10 @@ export function createCircleVaultProvider(
           const p = (Array.isArray(params) ? params[0] : params) as { chainId?: string } | undefined;
           if (p?.chainId) {
             const parsed = parseInt(p.chainId, 16);
-            if (parsed === 5042 || parsed === 5042002) {
+            if (SUPPORTED_EVM_CHAIN_IDS.has(parsed)) {
               activeChainId = parsed;
+            } else {
+              throw new Error(`Circle Auto-Pilot Vault does not support chainId ${parsed}.`);
             }
           }
           return null;
@@ -182,7 +201,8 @@ export function createCircleVaultProvider(
             body: JSON.stringify({
               action: "sign_message",
               ownerAddress,
-              isMainnet: isMain,
+              isMainnet,
+              chainId: activeChainId,
               message: msg,
             }),
           });
@@ -201,7 +221,8 @@ export function createCircleVaultProvider(
             body: JSON.stringify({
               action: "sign_typed_data",
               ownerAddress,
-              isMainnet: isMain,
+              isMainnet,
+              chainId: activeChainId,
               typedData: rawTyped,
             }),
           });
@@ -227,7 +248,8 @@ export function createCircleVaultProvider(
             body: JSON.stringify({
               action: "send_tx",
               ownerAddress,
-              isMainnet: isMain,
+              isMainnet,
+              chainId: activeChainId,
               to: tx.to,
               data: tx.data,
               valueWei,
@@ -248,7 +270,7 @@ export function createCircleVaultProvider(
         case "eth_gasPrice":
         case "eth_blockNumber":
         case "net_version": {
-          const rpcUrl = `/api/arc/rpc?network=${isMain ? "mainnet" : "testnet"}`;
+          const rpcUrl = resolveRpcUrlForChain(activeChainId);
           const res = await fetch(rpcUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

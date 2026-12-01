@@ -22,6 +22,7 @@ const postBodySchema = z.discriminatedUnion("action", [
     action: z.literal("send_tx"),
     ownerAddress: evmAddressSchema,
     isMainnet: z.boolean(),
+    chainId: z.number().int().positive().optional(),
     to: evmAddressSchema,
     data: z.string().regex(/^0x([0-9a-fA-F]{2})*$/).optional(),
     valueWei: z.string().regex(/^\d+$/).optional(),
@@ -36,12 +37,14 @@ const postBodySchema = z.discriminatedUnion("action", [
     action: z.literal("sign_message"),
     ownerAddress: evmAddressSchema,
     isMainnet: z.boolean(),
+    chainId: z.number().int().positive().optional(),
     message: z.string().min(1),
   }),
   z.object({
     action: z.literal("sign_typed_data"),
     ownerAddress: evmAddressSchema,
     isMainnet: z.boolean(),
+    chainId: z.number().int().positive().optional(),
     typedData: z.unknown(),
   }),
 ]);
@@ -114,6 +117,7 @@ export async function POST(req: NextRequest) {
         const res = await executeCircleVaultTx({
           ownerAddress: body.ownerAddress,
           isMainnet: body.isMainnet,
+          chainId: body.chainId,
           to: body.to as Address,
           data: body.data as Hex | undefined,
           valueWei: body.valueWei,
@@ -132,6 +136,7 @@ export async function POST(req: NextRequest) {
         const signature = await signCircleVaultMessage({
           ownerAddress: body.ownerAddress,
           isMainnet: body.isMainnet,
+          chainId: body.chainId,
           message: body.message,
         });
         return NextResponse.json({ signature });
@@ -140,6 +145,7 @@ export async function POST(req: NextRequest) {
         const signature = await signCircleVaultTypedData({
           ownerAddress: body.ownerAddress,
           isMainnet: body.isMainnet,
+          chainId: body.chainId,
           typedData: body.typedData,
         });
         return NextResponse.json({ signature });

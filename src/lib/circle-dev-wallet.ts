@@ -40,8 +40,33 @@ function getCircleClient(): CircleDeveloperControlledWalletsClient {
   return cachedClient;
 }
 
+type EvmBlockchain = Parameters<CircleDeveloperControlledWalletsClient["deriveWallet"]>[0]["blockchain"];
+
+const CHAIN_ID_TO_CIRCLE_BLOCKCHAIN: Record<number, EvmBlockchain> = {
+  5042: Blockchain.Arc,
+  5042002: Blockchain.ArcTestnet,
+  8453: Blockchain.Base,
+  84532: Blockchain.BaseSepolia,
+  42161: Blockchain.Arb,
+  421614: Blockchain.ArbSepolia,
+  10: Blockchain.Op,
+  11155420: Blockchain.OpSepolia,
+  1: Blockchain.Eth,
+  11155111: Blockchain.EthSepolia,
+};
+
+const MAINNET_CHAIN_IDS = new Set([5042, 8453, 42161, 10, 1]);
+
 export function circleBlockchainForArc(isMainnet: boolean): Blockchain {
   return isMainnet ? Blockchain.Arc : Blockchain.ArcTestnet;
+}
+
+export function circleBlockchainForChainId(chainId: number): EvmBlockchain {
+  const mapped = CHAIN_ID_TO_CIRCLE_BLOCKCHAIN[chainId];
+  if (!mapped) {
+    throw new Error(`Unsupported EVM chainId for Circle Auto-Pilot Vault: ${chainId}`);
+  }
+  return mapped;
 }
 
 export function ownerRefId(ownerAddress: string): string {
@@ -133,6 +158,53 @@ export async function getOrCreateCircleVault(
   };
 }
 
+/**
+ * Resolve or lazily derive a Circle Auto-Pilot Vault on any supported EVM chain
+ * (Base, Arbitrum, Optimism, Ethereum, or Arc) sharing the exact same 0x address.
+ */
+export async function getOrCreateCircleVaultForChain(
+  ownerAddress: string,
+  chainId: number,
+): Promise<{ walletId: string; address: Address; blockchain: Blockchain }> {
+  if (!isAddress(ownerAddress)) {
+    throw new Error("Invalid owner wallet address.");
+  }
+  if (chainId === 5042 || chainId === 5042002) {
+    const arcVault = await getOrCreateCircleVault(ownerAddress, chainId === 5042);
+    return {
+      walletId: arcVault.walletId,
+      address: arcVault.address,
+      blockchain: arcVault.blockchain,
+    };
+  }
+
+  const client = getCircleClient();
+  const blockchain = circleBlockchainForChainId(chainId);
+  const refId = ownerRefId(ownerAddress);
+
+  const existing = await client.listWallets({ refId, blockchain });
+  let wallet = existing.data?.wallets?.[0];
+
+  if (!wallet) {
+    const baseVault = await getOrCreateCircleVault(ownerAddress, MAINNET_CHAIN_IDS.has(chainId));
+    const derived = await client.deriveWallet({
+      id: baseVault.walletId,
+      blockchain,
+    });
+    wallet = derived.data?.wallet;
+  }
+
+  if (!wallet?.id || !wallet?.address) {
+    throw new Error(`Failed to derive Circle Auto-Pilot Vault on ${blockchain}.`);
+  }
+
+  return {
+    walletId: wallet.id,
+    address: wallet.address as Address,
+    blockchain,
+  };
+}
+
 async function waitForCircleTxHash(
   client: CircleDeveloperControlledWalletsClient,
   txId: string,
@@ -156,11 +228,13 @@ async function waitForCircleTxHash(
 export async function executeCircleVaultTx(params: {
   ownerAddress: string;
   isMainnet: boolean;
+  chainId?: number;
   to: Address;
   data?: Hex;
   valueWei?: string;
 }): Promise<{ txHash: Hex; state: string; from: Address }> {
-  const vault = await getOrCreateCircleVault(params.ownerAddress, params.isMainnet);
+  const resolvedChainId = params.chainId ?? (params.isMainnet ? 5042 : 5042002);
+  const vault = await getOrCreateCircleVaultForChain(params.ownerAddress, resolvedChainId);
   const client = getCircleClient();
   const hasCalldata = Boolean(params.data && params.data !== "0x");
   const valueBigInt = params.valueWei ? BigInt(params.valueWei) : 0n;
@@ -258,9 +332,11 @@ export async function withdrawCircleVaultUsdc(params: {
 export async function signCircleVaultMessage(params: {
   ownerAddress: string;
   isMainnet: boolean;
+  chainId?: number;
   message: string;
 }): Promise<Hex> {
-  const vault = await getOrCreateCircleVault(params.ownerAddress, params.isMainnet);
+  const resolvedChainId = params.chainId ?? (params.isMainnet ? 5042 : 5042002);
+  const vault = await getOrCreateCircleVaultForChain(params.ownerAddress, resolvedChainId);
   const client = getCircleClient();
   const encodedByHex = params.message.startsWith("0x");
   const res = await client.signMessage({
@@ -276,9 +352,11 @@ export async function signCircleVaultMessage(params: {
 export async function signCircleVaultTypedData(params: {
   ownerAddress: string;
   isMainnet: boolean;
+  chainId?: number;
   typedData: unknown;
 }): Promise<Hex> {
-  const vault = await getOrCreateCircleVault(params.ownerAddress, params.isMainnet);
+  const resolvedChainId = params.chainId ?? (params.isMainnet ? 5042 : 5042002);
+  const vault = await getOrCreateCircleVaultForChain(params.ownerAddress, resolvedChainId);
   const client = getCircleClient();
   const dataStr = typeof params.typedData === "string" ? params.typedData : JSON.stringify(params.typedData);
   const res = await client.signTypedData({

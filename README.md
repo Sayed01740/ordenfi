@@ -1,6 +1,6 @@
 # OrdenFi
 
-OrdenFi is an institutional-grade stablecoin orchestration engine and decentralized treasury workspace natively built for **Arc Network** (**Arc Mainnet** `5042` and **Arc Testnet** `5042002`). It unites multi-chain liquidity, cross-chain CCTP v2 settlement, Uniswap V3 swaps, single-signature batch disbursements, and AI-assisted treasury planning under strict, wallet-confirmed policy guardrails. Deployed contracts are verified under the OrdenFi namespace on Arc Mainnet, with full backwards compatibility for existing configurations and browser storage identifiers. The UI uses the shared tokens in `src/app/ordenfi-theme.css`.
+OrdenFi is an institutional-grade stablecoin orchestration engine and decentralized treasury workspace natively built for **Arc Network** (**Arc Mainnet** `5042` and **Arc Testnet** `5042002`). It unites multi-chain liquidity, cross-chain CCTP v2 settlement, Testnet ApexiSwap DEX execution & Mainnet Uniswap V3 quoting, Circle Modular Passkey Vaults, single-signature batch disbursements, and AI-assisted treasury planning under strict, wallet-confirmed policy guardrails. Deployed contracts are verified under the OrdenFi namespace on Arc Mainnet, with full backwards compatibility for existing configurations and browser storage identifiers. The UI uses the shared tokens in `src/app/ordenfi-theme.css`.
 
 * **Live Application:** [https://ordenfi.xyz](https://ordenfi.xyz)
 * **Interactive Docs:** [https://ordenfi.xyz/docs](https://ordenfi.xyz/docs)
@@ -45,10 +45,9 @@ Arc Network utilizes USDC as its native gas currency (18 decimals in the EVM exe
 * **Zero Simulation Friction:** Direct EVM native value routing consumes only **21,000 gas** and completely eliminates precompile simulation reverts (`#-39000`) across all EIP-1193 wallets.
 * **Deterministic Fallback:** Full backwards compatibility with standard ERC-20 allowances, approvals, and smart contract callers.
 
-### 2. High-Fidelity Uniswap V3 AMM Routing
-* **Permit2 Preflight Verification:** Seamless single-signature permit allowances with deterministic nonce synchronization.
-* **Cryptographic Quote Sessions:** Server-issued quote payloads are encrypted with authenticated `AES-256-GCM` and single-use digests validated via Cloudflare D1 before execution, preventing sandwich attacks and slippage griefing.
-* **Classic Route Execution:** Direct execution through the Universal Router with client-side slippage enforcement ($0.1\% - 5\%$).
+### 2. Swap Architecture (Testnet ApexiSwap & Feature-Gated Mainnet Uniswap V3)
+* **Arc Testnet (`5042002`) — Live ApexiSwap Execution:** Executes live `USDC ↔ EURC` swaps on-chain via the **ApexiSwap** router (`0x437b1aBf6e5a69548849b15EC35f83A73Fa1E28F`) with pair-reserve failover quoting and client-side slippage protection ($0.1\% - 5\%$).
+* **Arc Mainnet (`5042`) — Uniswap V3 + Permit2 (Feature-Gated):** Supports live Uniswap V3 quoting (`/api/uniswap/quote`) with `AES-256-GCM` quote sessions validated via Cloudflare D1 and Permit2 preflight checks. Mainnet swap preparation/execution (`/api/uniswap/swap`) is **disabled by default** (returns `403 mainnet_swap_preparation_disabled`) unless explicitly enabled via `ORDENFI_MAINNET_SWAP_EXECUTION_ENABLED=true` (or legacy `AGFUSION_MAINNET_SWAP_EXECUTION_ENABLED=true`).
 
 ### 3. Circle CCTP v2 Cross-Chain Settlement
 * **Native Mint & Burn:** Direct interoperability with Circle’s TokenMessenger protocol eliminating wrapped-token bridge risks.

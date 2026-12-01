@@ -30,8 +30,14 @@ function hashSessionToken(token: string): string {
 }
 
 function storeConfig(): { url: string; token: string } | null {
-  const rawUrl = process.env.AGFUSION_QUOTE_SESSION_STORE_URL?.trim();
-  const token = process.env.AGFUSION_QUOTE_SESSION_STORE_TOKEN?.trim();
+  const rawUrl = (
+    process.env.ORDENFI_QUOTE_SESSION_STORE_URL ??
+    process.env.AGFUSION_QUOTE_SESSION_STORE_URL
+  )?.trim();
+  const token = (
+    process.env.ORDENFI_QUOTE_SESSION_STORE_TOKEN ??
+    process.env.AGFUSION_QUOTE_SESSION_STORE_TOKEN
+  )?.trim();
   if (!rawUrl || !token || token.length < 32) return null;
 
   try {

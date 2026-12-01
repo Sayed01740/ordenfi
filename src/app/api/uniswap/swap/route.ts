@@ -23,13 +23,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isMainnetExecutionEnabled(): boolean {
-  return process.env.AGFUSION_MAINNET_SWAP_EXECUTION_ENABLED?.trim().toLowerCase() === "true";
+  const flag =
+    process.env.ORDENFI_MAINNET_SWAP_EXECUTION_ENABLED ??
+    process.env.AGFUSION_MAINNET_SWAP_EXECUTION_ENABLED;
+  return flag?.trim().toLowerCase() === "true";
 }
 
 function isMainnetPreparationEnabled(): boolean {
+  const prepFlag =
+    process.env.ORDENFI_MAINNET_SWAP_PREPARATION_ENABLED ??
+    process.env.AGFUSION_MAINNET_SWAP_PREPARATION_ENABLED;
   return (
     isMainnetExecutionEnabled() ||
-    (process.env.AGFUSION_MAINNET_SWAP_PREPARATION_ENABLED?.trim().toLowerCase() === "true" &&
+    (prepFlag?.trim().toLowerCase() === "true" &&
       process.env.VERCEL_ENV?.trim().toLowerCase() === "preview")
   );
 }

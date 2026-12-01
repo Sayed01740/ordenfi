@@ -10,7 +10,10 @@ export type X402RecipientConfig =
  * Never fall back to a public build-time variable or a hard-coded wallet.
  */
 export function getX402Recipient(): X402RecipientConfig {
-  const configured = process.env.AGFUSION_X402_RECIPIENT?.trim();
+  const configured = (
+    process.env.ORDENFI_X402_RECIPIENT ??
+    process.env.AGFUSION_X402_RECIPIENT
+  )?.trim();
 
   if (!configured) {
     return { ok: false, reason: "missing_recipient" };

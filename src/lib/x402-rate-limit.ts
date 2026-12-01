@@ -41,7 +41,10 @@ export async function consumeX402RateLimit(
     return { ok: false, reason: "invalid_request" };
   }
 
-  const hmacSecret = process.env.AGFUSION_X402_RATE_LIMIT_SECRET?.trim();
+  const hmacSecret = (
+    process.env.ORDENFI_X402_RATE_LIMIT_SECRET ??
+    process.env.AGFUSION_X402_RATE_LIMIT_SECRET
+  )?.trim();
   if (!hmacSecret || hmacSecret.length < 32) {
     return { ok: false, reason: "configuration_unavailable" };
   }

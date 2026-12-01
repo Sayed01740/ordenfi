@@ -180,7 +180,10 @@ export async function POST(req: Request) {
       }
     }
 
-    const sessionSecret = process.env.AGFUSION_QUOTE_SESSION_SECRET?.trim();
+    const sessionSecret = (
+      process.env.ORDENFI_QUOTE_SESSION_SECRET ??
+      process.env.AGFUSION_QUOTE_SESSION_SECRET
+    )?.trim();
     if (!sessionSecret || sessionSecret.length < 32) {
       return NextResponse.json({ error: "quote_session_not_configured" }, { status: 503 });
     }

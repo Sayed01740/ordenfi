@@ -31,6 +31,12 @@ import {
   executeAgentVaultSend,
   getStoredAgentVault,
 } from "@/sdk/agent-autopilot";
+import {
+  createCircleVaultProvider,
+  executeCircleVaultSend,
+  fetchCircleVaultStatus,
+  getCachedCircleVault,
+} from "@/sdk/circle-autopilot";
 import type { AssistantMood } from "@/components/workspace/assistant-robot";
 import type { AssistantPlan } from "@/lib/assistant-plan";
 import { getKonaSwapContext, type AssistantGuide } from "@/lib/assistant-tools";
@@ -263,13 +269,31 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
       if (turn.status === "ready") {
         autopilotDraftRef.current = null;
         const amt = Number(turn.preview.amount || 0);
-        const vault = getStoredAgentVault(walletAddress);
-        if (!vault) {
+
+        let circleVault = walletAddress
+          ? getCachedCircleVault(walletAddress, isMainnetActive)
+          : null;
+        if (walletAddress && !circleVault) {
+          try {
+            circleVault = await fetchCircleVaultStatus(walletAddress, isMainnetActive);
+          } catch {
+            circleVault = null;
+          }
+        }
+        const useCircleDevVault = Boolean(
+          walletAddress && circleVault?.configured && circleVault.address,
+        );
+        const localVault = !useCircleDevVault ? getStoredAgentVault(walletAddress) : null;
+        const activeVaultAddress = useCircleDevVault
+          ? circleVault!.address!
+          : localVault?.address;
+
+        if (!activeVaultAddress) {
           const msgId = uid("msg");
           addMessage({
             id: msgId,
             role: "assistant",
-            content: "Agent Vault is not initialized. Fund your Agent Vault in the Auto-Pilot panel above, or confirm manually below.",
+            content: "Auto-Pilot Vault is not initialized. Fund your Auto-Pilot Vault in the Transfer Fund panel, or confirm manually below.",
             createdAt: new Date().toISOString(),
             actionPreview: turn.preview,
           });
@@ -293,17 +317,28 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           return;
         }
 
-        setStatusLine("Auto-Pilot executing from Agent Vault…");
+        setStatusLine(
+          useCircleDevVault
+            ? "Auto-Pilot executing from Circle Vault…"
+            : "Auto-Pilot executing from Agent Vault…",
+        );
         try {
           const defaultArcChain = isMainnetActive ? "Arc_Mainnet" : "Arc_Testnet";
           let tx: TransactionRecord;
           if (turn.preview.type === "send") {
-            const res = await executeAgentVaultSend({
-              ownerAddress: walletAddress,
-              recipient: turn.preview.recipient as `0x${string}`,
-              amount: turn.preview.amount || "0",
-              isMainnet: isMainnetActive,
-            });
+            const res = useCircleDevVault
+              ? await executeCircleVaultSend({
+                  ownerAddress: walletAddress!,
+                  recipient: turn.preview.recipient as `0x${string}`,
+                  amount: turn.preview.amount || "0",
+                  isMainnet: isMainnetActive,
+                })
+              : await executeAgentVaultSend({
+                  ownerAddress: walletAddress,
+                  recipient: turn.preview.recipient as `0x${string}`,
+                  amount: turn.preview.amount || "0",
+                  isMainnet: isMainnetActive,
+                });
             tx = {
               id: `tx_${Math.random().toString(36).slice(2, 11)}`,
               type: "send",
@@ -317,19 +352,27 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
               txHash: res.txHash,
               explorerUrl: res.explorerUrl,
               createdAt: new Date().toISOString(),
-              message: `Auto-Pilot sent ${turn.preview.amount} USDC from Agent Vault`,
+              message: `Auto-Pilot sent ${turn.preview.amount} USDC from ${useCircleDevVault ? "Circle Vault" : "Agent Vault"}`,
               executionMode: "live",
-              steps: [{ name: "Agent Vault Send", state: "success", txHash: res.txHash }],
+              steps: [
+                {
+                  name: useCircleDevVault ? "Circle Vault Send" : "Agent Vault Send",
+                  state: "success",
+                  txHash: res.txHash,
+                },
+              ],
             };
           } else {
             const activeMod = await import("@/sdk/active-wallet");
             const prevProvider = activeMod.getActiveProvider();
             const prevMeta = activeMod.getActiveWalletMeta();
-            const vaultProvider = createAgentVaultProvider(walletAddress, isMainnetActive);
+            const vaultProvider = useCircleDevVault
+              ? createCircleVaultProvider(walletAddress!, activeVaultAddress, isMainnetActive)
+              : createAgentVaultProvider(walletAddress, isMainnetActive);
             activeMod.setActiveProvider(vaultProvider, {
-              uuid: "agent-vault",
-              name: "Kona Agent Vault",
-              address: vault.address.toLowerCase(),
+              uuid: useCircleDevVault ? "circle-dev-vault" : "agent-vault",
+              name: useCircleDevVault ? "Circle Auto-Pilot Vault" : "Kona Agent Vault",
+              address: activeVaultAddress.toLowerCase(),
             });
             try {
               if (turn.preview.type === "swap") {
@@ -338,7 +381,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
                     amount: turn.preview.amount || "1",
                     tokenIn: turn.preview.token || "USDC",
                     tokenOut: turn.preview.tokenOut || "EURC",
-                    walletAddress: vault.address,
+                    walletAddress: activeVaultAddress,
                     onStatus: (m) => setStatusLine(m),
                   });
                 } else {

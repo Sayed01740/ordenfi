@@ -9,6 +9,7 @@ export function resolveBrandUrl(value: string | undefined): string {
   try {
     const url = new URL(value.trim());
     if (url.protocol !== "https:" && url.protocol !== "http:") return PRIMARY_CUSTOM_DOMAIN;
+    if (url.hostname.toLowerCase().includes("agfusion")) return PRIMARY_CUSTOM_DOMAIN;
     return url.origin;
   } catch {
     return PRIMARY_CUSTOM_DOMAIN;

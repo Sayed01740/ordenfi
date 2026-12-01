@@ -18,7 +18,7 @@ import {
   requestAccounts,
   switchToArcNetwork,
 } from "@/sdk/wallet-adapter";
-import { AGFUSION_METADATA_URI } from "@/lib/onchain";
+import { ORDENFI_METADATA_URI as AGFUSION_METADATA_URI } from "@/lib/onchain";
 
 /** Official ERC-8004 IdentityRegistry on Arc Testnet */
 export const ERC8004_IDENTITY_REGISTRY =

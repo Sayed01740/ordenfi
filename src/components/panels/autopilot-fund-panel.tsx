@@ -3,32 +3,35 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import {
   ArrowDownToLine,
+  ArrowUpFromLine,
   Check,
   Copy,
   ExternalLink,
+  KeyRound,
   Loader2,
   RefreshCw,
-  Shield,
+  ShieldCheck,
   Sparkles,
+  Wallet,
 } from "lucide-react";
-import type { SmartAccount } from "viem/account-abstraction";
-import { parseEther } from "viem";
+import { parseEther, type Address } from "viem";
 import { Button } from "@/components/ui/button";
 import { TokenMark } from "@/components/brand/token-mark";
 import { usePilotStore } from "@/store/pilot-store";
 import { useWallet } from "@/providers/wallet-provider";
 import {
-  clearModularCredential,
-  fetchModularUsdcBalance,
-  isModularConfigured,
-  loadModularCredential,
-  loginModularPasskey,
-  recoverModularAccount,
-  registerModularPasskey,
-  restoreModularSmartAccount,
-  sendModularUsdc,
-  setupModularRecovery,
-} from "@/sdk/modular-vault";
+  fetchAgentVaultBalance,
+  fundAgentVault,
+  getOrCreateAgentVault,
+  getStoredAgentVault,
+  importAgentVaultKey,
+  withdrawAgentVault,
+} from "@/sdk/agent-autopilot";
+import {
+  fetchCircleVaultStatus,
+  initCircleVault,
+  withdrawCircleVault,
+} from "@/sdk/circle-autopilot";
 import { getInjectedProvider, switchToArcNetwork } from "@/sdk/wallet-adapter";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { formatBalance } from "@/components/dapp/shared";
@@ -43,6 +46,8 @@ export function AutopilotFundPanel() {
   const walletAddress = usePilotStore((s) => s.walletAddress);
   const walletChainId = usePilotStore((s) => s.walletChainId);
   const networkMode = usePilotStore((s) => s.networkMode);
+  const autoPilotEnabled = usePilotStore((s) => s.autoPilotEnabled);
+  const setAutoPilotEnabled = usePilotStore((s) => s.setAutoPilotEnabled);
   const autoPilotMaxPerTx = usePilotStore((s) => s.autoPilotMaxPerTx);
   const setAutoPilotMaxPerTx = usePilotStore((s) => s.setAutoPilotMaxPerTx);
   const liveBalanceUsdc = usePilotStore((s) => s.liveBalanceUsdc);
@@ -55,11 +60,9 @@ export function AutopilotFundPanel() {
         ? false
         : networkMode === "mainnet";
 
-  const modularReady = isModularConfigured(isMainnet);
-
-  const [account, setAccount] = useState<SmartAccount | null>(null);
+  const [mode, setMode] = useState<"loading" | "circle" | "local">("loading");
+  const [vaultAddress, setVaultAddress] = useState<Address | null>(null);
   const [vaultBal, setVaultBal] = useState<string | null>(null);
-  const [username, setUsername] = useState("ordenfi-user");
   const [fundAmount, setFundAmount] = useState("2");
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -69,141 +72,132 @@ export function AutopilotFundPanel() {
     text: string;
     link?: string;
   } | null>(null);
-  const [recoveryMnemonic, setRecoveryMnemonic] = useState<string | null>(null);
-  const [recoverOpen, setRecoverOpen] = useState(false);
-  const [recoverInput, setRecoverInput] = useState("");
-  const [sendTo, setSendTo] = useState("");
-  const [sendAmount, setSendAmount] = useState("");
 
-  const refreshBalance = useCallback(
-    async (acc: SmartAccount | null) => {
-      if (!acc) {
-        setVaultBal(null);
+  // Local Agent Vault optional backup/restore
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [showKey, setShowKey] = useState(false);
+  const [importInput, setImportInput] = useState("");
+
+  const loadVault = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const circle = await fetchCircleVaultStatus(walletAddress, isMainnet);
+      if (circle.configured) {
+        setMode("circle");
+        if (circle.address) {
+          setVaultAddress(circle.address);
+          setVaultBal(circle.balanceUsdc ?? "0");
+        } else if (walletAddress) {
+          const created = await initCircleVault(walletAddress, isMainnet);
+          setVaultAddress(created.address);
+          setVaultBal(created.balanceUsdc);
+        } else {
+          setVaultAddress(null);
+          setVaultBal(null);
+        }
         return;
       }
-      setRefreshing(true);
-      try {
-        const bal = await fetchModularUsdcBalance(isMainnet, acc.address);
-        setVaultBal(bal);
-      } catch {
-        setVaultBal(null);
-      } finally {
-        setRefreshing(false);
+
+      // Fallback to 1-click Local Agent Vault when Circle Entity Secret is not yet configured
+      setMode("local");
+      const local = getStoredAgentVault(walletAddress) || getOrCreateAgentVault(walletAddress);
+      setVaultAddress(local.address);
+      const bal = await fetchAgentVaultBalance(local.address, isMainnet);
+      setVaultBal(bal);
+    } catch (err) {
+      setMode("local");
+      const local = getStoredAgentVault(walletAddress);
+      if (local) {
+        setVaultAddress(local.address);
+        try {
+          setVaultBal(await fetchAgentVaultBalance(local.address, isMainnet));
+        } catch {
+          setVaultBal(null);
+        }
       }
-    },
-    [isMainnet],
-  );
+      setStatusMsg({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not load Auto-Pilot Vault.",
+      });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [walletAddress, isMainnet]);
 
   useEffect(() => {
-    let active = true;
-    setAccount(null);
-    setVaultBal(null);
-    if (!modularReady) return;
-    void (async () => {
-      try {
-        const cred = await loadModularCredential();
-        if (!cred || !active) return;
-        const acc = await restoreModularSmartAccount(isMainnet, cred);
-        if (!active) return;
-        setAccount(acc);
-        await refreshBalance(acc);
-      } catch {
-        // Ignore stale credential across domain/network changes
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [isMainnet, modularReady, refreshBalance]);
-
-  async function handleRegister() {
-    setBusy(true);
-    setStatusMsg({ type: "info", text: "Approve the Passkey prompt in your browser…" });
-    try {
-      const { account: acc } = await registerModularPasskey(isMainnet, username);
-      setAccount(acc);
-      await refreshBalance(acc);
-      setStatusMsg({ type: "success", text: "Circle Modular Smart Account created." });
-    } catch (e) {
-      setStatusMsg({
-        type: "error",
-        text: e instanceof Error ? e.message : "Passkey registration failed.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleLogin() {
-    setBusy(true);
-    setStatusMsg({ type: "info", text: "Select your Passkey to unlock your Smart Account…" });
-    try {
-      const { account: acc } = await loginModularPasskey(isMainnet);
-      setAccount(acc);
-      await refreshBalance(acc);
-      setStatusMsg({ type: "success", text: "Signed in to Circle Modular Smart Account." });
-    } catch (e) {
-      setStatusMsg({
-        type: "error",
-        text: e instanceof Error ? e.message : "Passkey sign-in failed.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
+    void loadVault();
+  }, [loadVault]);
 
   async function handleDeposit() {
-    if (!account) return;
     if (!walletAddress) {
       openConnectModal();
       return;
     }
     const n = Number(fundAmount);
     if (!Number.isFinite(n) || n <= 0) {
-      setStatusMsg({ type: "error", text: "Enter a valid USDC amount." });
+      setStatusMsg({ type: "error", text: "Enter a valid positive USDC amount." });
       return;
     }
+
     setBusy(true);
-    setStatusMsg({ type: "info", text: "Confirm the deposit in your connected wallet…" });
+    setStatusMsg(null);
     try {
-      const provider = await getInjectedProvider();
-      const targetChainId = isMainnet ? 5042 : 5042002;
-      await switchToArcNetwork(provider, targetChainId);
-      const wei = parseEther(fundAmount);
-      const txHash = (await provider.request({
-        method: "eth_sendTransaction",
-        params: [
-          {
-            from: walletAddress,
-            to: account.address,
-            value: `0x${wei.toString(16)}`,
-          },
-        ],
-      })) as string;
-      const link = explorerTxUrl(txHash, targetChainId);
+      let targetAddr = vaultAddress;
+      if (mode === "circle" && !targetAddr) {
+        const created = await initCircleVault(walletAddress, isMainnet);
+        targetAddr = created.address;
+        setVaultAddress(created.address);
+      }
+
+      let txHash: string;
+      let explorerUrl: string;
+      if (mode === "circle" && targetAddr) {
+        const provider = await getInjectedProvider();
+        const targetChainId = isMainnet ? 5042 : 5042002;
+        await switchToArcNetwork(provider, targetChainId);
+        const wei = parseEther(fundAmount.trim());
+        txHash = (await provider.request({
+          method: "eth_sendTransaction",
+          params: [
+            {
+              from: walletAddress,
+              to: targetAddr,
+              value: `0x${wei.toString(16)}`,
+            },
+          ],
+        })) as string;
+        explorerUrl = explorerTxUrl(txHash, targetChainId);
+      } else {
+        const res = await fundAgentVault(walletAddress, fundAmount.trim(), isMainnet);
+        txHash = res.txHash;
+        explorerUrl = res.explorerUrl;
+      }
+
       addTransaction({
         id: `tx_${Math.random().toString(36).slice(2, 11)}`,
         type: "send",
         status: "success",
-        amount: fundAmount,
+        amount: fundAmount.trim(),
         token: "USDC",
         fromChain: isMainnet ? "Arc_Mainnet" : "Arc_Testnet",
         toChain: isMainnet ? "Arc_Mainnet" : "Arc_Testnet",
-        recipient: account.address,
-        recipientLabel: "Circle Modular Smart Account",
+        recipient: targetAddr || undefined,
+        recipientLabel: mode === "circle" ? "Circle Auto-Pilot Vault" : "Kona Agent Vault",
         txHash,
-        explorerUrl: link,
+        explorerUrl,
         createdAt: new Date().toISOString(),
-        message: `Deposited ${fundAmount} USDC to Circle Modular Smart Account`,
+        message: `Deposited ${fundAmount.trim()} USDC to Auto-Pilot Vault`,
         executionMode: "live",
-        steps: [{ name: "Deposit to Smart Account", state: "success", txHash }],
+        steps: [{ name: "Fund Auto-Pilot Vault", state: "success", txHash }],
       });
+
+      setAutoPilotEnabled(true);
       setStatusMsg({
         type: "success",
-        text: `Deposited ${fundAmount} USDC to your Smart Account.`,
-        link,
+        text: `Deposited ${fundAmount.trim()} USDC. Auto-Pilot is active!`,
+        link: explorerUrl,
       });
-      await refreshBalance(account);
+      await loadVault();
     } catch (e) {
       setStatusMsg({
         type: "error",
@@ -214,107 +208,58 @@ export function AutopilotFundPanel() {
     }
   }
 
-  async function handleSetupRecovery() {
-    if (!account) return;
-    setBusy(true);
-    setStatusMsg({ type: "info", text: "Registering BIP-39 recovery key on-chain…" });
-    try {
-      const { mnemonic } = await setupModularRecovery(isMainnet, account);
-      setRecoveryMnemonic(mnemonic);
-      setStatusMsg({
-        type: "success",
-        text: "12-word recovery registered on-chain. Save it offline — shown once.",
-      });
-    } catch (e) {
-      setStatusMsg({
-        type: "error",
-        text: e instanceof Error ? e.message : "Recovery setup failed.",
-      });
-    } finally {
-      setBusy(false);
+  async function handleWithdraw() {
+    if (!walletAddress) {
+      openConnectModal();
+      return;
     }
-  }
-
-  async function handleRecover() {
     setBusy(true);
-    setStatusMsg({ type: "info", text: "Recovering Smart Account with a new Passkey…" });
+    setStatusMsg(null);
     try {
-      const { account: acc } = await recoverModularAccount({
-        isMainnet,
-        mnemonic: recoverInput,
-        username,
-      });
-      setAccount(acc);
-      setRecoverInput("");
-      setRecoverOpen(false);
-      await refreshBalance(acc);
-      setStatusMsg({ type: "success", text: "Smart Account recovered with new Passkey!" });
-    } catch (e) {
-      setStatusMsg({
-        type: "error",
-        text: e instanceof Error ? e.message : "Recovery failed.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
+      const res =
+        mode === "circle"
+          ? await withdrawCircleVault({ ownerAddress: walletAddress, isMainnet })
+          : await withdrawAgentVault(walletAddress, isMainnet);
+      const withdrawnAmount = "amountSent" in res ? res.amountSent : res.amount;
 
-  async function handleModularSend() {
-    if (!account) return;
-    setBusy(true);
-    setStatusMsg({ type: "info", text: "Approve Passkey to send gasless USDC…" });
-    try {
-      const res = await sendModularUsdc({
-        isMainnet,
-        account,
-        to: sendTo,
-        amount: sendAmount,
-      });
       addTransaction({
         id: `tx_${Math.random().toString(36).slice(2, 11)}`,
         type: "send",
         status: "success",
-        amount: sendAmount,
+        amount: withdrawnAmount,
         token: "USDC",
         fromChain: isMainnet ? "Arc_Mainnet" : "Arc_Testnet",
         toChain: isMainnet ? "Arc_Mainnet" : "Arc_Testnet",
-        recipient: sendTo,
+        recipient: walletAddress,
+        recipientLabel: "Main Wallet",
         txHash: res.txHash,
         explorerUrl: res.explorerUrl,
         createdAt: new Date().toISOString(),
-        message: `Gasless sent ${sendAmount} USDC via Circle Modular Vault`,
+        message: `Withdrew ${withdrawnAmount} USDC from Auto-Pilot Vault`,
         executionMode: "live",
-        steps: [{ name: "Circle Gas Station UserOp", state: "success", txHash: res.txHash }],
+        steps: [{ name: "Withdraw Auto-Pilot Vault", state: "success", txHash: res.txHash }],
       });
-      setSendAmount("");
-      await refreshBalance(account);
+
       setStatusMsg({
         type: "success",
-        text: `Sent ${sendAmount} USDC (gasless)!`,
+        text: `Withdrew ${formatBalance(withdrawnAmount)} USDC back to your main wallet.`,
         link: res.explorerUrl,
       });
+      await loadVault();
     } catch (e) {
       setStatusMsg({
         type: "error",
-        text: e instanceof Error ? e.message : "Gasless send failed.",
+        text: e instanceof Error ? e.message : "Withdrawal failed.",
       });
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleSignOut() {
-    await clearModularCredential();
-    setAccount(null);
-    setVaultBal(null);
-    setRecoveryMnemonic(null);
-    setStatusMsg(null);
-  }
-
   async function copyAddress() {
-    if (!account?.address) return;
+    if (!vaultAddress) return;
     try {
-      await navigator.clipboard.writeText(account.address);
+      await navigator.clipboard.writeText(vaultAddress);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -322,18 +267,45 @@ export function AutopilotFundPanel() {
     }
   }
 
+  function handleImportLocalKey() {
+    setStatusMsg(null);
+    try {
+      const imported = importAgentVaultKey(walletAddress, importInput);
+      setImportInput("");
+      setVaultAddress(imported.address);
+      setStatusMsg({
+        type: "success",
+        text: `Restored local vault ${shortenAddress(imported.address)}.`,
+      });
+      void loadVault();
+    } catch (e) {
+      setStatusMsg({
+        type: "error",
+        text: e instanceof Error ? e.message : "Invalid private key.",
+      });
+    }
+  }
+
   const walletUsdc = liveBalanceUsdc !== null ? Number(liveBalanceUsdc) : 0;
+  const localVault = mode === "local" ? getStoredAgentVault(walletAddress) : null;
 
   return (
     <div className="money-tool-flow">
-      <section className="money-tool-inset space-y-3" aria-label="Circle Modular Vault">
+      <section className="money-tool-inset space-y-3" aria-label="Auto-Pilot Vault">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <p className="money-tool-label flex items-center gap-1.5">
               <Sparkles aria-hidden="true" className="size-3.5 text-cyan-400" />
-              <span>Circle Modular Smart Account</span>
+              <span>
+                {mode === "circle" ? "Circle Auto-Pilot Vault" : "Auto-Pilot Agent Vault"}
+              </span>
+              {mode === "circle" && (
+                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                  Auto-Recovery
+                </span>
+              )}
             </p>
-            {account ? (
+            {vaultAddress ? (
               <p className="flex flex-wrap items-baseline gap-x-2">
                 <span className="money-tool-amount wrap-anywhere">
                   {vaultBal !== null ? formatBalance(vaultBal) : "0"}
@@ -342,252 +314,217 @@ export function AutopilotFundPanel() {
               </p>
             ) : (
               <p className="money-tool-empty">
-                {modularReady
-                  ? "Create or sign in with a Passkey to activate your ERC-4337 / ERC-6900 Smart Account."
-                  : `Configure ${isMainnet ? "NEXT_PUBLIC_LIVE_CLIENT_KEY" : "NEXT_PUBLIC_CLIENT_KEY"} to enable Circle Modular Wallets.`}
+                {walletAddress
+                  ? "Initializing your zero-popup Auto-Pilot Vault…"
+                  : "Connect your main wallet to activate 1-click Auto-Pilot."}
               </p>
             )}
           </div>
-          {account && (
-            <button
+
+          <div className="flex items-center gap-2">
+            <Button
               type="button"
-              onClick={() => void refreshBalance(account)}
-              disabled={refreshing}
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-field-border hover:text-foreground disabled:opacity-45"
-              aria-label="Refresh Modular Vault balance"
+              size="sm"
+              variant={autoPilotEnabled ? "secondary" : "outline"}
+              onClick={() => setAutoPilotEnabled(!autoPilotEnabled)}
+              className={cn(
+                "h-9 text-xs",
+                autoPilotEnabled && "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+              )}
             >
-              <RefreshCw
-                aria-hidden="true"
-                className={cn("size-4", refreshing && "motion-safe:animate-spin")}
-              />
-            </button>
-          )}
+              {autoPilotEnabled ? "Auto-Pilot ON" : "Auto-Pilot OFF"}
+            </Button>
+            {vaultAddress && (
+              <button
+                type="button"
+                onClick={() => void loadVault()}
+                disabled={refreshing}
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-field-border hover:text-foreground disabled:opacity-45"
+                aria-label="Refresh Auto-Pilot Vault balance"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={cn("size-4", refreshing && "motion-safe:animate-spin")}
+                />
+              </button>
+            )}
+          </div>
         </div>
 
-        {account ? (
+        {vaultAddress ? (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
             <button
               type="button"
               onClick={() => void copyAddress()}
               className="inline-flex min-h-8 items-center gap-1.5 font-mono text-foreground hover:text-accent"
-              aria-label="Copy Smart Account address"
+              aria-label="Copy Auto-Pilot Vault address"
             >
-              <span>{shortenAddress(account.address)}</span>
+              <span>{shortenAddress(vaultAddress)}</span>
               {copied ? (
                 <Check aria-hidden="true" className="size-3.5 text-success" />
               ) : (
                 <Copy aria-hidden="true" className="size-3.5 text-muted-foreground" />
               )}
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <span className="text-muted-foreground">
                 {isMainnet ? "Arc Mainnet" : "Arc Testnet"}
               </span>
-              <button
-                type="button"
-                onClick={() => void handleSignOut()}
-                className="text-[11px] text-muted-foreground underline hover:text-foreground"
-              >
-                Sign out
-              </button>
+              {mode === "circle" ? (
+                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300">
+                  <ShieldCheck className="size-3.5" /> Linked to Main Wallet
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setBackupOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline hover:text-foreground"
+                >
+                  <KeyRound className="size-3" /> Backup / Restore
+                </button>
+              )}
             </div>
           </div>
-        ) : modularReady ? (
-          <div className="space-y-2.5 border-t border-border pt-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Passkey label"
-                className="h-9 w-36 rounded-lg border border-border bg-muted/50 px-2.5 text-xs text-foreground focus:outline-none"
-              />
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleRegister()}
-                className="h-9 text-xs"
-              >
-                {busy && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
-                Create Passkey Vault
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void handleLogin()}
-                className="h-9 text-xs"
-              >
-                Sign in with Passkey
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setRecoverOpen((v) => !v)}
-                className="h-9 text-xs"
-              >
-                Recover
-              </Button>
-            </div>
-
-            {recoverOpen && (
-              <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-2.5">
-                <input
-                  type="text"
-                  value={recoverInput}
-                  onChange={(e) => setRecoverInput(e.target.value)}
-                  placeholder="Enter 12-word BIP-39 recovery phrase…"
-                  className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 font-mono text-xs text-foreground focus:outline-none"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={busy || !recoverInput.trim()}
-                  onClick={() => void handleRecover()}
-                  className="h-8 text-xs"
-                >
-                  Execute Passkey Recovery
-                </Button>
-              </div>
-            )}
+        ) : !walletAddress ? (
+          <div className="border-t border-border pt-2.5">
+            <Button type="button" size="sm" onClick={openConnectModal} className="h-9 text-xs">
+              <Wallet className="mr-1.5 size-3.5" /> Connect Wallet
+            </Button>
           </div>
         ) : null}
-      </section>
 
-      {account && (
-        <>
-          <section className="money-tool-section space-y-3" aria-label="Deposit to Modular Vault">
-            <div className="money-tool-inset space-y-2.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <label htmlFor={amountId} className="money-tool-label">
-                  Deposit from wallet
-                </label>
-                {walletAddress && liveBalanceUsdc !== null && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      setFundAmount(
-                        Math.max(0, walletUsdc - 0.005)
-                          .toFixed(6)
-                          .replace(/\.?0+$/, "") || "0",
-                      )
-                    }
-                    className="text-xs text-muted-foreground hover:text-accent"
-                  >
-                    Max {formatBalance(liveBalanceUsdc)}
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <input
-                  id={amountId}
-                  type="number"
-                  min="0.01"
-                  step="any"
-                  inputMode="decimal"
-                  value={fundAmount}
-                  onChange={(e) => setFundAmount(e.target.value)}
-                  disabled={busy}
-                  placeholder="0.00"
-                  className="money-tool-input text-[28px]"
-                />
-                <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium">
-                  <TokenMark token="USDC" size={18} />
-                  <span>USDC</span>
-                </span>
-              </div>
+        {mode === "local" && (
+          <p className="text-[11px] text-muted-foreground">
+            Running on 1-click Local Agent Vault. Add{" "}
+            <code className="font-mono text-foreground">CIRCLE_ENTITY_SECRET</code> to{" "}
+            <code className="font-mono text-foreground">.env.local</code> for Circle server-managed cross-device auto-recovery.
+          </p>
+        )}
+
+        {backupOpen && mode === "local" && localVault && (
+          <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">Local Vault Private Key</span>
+              <button
+                type="button"
+                onClick={() => setShowKey((v) => !v)}
+                className="text-accent underline"
+              >
+                {showKey ? "Hide" : "Reveal"}
+              </button>
             </div>
-
-            <div className="flex flex-wrap gap-2">
-              {PRESET_AMOUNTS.map((amt) => (
-                <Button
-                  key={amt}
-                  type="button"
-                  size="sm"
-                  variant={fundAmount === amt ? "secondary" : "outline"}
-                  onClick={() => setFundAmount(amt)}
-                  disabled={busy}
-                  className="min-w-11 tabular-nums"
-                >
-                  ${amt}
-                </Button>
-              ))}
-            </div>
-
-            <Button
-              type="button"
-              className="money-tool-primary whitespace-normal"
-              disabled={busy}
-              onClick={() => void handleDeposit()}
-            >
-              {busy && <Loader2 aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}
-              <ArrowDownToLine aria-hidden="true" className="size-4" />
-              <span>{walletAddress ? "Deposit to Smart Account" : "Connect wallet to deposit"}</span>
-            </Button>
-          </section>
-
-          <section className="money-tool-section space-y-2.5" aria-label="Gasless Send & BIP-39 Recovery">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="money-tool-label">Gasless USDC Transfer (Circle Gas Station)</span>
+            {showKey && (
+              <code className="block break-all rounded bg-muted p-2 font-mono text-[11px] text-foreground">
+                {localVault.privateKey}
+              </code>
+            )}
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                type="password"
+                value={importInput}
+                onChange={(e) => setImportInput(e.target.value)}
+                placeholder="Paste 0x private key to restore…"
+                className="h-8 flex-1 rounded-lg border border-border bg-muted px-2.5 font-mono text-xs text-foreground focus:outline-none"
+              />
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={busy}
-                onClick={() => void handleSetupRecovery()}
-                className="h-7 text-[11px]"
+                disabled={!importInput.trim()}
+                onClick={handleImportLocalKey}
+                className="h-8 text-xs"
               >
-                <Shield className="mr-1 size-3 text-emerald-400" /> Setup 12-Word Recovery
+                Restore
               </Button>
             </div>
+          </div>
+        )}
+      </section>
 
-            {recoveryMnemonic && (
-              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-[11px]">
-                <p className="font-semibold text-emerald-300">
-                  Save this 12-word recovery phrase offline (shown once):
-                </p>
-                <code className="mt-1 block break-words font-mono text-foreground">
-                  {recoveryMnemonic}
-                </code>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={sendTo}
-                onChange={(e) => setSendTo(e.target.value)}
-                placeholder="Recipient 0x…"
-                className="h-9 flex-1 min-w-40 rounded-lg border border-border bg-muted/50 px-2.5 font-mono text-xs text-foreground focus:outline-none"
-              />
-              <input
-                type="number"
-                min="0.01"
-                step="any"
-                value={sendAmount}
-                onChange={(e) => setSendAmount(e.target.value)}
-                placeholder="USDC"
-                className="h-9 w-24 rounded-lg border border-border bg-muted/50 px-2 font-mono text-xs text-foreground focus:outline-none"
-              />
-              <Button
+      <section className="money-tool-section space-y-3" aria-label="Deposit to Auto-Pilot Vault">
+        <div className="money-tool-inset space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor={amountId} className="money-tool-label">
+              Fund Auto-Pilot from main wallet
+            </label>
+            {walletAddress && liveBalanceUsdc !== null && (
+              <button
                 type="button"
-                size="sm"
-                disabled={busy || !sendTo || !sendAmount}
-                onClick={() => void handleModularSend()}
-                className="h-9 text-xs"
+                disabled={busy}
+                onClick={() =>
+                  setFundAmount(
+                    Math.max(0, walletUsdc - 0.005)
+                      .toFixed(6)
+                      .replace(/\.?0+$/, "") || "0",
+                  )
+                }
+                className="text-xs text-muted-foreground hover:text-accent"
               >
-                {busy && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
-                Gasless Send
-              </Button>
-            </div>
-          </section>
-        </>
-      )}
+                Max {formatBalance(liveBalanceUsdc)}
+              </button>
+            )}
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <input
+              id={amountId}
+              type="number"
+              min="0.01"
+              step="any"
+              inputMode="decimal"
+              value={fundAmount}
+              onChange={(e) => setFundAmount(e.target.value)}
+              disabled={busy}
+              placeholder="0.00"
+              className="money-tool-input text-[28px]"
+            />
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium">
+              <TokenMark token="USDC" size={18} />
+              <span>USDC</span>
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {PRESET_AMOUNTS.map((amt) => (
+            <Button
+              key={amt}
+              type="button"
+              size="sm"
+              variant={fundAmount === amt ? "secondary" : "outline"}
+              onClick={() => setFundAmount(amt)}
+              disabled={busy}
+              className="min-w-11 tabular-nums"
+            >
+              ${amt}
+            </Button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            className="money-tool-primary flex-1 whitespace-normal"
+            disabled={busy}
+            onClick={() => void handleDeposit()}
+          >
+            {busy && <Loader2 aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}
+            <ArrowDownToLine aria-hidden="true" className="size-4" />
+            <span>{walletAddress ? "Deposit & Activate Auto-Pilot" : "Connect Wallet to Deposit"}</span>
+          </Button>
+          {vaultAddress && Number(vaultBal || 0) > 0.005 && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void handleWithdraw()}
+              className="h-11 px-4 text-xs"
+            >
+              <ArrowUpFromLine aria-hidden="true" className="mr-1.5 size-4" />
+              Withdraw All
+            </Button>
+          )}
+        </div>
+      </section>
 
       {statusMsg && (
         <div
@@ -652,7 +589,7 @@ export function AutopilotFundPanel() {
             </div>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Choose a preset or enter any custom USDC limit per Auto-Pilot transaction.
+            Kona executes swaps, sends, and bridges within this limit automatically with zero wallet popups.
           </p>
         </fieldset>
       </div>

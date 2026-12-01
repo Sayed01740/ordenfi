@@ -291,6 +291,27 @@ export function normalizeChainMark(chain: string): SupportedChainMark {
   return "Arc_Mainnet";
 }
 
+const CHAIN_BADGE_COLORS: Record<string, string> = {
+  codex: "#3B82F6",
+  cronos: "#002D74",
+  edge: "#10B981",
+  injective: "#00F2FE",
+  morph: "#14B8A6",
+  pharos: "#6366F1",
+  plume: "#EC4899",
+};
+
+function resolveExtraChainBadge(raw: string): { name: string; short: string; color: string } | null {
+  const lower = raw.trim().toLowerCase();
+  for (const [key, color] of Object.entries(CHAIN_BADGE_COLORS)) {
+    if (lower.includes(key)) {
+      const label = raw.replace(/_/g, " ");
+      return { name: label, short: key.slice(0, 4).toUpperCase(), color };
+    }
+  }
+  return null;
+}
+
 export function ChainMark({
   chain,
   compact = false,
@@ -302,21 +323,44 @@ export function ChainMark({
   size?: number;
   className?: string;
 }) {
-  const key = normalizeChainMark(String(chain));
+  const raw = String(chain);
+  const extra = resolveExtraChainBadge(raw);
+  const key = normalizeChainMark(raw);
   const mark = marks[key];
+  const title = extra ? extra.name : mark.name;
+  const icon = extra ? (
+    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className="block shrink-0">
+      <circle cx="16" cy="16" r="15" fill={extra.color} />
+      <text
+        x="16"
+        y="17"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="#fff"
+        fontSize="11"
+        fontWeight="700"
+        fontFamily="system-ui, sans-serif"
+      >
+        {extra.short.slice(0, 2)}
+      </text>
+    </svg>
+  ) : (
+    <ChainIcon family={mark.family} size={size} />
+  );
+
   return (
-    <span className={cn("inline-flex items-center justify-center shrink-0", compact ? "gap-1.5" : "gap-2", className)} title={mark.name}>
+    <span className={cn("inline-flex items-center justify-center shrink-0", compact ? "gap-1.5" : "gap-2", className)} title={title}>
       {compact ? (
-        <ChainIcon family={mark.family} size={size} />
+        icon
       ) : (
         <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04]">
-          <ChainIcon family={mark.family} size={size} />
+          {icon}
         </span>
       )}
       {!compact && (
         <span className="min-w-0">
-          <span className="block truncate text-xs font-medium text-slate-200">{mark.name}</span>
-          <span className="block text-[9px] tracking-[0.08em] text-slate-400">{mark.short}</span>
+          <span className="block truncate text-xs font-medium text-slate-200">{extra ? extra.name : mark.name}</span>
+          <span className="block text-[9px] tracking-[0.08em] text-slate-400">{extra ? extra.short : mark.short}</span>
         </span>
       )}
     </span>

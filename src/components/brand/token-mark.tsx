@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export type SupportedTokenMark = "USDC" | "EURC" | "cirBTC" | "wETH" | "NATIVE" | "USDT";
@@ -118,6 +118,14 @@ function normalizeTokenMark(token: string): SupportedTokenMark | null {
   }
 }
 
+function normalizeLogoUrl(raw?: string): string | null {
+  if (!raw) return null;
+  let u = raw.trim();
+  if (u.startsWith("ttps://")) u = `h${u}`;
+  if (/^https?:\/\//i.test(u)) return u;
+  return null;
+}
+
 export function TokenMark({
   token,
   size = 20,
@@ -132,23 +140,29 @@ export function TokenMark({
   className?: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const safeUrl = normalizeLogoUrl(logoURI);
   const key = normalizeTokenMark(token);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [safeUrl, token]);
 
   return (
     <span className={cn("inline-flex items-center justify-center gap-1.5 shrink-0", className)} title={token}>
-      {logoURI && !imgFailed ? (
+      {key ? (
+        <TokenSvg token={key} size={size} />
+      ) : safeUrl && !imgFailed ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={logoURI}
+          src={safeUrl}
           alt={token}
           width={size}
           height={size}
+          referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           className="block shrink-0 rounded-full object-cover"
           style={{ width: size, height: size }}
         />
-      ) : key ? (
-        <TokenSvg token={key} size={size} />
       ) : (
         <FallbackTokenSvg symbol={token} size={size} />
       )}

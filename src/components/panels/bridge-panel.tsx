@@ -59,17 +59,142 @@ function NetworkSelect({ label, name, value, opposite, chains, onChange, disable
   onChange: (chain: ChainId) => void;
   disabled: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
   return (
-    <label className="grid min-w-0 gap-2">
+    <div className="grid min-w-0 gap-2" ref={ref}>
       <span className="money-tool-label">{label}</span>
-      <span className="relative block">
-        <ChainMark chain={value} compact size={19} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2" />
-        <select aria-label={name} className={bridgeSelect} value={value} disabled={disabled} onChange={event => onChange(event.target.value as ChainId)}>
-          {chains.map(chain => <option key={chain} value={chain} disabled={chain === opposite}>{CHAINS[chain].label}</option>)}
-        </select>
-        <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-      </span>
-    </label>
+      <div className="relative">
+        <button
+          type="button"
+          aria-label={name}
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={() => setOpen((v) => !v)}
+          className={cn(bridgeSelect, "flex items-center justify-between gap-2 text-left")}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <ChainMark chain={value} compact size={19} />
+            <span className="truncate">{CHAINS[value]?.label || value}</span>
+          </span>
+          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
+
+        {open && (
+          <div className="absolute left-0 top-full z-50 mt-1.5 max-h-60 w-full min-w-44 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-2xl">
+            {chains.map((chain) => {
+              const isOpposite = chain === opposite;
+              return (
+                <button
+                  key={chain}
+                  type="button"
+                  disabled={isOpposite}
+                  onClick={() => {
+                    onChange(chain);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors",
+                    chain === value
+                      ? "bg-accent/15 text-accent font-semibold"
+                      : "text-foreground hover:bg-muted",
+                    isOpposite && "cursor-not-allowed opacity-40",
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ChainMark chain={chain} compact size={18} />
+                    <span className="truncate">{CHAINS[chain]?.label || chain}</span>
+                  </span>
+                  {chain === value && <Check className="size-3.5 shrink-0 text-accent" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BridgeTokenSelect({
+  ariaLabel,
+  value,
+  options,
+  logoMap,
+  disabled,
+  onChange,
+}: {
+  ariaLabel: string;
+  value: string;
+  options: string[];
+  logoMap?: Record<string, string>;
+  disabled: boolean;
+  onChange: (token: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  return (
+    <div className="relative w-34 shrink-0" ref={ref}>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(bridgeSelect, "flex items-center justify-between gap-1.5 text-left")}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <TokenMark token={value} logoURI={logoMap?.[value.toUpperCase()]} size={16} />
+          <span className="truncate">{value}</span>
+        </span>
+        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-full z-50 mt-1.5 max-h-60 w-44 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-2xl">
+          {options.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => {
+                onChange(t);
+                setOpen(false);
+              }}
+              className={cn(
+                "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors",
+                t === value
+                  ? "bg-accent/15 text-accent font-semibold"
+                  : "text-foreground hover:bg-muted",
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <TokenMark token={t} logoURI={logoMap?.[t.toUpperCase()]} size={16} />
+                <span className="truncate">{t}</span>
+              </span>
+              {t === value && <Check className="size-3.5 shrink-0 text-accent" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -385,57 +510,48 @@ export function BridgePanelBody() {
             <input id={amountId} aria-label="Bridge amount" type="number" inputMode="decimal" min="0" step="any" placeholder="0.00"
               className="money-tool-amount flex-1 disabled:cursor-not-allowed disabled:opacity-50"
               value={amount} disabled={busy} onChange={event => { setAmount(event.target.value); setError(null); }} />
-            <div className="relative w-32 shrink-0">
-              <TokenMark
-                token={bridgeToken}
-                logoURI={
-                  bridgeMode === "lifi" && fromChainIdNum
-                    ? lifiTokensByChain[fromChainIdNum]?.find(
-                        (t) => t.symbol.toUpperCase() === bridgeToken.toUpperCase(),
-                      )?.logoURI
-                    : undefined
-                }
-                size={16}
-                className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2"
-              />
-              <select aria-label="Bridge token" className={bridgeSelect} value={bridgeToken} disabled={busy}
-                onChange={event => { setBridgeToken(event.target.value); setError(null); }}>
-                {(bridgeMode === "lifi" ? fromLifiOptions.map((t) => t.symbol) : BRIDGE_TOKENS).map(token => (
-                  <option key={token} value={token}>{token}</option>
-                ))}
-              </select>
-              <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            </div>
+            <BridgeTokenSelect
+              ariaLabel="Bridge token"
+              value={bridgeToken}
+              options={bridgeMode === "lifi" ? fromLifiOptions.map((t) => t.symbol) : BRIDGE_TOKENS}
+              logoMap={
+                bridgeMode === "lifi" && fromChainIdNum
+                  ? Object.fromEntries(
+                      (lifiTokensByChain[fromChainIdNum] || [])
+                        .filter((t) => t.logoURI)
+                        .map((t) => [t.symbol.toUpperCase(), t.logoURI!]),
+                    )
+                  : undefined
+              }
+              disabled={busy}
+              onChange={(t) => {
+                setBridgeToken(t);
+                setError(null);
+              }}
+            />
           </div>
           {bridgeMode === "lifi" && (
             <div className="flex items-center justify-between gap-2 pt-1 text-xs">
               <span className="text-muted-foreground">Receive token on {CHAINS[to].label}</span>
-              <div className="relative w-32 shrink-0">
-                <TokenMark
-                  token={lifiToToken}
-                  logoURI={
-                    toChainIdNum
-                      ? lifiTokensByChain[toChainIdNum]?.find(
-                          (t) => t.symbol.toUpperCase() === lifiToToken.toUpperCase(),
-                        )?.logoURI
-                      : undefined
-                  }
-                  size={15}
-                  className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2"
-                />
-                <select
-                  aria-label="Destination token"
-                  className={bridgeSelect}
-                  value={lifiToToken}
-                  disabled={busy}
-                  onChange={(e) => { setLifiToToken(e.target.value); setError(null); }}
-                >
-                  {toLifiOptions.map((t) => (
-                    <option key={t.symbol} value={t.symbol}>{t.symbol}</option>
-                  ))}
-                </select>
-                <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              </div>
+              <BridgeTokenSelect
+                ariaLabel="Destination token"
+                value={lifiToToken}
+                options={toLifiOptions.map((t) => t.symbol)}
+                logoMap={
+                  toChainIdNum
+                    ? Object.fromEntries(
+                        (lifiTokensByChain[toChainIdNum] || [])
+                          .filter((t) => t.logoURI)
+                          .map((t) => [t.symbol.toUpperCase(), t.logoURI!]),
+                      )
+                    : undefined
+                }
+                disabled={busy}
+                onChange={(t) => {
+                  setLifiToToken(t);
+                  setError(null);
+                }}
+              />
             </div>
           )}
           {walletAddress && bridgeToken === "USDC" && (from === "Arc_Mainnet" || from === "Arc_Testnet") && (

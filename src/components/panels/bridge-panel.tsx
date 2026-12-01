@@ -12,7 +12,8 @@ import { CHAINS } from "@/lib/chains";
 import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { cn } from "@/lib/utils";
 import { executeBridge } from "@/lib/client-actions";
-import { getEvmBridgeChains, getCircleBridgeChains } from "@/lib/cctp-chains";
+import { getEvmBridgeChains, getCircleBridgeChains, getCctpConfig } from "@/lib/cctp-chains";
+import { fetchLifiTokensForChains, type LifiTokenOption } from "@/blockchain/lifi-service";
 import {
   bridgeStateToSteps,
   loadBridgeState,
@@ -36,9 +37,11 @@ type BridgeReview = {
   from: ChainId;
   to: ChainId;
   amount: string;
-  token: BridgeToken;
+  token: string;
+  toToken: string;
   speed: "FAST" | "SLOW";
   settlement: "fast-direct" | "auto-relayer";
+  routeProvider: "circle" | "lifi";
   wallet: string;
   mainnet: boolean;
   settlementLabel: string;
@@ -93,7 +96,9 @@ export function BridgePanelBody() {
   const defaultTo: ChainId = isMainnet ? "Base" : "Base_Sepolia";
 
   const [amount, setAmount] = useState("");
-  const [bridgeToken, setBridgeToken] = useState<BridgeToken>("USDC");
+  const [bridgeToken, setBridgeToken] = useState<string>("USDC");
+  const [lifiToToken, setLifiToToken] = useState<string>("USDC");
+  const [lifiTokensByChain, setLifiTokensByChain] = useState<Record<number, LifiTokenOption[]>>({});
   const [transferSpeed, setTransferSpeed] = useState<"FAST" | "SLOW">("FAST");
   const [from, setFrom] = useState<ChainId>(defaultFrom);
   const [to, setTo] = useState<ChainId>(defaultTo);
@@ -111,9 +116,52 @@ export function BridgePanelBody() {
   const activeTxId = usePilotStore((s) => s.activeTxId);
   const activeTx = usePilotStore((s) => s.transactions.find((t) => t.type === "bridge" && t.id === (lastTxId || s.activeTxId)));
   const currentBridgeState = activeTx?.bridgeState ?? liveBridgeState;
-  const supportsSettlementChoice = bridgeToken === "USDC" && (
-    from === "Arc_Mainnet" || from === "Arc_Testnet" || to === "Arc_Mainnet" || to === "Arc_Testnet"
-  );
+  const supportsSettlementChoice =
+    bridgeMode === "lifi" ||
+    (bridgeToken === "USDC" &&
+      (from === "Arc_Mainnet" || from === "Arc_Testnet" || to === "Arc_Mainnet" || to === "Arc_Testnet"));
+
+  const fromChainIdNum = getCctpConfig(from)?.chainId;
+  const toChainIdNum = getCctpConfig(to)?.chainId;
+
+  useEffect(() => {
+    if (bridgeMode !== "lifi") return;
+    const ids = [fromChainIdNum, toChainIdNum].filter((n): n is number => typeof n === "number");
+    if (ids.length === 0) return;
+    let active = true;
+    void fetchLifiTokensForChains(ids).then((map) => {
+      if (active && Object.keys(map).length > 0) {
+        setLifiTokensByChain((prev) => ({ ...prev, ...map }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [bridgeMode, fromChainIdNum, toChainIdNum]);
+
+  const fromLifiOptions = useMemo(() => {
+    const list = fromChainIdNum ? lifiTokensByChain[fromChainIdNum] : undefined;
+    if (!list?.length) return BRIDGE_TOKENS.map((s) => ({ symbol: s }));
+    const seen = new Set<string>();
+    return list.filter((t) => {
+      const k = t.symbol.toUpperCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }, [fromChainIdNum, lifiTokensByChain]);
+
+  const toLifiOptions = useMemo(() => {
+    const list = toChainIdNum ? lifiTokensByChain[toChainIdNum] : undefined;
+    if (!list?.length) return BRIDGE_TOKENS.map((s) => ({ symbol: s }));
+    const seen = new Set<string>();
+    return list.filter((t) => {
+      const k = t.symbol.toUpperCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }, [toChainIdNum, lifiTokensByChain]);
   const settlementLabel =
     bridgeMode === "lifi"
       ? "LI.FI Best Route"
@@ -174,15 +222,24 @@ export function BridgePanelBody() {
     }
     setError(null);
     setReview({
-      from, to, amount, token: bridgeToken, speed: transferSpeed,
+      from,
+      to,
+      amount,
+      token: bridgeToken,
+      toToken: bridgeMode === "lifi" ? lifiToToken : bridgeToken,
+      speed: transferSpeed,
       settlement: bridgeMode === "lifi" ? "auto-relayer" : bridgeMode,
-      wallet: walletAddress, mainnet: isMainnet, settlementLabel, feeLabel: fee?.headline,
+      routeProvider: bridgeMode === "lifi" ? "lifi" : "circle",
+      wallet: walletAddress,
+      mainnet: isMainnet,
+      settlementLabel,
+      feeLabel: fee?.headline,
     });
   }
 
   async function run() {
     if (!review || submitting.current || usePilotStore.getState().isThinking) return;
-    const { from, to, amount, token, speed, settlement, wallet } = review;
+    const { from, to, amount, token, toToken, speed, settlement, routeProvider, wallet } = review;
     if (wallet.toLowerCase() !== usePilotStore.getState().walletAddress?.toLowerCase() ||
       review.mainnet !== isMainnet || !CCTP_BRIDGE_CHAINS.includes(from) || !CCTP_BRIDGE_CHAINS.includes(to)) {
       setReview(null);
@@ -238,14 +295,30 @@ export function BridgePanelBody() {
     setActiveTx(txId);
 
     try {
+      const fromMeta = fromChainIdNum
+        ? lifiTokensByChain[fromChainIdNum]?.find(
+            (t) => t.symbol.toUpperCase() === token.toUpperCase(),
+          )
+        : undefined;
+      const toMeta = toChainIdNum
+        ? lifiTokensByChain[toChainIdNum]?.find(
+            (t) => t.symbol.toUpperCase() === toToken.toUpperCase(),
+          )
+        : undefined;
+
       const transaction = await executeBridge({
         amount,
         fromChain: from,
         toChain: to,
         token,
+        toToken,
+        fromTokenAddress: fromMeta?.address,
+        fromTokenDecimals: fromMeta?.decimals,
+        toTokenAddress: toMeta?.address,
+        toTokenDecimals: toMeta?.decimals,
         preferLive: true,
         bridgeMode: settlement,
-        routeProvider: bridgeMode === "lifi" ? "lifi" : "circle",
+        routeProvider,
         transferSpeed: speed,
         txId,
       });
@@ -315,12 +388,34 @@ export function BridgePanelBody() {
             <div className="relative w-32 shrink-0">
               <TokenMark token={bridgeToken} size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2" />
               <select aria-label="Bridge token" className={bridgeSelect} value={bridgeToken} disabled={busy}
-                onChange={event => { setBridgeToken(event.target.value as BridgeToken); setError(null); }}>
-                {BRIDGE_TOKENS.map(token => <option key={token} value={token}>{token}</option>)}
+                onChange={event => { setBridgeToken(event.target.value); setError(null); }}>
+                {(bridgeMode === "lifi" ? fromLifiOptions.map((t) => t.symbol) : BRIDGE_TOKENS).map(token => (
+                  <option key={token} value={token}>{token}</option>
+                ))}
               </select>
               <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             </div>
           </div>
+          {bridgeMode === "lifi" && (
+            <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+              <span className="text-muted-foreground">Receive token on {CHAINS[to].label}</span>
+              <div className="relative w-32 shrink-0">
+                <TokenMark token={lifiToToken} size={15} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2" />
+                <select
+                  aria-label="Destination token"
+                  className={bridgeSelect}
+                  value={lifiToToken}
+                  disabled={busy}
+                  onChange={(e) => { setLifiToToken(e.target.value); setError(null); }}
+                >
+                  {toLifiOptions.map((t) => (
+                    <option key={t.symbol} value={t.symbol}>{t.symbol}</option>
+                  ))}
+                </select>
+                <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              </div>
+            </div>
+          )}
           {walletAddress && bridgeToken === "USDC" && (from === "Arc_Mainnet" || from === "Arc_Testnet") && (
             <div className="money-tool-note flex flex-wrap items-center gap-x-2 tabular-nums">
               <span>{liveBalanceUsdc !== null ? `${formatBalance(liveBalanceUsdc)} USDC available` : "Loading…"}</span>

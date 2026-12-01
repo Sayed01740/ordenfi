@@ -48,6 +48,53 @@ const EURC_BY_CHAIN: Partial<Record<ChainId, Address>> = {
   Ethereum: "0x1aBaEA1f7C830bD89Acc67eC4af516284b1bC33c",
 };
 
+const CIRBTC_BY_CHAIN: Partial<Record<ChainId, Address>> = {
+  Arc: "0x171A4217b86A807A64eB94757Db6849fb4bDbAA0",
+  Arc_Mainnet: "0x171A4217b86A807A64eB94757Db6849fb4bDbAA0",
+  Arc_Testnet: "0xf0C4a4CE82A5746AbAAd9425360Ab04fbBA432BF",
+};
+
+const WETH_BY_CHAIN: Partial<Record<ChainId, Address>> = {
+  Arc: "0x128cC466B61f542da60c70e3aA11c10e19B84EDB",
+  Arc_Mainnet: "0x128cC466B61f542da60c70e3aA11c10e19B84EDB",
+  Base: "0x4200000000000000000000000000000000000006",
+  Optimism: "0x4200000000000000000000000000000000000006",
+  Arbitrum: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
+  Ethereum: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+};
+
+export interface LifiTokenOption {
+  address: Address;
+  symbol: string;
+  name?: string;
+  decimals: number;
+  logoURI?: string;
+}
+
+export async function fetchLifiTokensForChains(
+  chainIds: number[],
+): Promise<Record<number, LifiTokenOption[]>> {
+  const unique = Array.from(new Set(chainIds.filter((n) => Number.isFinite(n) && n > 0)));
+  if (unique.length === 0) return {};
+  const res = await fetch(`/api/lifi/tokens?chains=${unique.join(",")}`, {
+    cache: "default",
+  });
+  if (!res.ok) return {};
+  const data = (await res.json().catch(() => null)) as {
+    tokens?: Record<string, LifiTokenOption[]>;
+  } | null;
+  const out: Record<number, LifiTokenOption[]> = {};
+  if (data?.tokens) {
+    for (const [cid, list] of Object.entries(data.tokens)) {
+      const id = Number(cid);
+      if (Number.isFinite(id) && Array.isArray(list)) {
+        out[id] = list;
+      }
+    }
+  }
+  return out;
+}
+
 export interface LifiQuoteResponse {
   id?: string;
   tool?: string;
@@ -77,10 +124,18 @@ export interface LifiQuoteResponse {
 export function resolveLifiChainAndToken(
   chain: ChainId,
   tokenSymbol: string,
+  override?: { address?: Address; decimals?: number },
 ): { chainId: number; tokenAddress: Address; decimals: number } {
   const cfg = getCctpConfig(chain);
   if (!cfg) {
     throw new Error(`Chain ${chain} is not supported for LI.FI routing.`);
+  }
+  if (override?.address && typeof override.decimals === "number") {
+    return {
+      chainId: cfg.chainId,
+      tokenAddress: override.address,
+      decimals: override.decimals,
+    };
   }
   const sym = tokenSymbol.trim().toUpperCase();
   if (sym === "USDC") {
@@ -90,6 +145,16 @@ export function resolveLifiChainAndToken(
     const eurc = EURC_BY_CHAIN[chain];
     if (!eurc) throw new Error(`EURC address not configured on ${chain} for LI.FI.`);
     return { chainId: cfg.chainId, tokenAddress: eurc, decimals: 6 };
+  }
+  if (sym === "CIRBTC") {
+    const btc = CIRBTC_BY_CHAIN[chain];
+    if (!btc) throw new Error(`cirBTC address not configured on ${chain} for LI.FI.`);
+    return { chainId: cfg.chainId, tokenAddress: btc, decimals: 8 };
+  }
+  if (sym === "WETH") {
+    const weth = WETH_BY_CHAIN[chain];
+    if (!weth) throw new Error(`WETH address not configured on ${chain} for LI.FI.`);
+    return { chainId: cfg.chainId, tokenAddress: weth, decimals: 18 };
   }
   if (sym === "ETH" || sym === "NATIVE") {
     const isArc = chain === "Arc" || chain === "Arc_Mainnet" || chain === "Arc_Testnet";
@@ -106,13 +171,27 @@ export async function fetchLifiQuote(params: {
   toChain: ChainId;
   fromToken?: string;
   toToken?: string;
+  fromTokenAddress?: Address;
+  fromTokenDecimals?: number;
+  toTokenAddress?: Address;
+  toTokenDecimals?: number;
   amount: string;
   fromAddress: string;
   toAddress?: string;
   slippage?: number;
 }): Promise<LifiQuoteResponse> {
-  const src = resolveLifiChainAndToken(params.fromChain, params.fromToken || "USDC");
-  const dst = resolveLifiChainAndToken(params.toChain, params.toToken || params.fromToken || "USDC");
+  const src = resolveLifiChainAndToken(params.fromChain, params.fromToken || "USDC", {
+    address: params.fromTokenAddress,
+    decimals: params.fromTokenDecimals,
+  });
+  const dst = resolveLifiChainAndToken(
+    params.toChain,
+    params.toToken || params.fromToken || "USDC",
+    {
+      address: params.toTokenAddress,
+      decimals: params.toTokenDecimals,
+    },
+  );
   const fromAmount = parseUnits(params.amount.trim(), src.decimals).toString();
 
   const res = await fetch("/api/lifi/quote", {
@@ -156,6 +235,10 @@ export async function runLifiBridgeOrSwapFlow(params: {
   toChain: ChainId;
   fromToken?: string;
   toToken?: string;
+  fromTokenAddress?: Address;
+  fromTokenDecimals?: number;
+  toTokenAddress?: Address;
+  toTokenDecimals?: number;
   recipient?: string;
   txId?: string;
   onStatus?: (message: string) => void;
@@ -174,8 +257,14 @@ export async function runLifiBridgeOrSwapFlow(params: {
   }
 
   const recipient = (params.recipient || sender) as Address;
-  const src = resolveLifiChainAndToken(params.fromChain, fromToken);
-  const dst = resolveLifiChainAndToken(params.toChain, toToken);
+  const src = resolveLifiChainAndToken(params.fromChain, fromToken, {
+    address: params.fromTokenAddress,
+    decimals: params.fromTokenDecimals,
+  });
+  const dst = resolveLifiChainAndToken(params.toChain, toToken, {
+    address: params.toTokenAddress,
+    decimals: params.toTokenDecimals,
+  });
 
   say("Fetching best LI.FI route & quote…");
   const quote = await fetchLifiQuote({
@@ -183,6 +272,10 @@ export async function runLifiBridgeOrSwapFlow(params: {
     toChain: params.toChain,
     fromToken,
     toToken,
+    fromTokenAddress: src.tokenAddress,
+    fromTokenDecimals: src.decimals,
+    toTokenAddress: dst.tokenAddress,
+    toTokenDecimals: dst.decimals,
     amount: params.amount,
     fromAddress: sender,
     toAddress: recipient,

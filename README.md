@@ -1,6 +1,6 @@
 # OrdenFi
 
-OrdenFi is an institutional-grade stablecoin orchestration engine and decentralized treasury workspace natively built for **Arc Network** (**Arc Mainnet** `5042` and **Arc Testnet** `5042002`). It unites multi-chain liquidity, cross-chain CCTP v2 settlement, Testnet ApexiSwap DEX execution & Mainnet Uniswap V3 quoting, Circle Modular Passkey Vaults, single-signature batch disbursements, and AI-assisted treasury planning under strict, wallet-confirmed policy guardrails. Deployed contracts are verified under the OrdenFi namespace on Arc Mainnet, with full backwards compatibility for existing configurations and browser storage identifiers. The UI uses the shared tokens in `src/app/ordenfi-theme.css`.
+OrdenFi is an institutional-grade stablecoin orchestration engine and decentralized treasury workspace natively built for **Arc Network** (**Arc Mainnet** `5042` and **Arc Testnet** `5042002`). It unites **Circle Developer-Controlled Auto-Pilot Vaults**, **Circle CCTP v2 + Iris** cross-chain settlement, **Circle App Kit** (Unified Balance & Fiat Onramp), **Circle User-Controlled Wallets**, Testnet ApexiSwap & Mainnet Uniswap V3 quoting, **LI.FI** cross-chain routing (42+ Arc tokens), single-signature batch disbursements, and AI-assisted treasury planning (Kona) under strict policy guardrails. Deployed contracts are verified under the OrdenFi namespace on Arc Mainnet & Testnet, and the UI uses shared design tokens in `src/app/ordenfi-theme.css`.
 
 * **Live Application:** [https://ordenfi.xyz](https://ordenfi.xyz)
 * **Interactive Docs:** [https://ordenfi.xyz/docs](https://ordenfi.xyz/docs)
@@ -45,14 +45,16 @@ Arc Network utilizes USDC as its native gas currency (18 decimals in the EVM exe
 * **Zero Simulation Friction:** Direct EVM native value routing consumes only **21,000 gas** and completely eliminates precompile simulation reverts (`#-39000`) across all EIP-1193 wallets.
 * **Deterministic Fallback:** Full backwards compatibility with standard ERC-20 allowances, approvals, and smart contract callers.
 
-### 2. Swap Architecture (Testnet ApexiSwap & Feature-Gated Mainnet Uniswap V3)
+### 2. Swap Architecture (Testnet ApexiSwap, Mainnet Uniswap V3 & LI.FI)
 * **Arc Testnet (`5042002`) — Live ApexiSwap Execution:** Executes live `USDC ↔ EURC` swaps on-chain via the **ApexiSwap** router (`0x437b1aBf6e5a69548849b15EC35f83A73Fa1E28F`) with pair-reserve failover quoting and client-side slippage protection ($0.1\% - 5\%$).
-* **Arc Mainnet (`5042`) — Uniswap V3 + Permit2 (Feature-Gated):** Supports live Uniswap V3 quoting (`/api/uniswap/quote`) with `AES-256-GCM` quote sessions validated via Cloudflare D1 and Permit2 preflight checks. Mainnet swap preparation/execution (`/api/uniswap/swap`) is **disabled by default** (returns `403 mainnet_swap_preparation_disabled`) unless explicitly enabled via `ORDENFI_MAINNET_SWAP_EXECUTION_ENABLED=true` (or legacy `AGFUSION_MAINNET_SWAP_EXECUTION_ENABLED=true`).
+* **Arc Mainnet (`5042`) — Uniswap V3 + Permit2 (Feature-Gated):** Supports live Uniswap V3 quoting (`/api/uniswap/quote`) with `AES-256-GCM` quote sessions validated via Cloudflare D1 and Permit2 preflight checks. Mainnet swap preparation/execution (`/api/uniswap/swap`) is **disabled by default** (returns `403 mainnet_swap_preparation_disabled`) unless explicitly enabled via `ORDENFI_MAINNET_SWAP_EXECUTION_ENABLED=true`.
+* **LI.FI Aggregator (`5042` / `5042002`):** Optional cross-chain and same-chain routing via `/api/lifi/quote`, `/api/lifi/tokens`, and `/api/lifi/status`, unlocking 42+ Arc Mainnet tokens (`USDC`, `EURC`, `cirBTC`, `WETH`, `VIRTUAL`, `steakUSDC`, etc.).
 
-### 3. Circle CCTP v2 Cross-Chain Settlement
-* **Native Mint & Burn:** Direct interoperability with Circle’s TokenMessenger protocol eliminating wrapped-token bridge risks.
-* **Connected Networks:** Bidirectional transfers between Arc Mainnet, Ethereum, Arbitrum, Base, Optimism, and Avalanche.
-* **Automated Iris Attestation Tracking:** Real-time polling and verification against Circle's off-chain Iris attestation service.
+### 3. Circle Ecosystem Integrations
+* **Developer-Controlled Auto-Pilot Vaults (`@circle-fin/developer-controlled-wallets`):** Dedicated multi-chain EVM sub-wallets (`ARC`, `ARC-TESTNET`, `BASE`, `ARB`, `OP`, `ETH`) linked to the user's primary wallet `refId` for cross-device auto-recovery and policy-capped, zero-popup execution.
+* **Circle CCTP v2 + Iris Attestation:** Native USDC mint & burn across Arc, Ethereum, Arbitrum, Base, Optimism, and Avalanche with automated Iris attestation polling and background recovery.
+* **Circle App Kit (`@circle-fin/app-kit`):** Powers multi-chain **Unified Balance** management and server-minted **Fiat Onramp** (`Buy USDC`) sessions.
+* **Circle User-Controlled Wallets (`@circle-fin/w3s-pw-web-sdk`):** Email OTP / PIN wallet authentication for non-extension users.
 
 ### 4. Smart Contract Treasury Protocols & Single-Signature Batch Payments
 * **Single-Signature Batch Disperse (`OrdenFiDisperse`):** Pay up to **200 recipients in 1 wallet signature** directly from the workspace **Batch Payments** panel (`BatchPayrollCard`). Supports both **Arc Mainnet** and **Arc Testnet** with automatic per-network contract resolution, on-chain bytecode verification before approval, and seamless sequential fallback—reducing gas overhead by up to $65\%$.
@@ -171,7 +173,9 @@ All contracts are deployed under the **OrdenFi** namespace on both **Arc Mainnet
 │   └── deploy-testnet.ps1      # Arc Testnet deploy & verify script
 ├── src/
 │   ├── app/                    # Next.js 15 App Router pages & API routes
-│   │   ├── api/circle/         # CCTP and Iris attestation relays
+│   │   ├── api/autopilot/      # Circle Developer-Controlled Auto-Pilot Vault routes
+│   │   ├── api/circle/         # CCTP, Iris attestation & App Kit Onramp relays
+│   │   ├── api/lifi/           # LI.FI quote, token registry & status relays
 │   │   ├── api/uniswap/        # Uniswap V3 swap and quote session endpoints
 │   │   └── dashboard/          # Production operations dashboard
 │   ├── blockchain/             # Viem clients, Permit2 drivers & bridge execution
@@ -203,9 +207,10 @@ npm run build
 
 ## Security Policy
 
-* **Non-Custodial:** User funds never transit intermediate custodial accounts. All transactions are constructed as standardized EIP-155 payloads and signed locally by the user's wallet.
-* **Server-Side Secret Isolation:** Private keys, encryption secrets, and API credentials are kept strictly server-side and never injected into client bundles.
-* **Deterministic Limits:** On-chain rate limits, spending caps, and slippage bounds are enforced on both client and contract levels.
+* **Primary Wallet Custody:** Main wallet funds stay strictly non-custodial; standard transfers, swaps, and bridges are constructed as EIP-155 payloads and signed locally by the user's wallet.
+* **Policy-Capped Auto-Pilot Vaults:** Optional Auto-Pilot Vaults (powered by Circle Developer-Controlled Wallets) isolate small, user-funded balances under explicit per-transaction USDC limits and support 1-click withdrawal back to the owner wallet.
+* **Server-Side Secret Isolation:** Entity secrets, encryption keys, and API credentials remain strictly server-side and are never bundled into client code.
+* **Vulnerability Disclosure:** See [SECURITY.md](.github/SECURITY.md) or [https://ordenfi.xyz/.well-known/security.txt](https://ordenfi.xyz/.well-known/security.txt) (`support@ordenfi.xyz`).
 
 ---
 

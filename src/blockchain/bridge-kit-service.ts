@@ -80,6 +80,8 @@ function isTestnetChain(chain: ChainId | string | number | undefined | null): bo
   );
 }
 
+const statusListeners = new Map<string, (message: string) => void>();
+
 function notifyBridgeStep(
   txId: string | undefined,
   stateName: BridgeStateName,
@@ -91,6 +93,11 @@ function notifyBridgeStep(
   },
 ) {
   if (!txId) return;
+  if (data?.message) {
+    try {
+      statusListeners.get(txId)?.(data.message);
+    } catch { /* ignore listener errors */ }
+  }
   try {
     const patch: Partial<BridgeState> = { state: stateName };
     if (data?.approvalTxHash) patch.approvalTxHash = data.approvalTxHash;
@@ -362,8 +369,32 @@ export async function runBridgeKitFlow(params: {
   recipient?: string;
   bridgeMode?: "fast-direct" | "auto-relayer";
   failedResult?: unknown;
+  onStatus?: (message: string) => void;
 }): Promise<TransactionRecord> {
   const debugId = params.txId || uid("bridge");
+  if (params.onStatus) {
+    statusListeners.set(debugId, params.onStatus);
+  }
+  try {
+    return await runBridgeKitFlowInternal(params, debugId);
+  } finally {
+    statusListeners.delete(debugId);
+  }
+}
+
+async function runBridgeKitFlowInternal(
+  params: {
+    amount: string;
+    fromChain: ChainId;
+    toChain: ChainId;
+    txId?: string;
+    recipient?: string;
+    bridgeMode?: "fast-direct" | "auto-relayer";
+    failedResult?: unknown;
+    onStatus?: (message: string) => void;
+  },
+  debugId: string,
+): Promise<TransactionRecord> {
   const bridgeMode = params.bridgeMode || "fast-direct";
   const source = getCctpConfig(params.fromChain);
   const destination = getCctpConfig(params.toChain);

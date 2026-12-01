@@ -14,7 +14,7 @@ async function assertAgentPolicy(_amount: string, _action: "bridge" | "swap" | "
   return;
 }
 export async function chatWithAI(message: string, execute = false, wallet?: { address?: string | null; chainId?: number | null; liveBalanceUsdc?: string | null; forceDemo?: boolean }): Promise<{ message: ChatMessage; transaction?: TransactionRecord }> { const meta = getActiveWalletMeta(); const requestWallet = { ...(wallet || {}), smartAccountAddress: meta?.smartAccountAddress || meta?.address || null }; try { const res = await fetch("/api/ai/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, execute, confirmed: execute, wallet: requestWallet, stream: false }), signal: withTimeout(120_000) }); if (res.ok) { const data = await res.json(); if (data?.message) return data; } } catch {} try { const res = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, execute }), signal: withTimeout(120_000) }); if (res.ok) { const data = await res.json(); if (data?.message) return data; } } catch {} return orchestrateUserMessage(message, { execute }); }
-export async function executeBridge(params: { amount: string; fromChain: ChainId; toChain: ChainId; token?: string; preferLive?: boolean; txId?: string; recipient?: string; bridgeMode?: "fast-direct" | "auto-relayer"; transferSpeed?: "FAST" | "SLOW" }): Promise<TransactionRecord> { const token = params.token || "USDC"; const sessionId = startBridgeDebugSession(params.txId, { action: "bridge", amount: params.amount, token, fromChain: params.fromChain, toChain: params.toChain, recipient: params.recipient, walletMeta: getActiveWalletMeta(), architecture: token === "USDC" ? "Circle-App-Kit-CCTPv2-Forwarding-Service" : "Circle-App-Kit-CCTPx", bridgeMode: params.bridgeMode || "fast-direct" }); recordBridgeDebug("bridge.action.entered", params, sessionId, "Bridge action handler entered"); try { await assertAgentPolicy(params.amount, "bridge", params.recipient); if (token === "EURC" || token === "cirBTC" || token === "wETH") { recordBridgeDebug("bridge.route.selected", { implementation: "circle-cctpx", token, transferSpeed: params.transferSpeed || "FAST" }, sessionId, `Using Circle CCTPx (${token})`); const result = await runCctpxBridgeFlow({ amount: params.amount, token, fromChain: params.fromChain, toChain: params.toChain, recipient: params.recipient, transferSpeed: params.transferSpeed || "FAST" }); recordBridgeDebug(result.status === "success" ? "bridge.action.completed" : "bridge.action.waiting", result, sessionId, result.message, { txHash: result.txHash }); return finalizeVerifiedTransaction(result, params.fromChain); } if (token !== "USDC") throw new Error("CCTP bridge supports USDC, EURC, cirBTC, and wETH."); recordBridgeDebug("bridge.route.selected", { implementation: "official-circle-app-kit", bridgeMode: params.bridgeMode || "fast-direct" }, sessionId, `Using Circle CCTP v2 (${params.bridgeMode || "fast-direct"})`); const result = await executeCircleCctpBridge({ amount: params.amount, fromChain: params.fromChain, toChain: params.toChain, recipient: params.recipient, bridgeMode: params.bridgeMode, txId: sessionId }); recordBridgeDebug(result.status === "success" ? "bridge.action.completed" : "bridge.action.waiting", result, sessionId, result.message, { txHash: result.txHash }); return result; } catch (error) { recordBridgeDebug("bridge.action.failed", { params }, sessionId, error instanceof Error ? error.message : String(error), { error }); throw error; } }
+export async function executeBridge(params: { amount: string; fromChain: ChainId; toChain: ChainId; token?: string; preferLive?: boolean; txId?: string; recipient?: string; bridgeMode?: "fast-direct" | "auto-relayer"; transferSpeed?: "FAST" | "SLOW"; onStatus?: (message: string) => void }): Promise<TransactionRecord> { const token = params.token || "USDC"; const sessionId = startBridgeDebugSession(params.txId, { action: "bridge", amount: params.amount, token, fromChain: params.fromChain, toChain: params.toChain, recipient: params.recipient, walletMeta: getActiveWalletMeta(), architecture: token === "USDC" ? "Circle-App-Kit-CCTPv2-Forwarding-Service" : "Circle-App-Kit-CCTPx", bridgeMode: params.bridgeMode || "fast-direct" }); recordBridgeDebug("bridge.action.entered", params, sessionId, "Bridge action handler entered"); try { await assertAgentPolicy(params.amount, "bridge", params.recipient); if (token === "EURC" || token === "cirBTC" || token === "wETH") { params.onStatus?.(`Executing Circle CCTPx bridge (${token})…`); recordBridgeDebug("bridge.route.selected", { implementation: "circle-cctpx", token, transferSpeed: params.transferSpeed || "FAST" }, sessionId, `Using Circle CCTPx (${token})`); const result = await runCctpxBridgeFlow({ amount: params.amount, token, fromChain: params.fromChain, toChain: params.toChain, recipient: params.recipient, transferSpeed: params.transferSpeed || "FAST" }); recordBridgeDebug(result.status === "success" ? "bridge.action.completed" : "bridge.action.waiting", result, sessionId, result.message, { txHash: result.txHash }); return finalizeVerifiedTransaction(result, params.fromChain); } if (token !== "USDC") throw new Error("CCTP bridge supports USDC, EURC, cirBTC, and wETH."); recordBridgeDebug("bridge.route.selected", { implementation: "official-circle-app-kit", bridgeMode: params.bridgeMode || "fast-direct" }, sessionId, `Using Circle CCTP v2 (${params.bridgeMode || "fast-direct"})`); const result = await executeCircleCctpBridge({ amount: params.amount, fromChain: params.fromChain, toChain: params.toChain, recipient: params.recipient, bridgeMode: params.bridgeMode, txId: sessionId, onStatus: params.onStatus }); recordBridgeDebug(result.status === "success" ? "bridge.action.completed" : "bridge.action.waiting", result, sessionId, result.message, { txHash: result.txHash }); return result; } catch (error) { recordBridgeDebug("bridge.action.failed", { params }, sessionId, error instanceof Error ? error.message : String(error), { error }); throw error; } }
 export async function executeBridgeRecovery(params: { amount: string; fromChain: ChainId; toChain: ChainId; token?: string; recipient?: string; failedTx?: TransactionRecord; txId?: string; bridgeMode?: "fast-direct" | "auto-relayer" }): Promise<TransactionRecord> { const token = params.token || "USDC"; const sessionId = params.txId || params.failedTx?.id || undefined; recordBridgeDebug("bridge.recovery.entered", { ...params, failedTxStatus: params.failedTx?.status }, sessionId, "Bridge recovery handler entered — will resume without re-burning"); try { if (token !== "USDC") throw new Error("Manual attestation recovery applies to USDC CCTP transfers; CCTPx routes auto-relay."); const result = await executeCircleCctpBridge({ amount: params.amount, fromChain: params.fromChain, toChain: params.toChain, recipient: params.recipient, bridgeMode: params.bridgeMode, txId: sessionId }); recordBridgeDebug(result.status === "success" ? "bridge.recovery.completed" : "bridge.recovery.waiting", result, sessionId, result.message, { txHash: result.txHash }); return result; } catch (error) { recordBridgeDebug("bridge.recovery.failed", { params }, sessionId, error instanceof Error ? error.message : String(error), { error }); throw error; } }
 export async function executeSwap(params: {
   amount: string;
@@ -22,6 +22,7 @@ export async function executeSwap(params: {
   tokenOut?: string;
   chain?: ChainId;
   slippageBps?: number;
+  onStatus?: (message: string) => void;
 }): Promise<TransactionRecord> {
   const tokenIn = params.tokenIn || "USDC";
   const tokenOut = params.tokenOut || "EURC";
@@ -33,14 +34,36 @@ export async function executeSwap(params: {
   const chain = params.chain || (IS_ARC_MAINNET ? "Arc_Mainnet" : "Arc_Testnet");
   await assertAgentPolicy(params.amount, "swap");
   const result = await runCircleSafeSwapFlow({
-    amount: params.amount, tokenIn, tokenOut, chain, slippageBps: params.slippageBps,
+    amount: params.amount,
+    tokenIn,
+    tokenOut,
+    chain,
+    slippageBps: params.slippageBps,
+    onStep: params.onStatus
+      ? (steps) => {
+          const active = [...steps].reverse().find((s) => s.state === "pending" || s.state === "success");
+          if (active?.name) params.onStatus?.(`Swap: ${active.name}${active.state === "pending" ? "…" : " ✓"}`);
+        }
+      : undefined,
   });
+  params.onStatus?.("Verifying swap receipt on-chain…");
   return finalizeVerifiedTransaction(result, chain);
 }
-export async function executeSend(params: { amount: string; token?: string; chain?: ChainId; recipient: string; recipientLabel?: string; preferLive?: boolean; fromAddress?: string }): Promise<TransactionRecord> {
+export async function executeSend(params: { amount: string; token?: string; chain?: ChainId; recipient: string; recipientLabel?: string; preferLive?: boolean; fromAddress?: string; onStatus?: (message: string) => void }): Promise<TransactionRecord> {
   const chain = params.chain || (IS_ARC_MAINNET ? "Arc_Mainnet" : "Arc_Testnet");
   await assertAgentPolicy(params.amount, "send", params.recipient);
-  return runSendFlow({ ...params, token: params.token || "USDC", chain, preferLive: params.preferLive ?? true });
+  return runSendFlow({
+    ...params,
+    token: params.token || "USDC",
+    chain,
+    preferLive: params.preferLive ?? true,
+    onStep: params.onStatus
+      ? (steps) => {
+          const active = [...steps].reverse().find((s) => s.state === "pending" || s.state === "success");
+          if (active?.name) params.onStatus?.(`${active.name}${active.state === "pending" ? "…" : " ✓"}`);
+        }
+      : undefined,
+  });
 }
 
 export async function executeUnifiedDeposit(params: { amount: string; fromChain: ChainId }): Promise<TransactionRecord> { const result = await runUnifiedDeposit(params); return finalizeVerifiedTransaction(result, result.fromChain || params.fromChain); }

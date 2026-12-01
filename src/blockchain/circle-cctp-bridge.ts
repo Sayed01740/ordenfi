@@ -18,6 +18,7 @@ export async function executeCircleCctpBridge(params: {
   recipient?: string;
   bridgeMode?: "fast-direct" | "auto-relayer";
   txId?: string;
+  onStatus?: (message: string) => void;
 }): Promise<TransactionRecord> {
   const debugId = params.txId || uid("bridge");
 
@@ -30,6 +31,7 @@ export async function executeCircleCctpBridge(params: {
       recipient: params.recipient,
       bridgeMode: params.bridgeMode,
       txId: debugId,
+      onStatus: params.onStatus,
     });
   }
 
@@ -41,6 +43,7 @@ export async function executeCircleCctpBridge(params: {
       toChain: params.toChain,
       recipient: params.recipient,
       txId: debugId,
+      onStatus: params.onStatus,
     });
   }
 
@@ -90,6 +93,11 @@ export async function executeCircleCctpBridge(params: {
     const index = steps.findIndex((s) => s.name === name);
     const value: TxStep = { name, state: mapped, txHash, message: values?.errorMessage || values?.error };
     if (index >= 0) steps[index] = { ...steps[index], ...value }; else steps.push(value);
+    if (mapped === "pending") {
+      params.onStatus?.(`${name}…`);
+    } else if (mapped === "success") {
+      params.onStatus?.(`${name} completed…`);
+    }
     recordBridgeDebug("cctp.sdk.event", { action, state, txHash, values }, debugId, `Circle SDK event: ${action}`);
   };
 

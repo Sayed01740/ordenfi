@@ -390,6 +390,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
                     tokenIn: turn.preview.token || "USDC",
                     tokenOut: turn.preview.tokenOut || "EURC",
                     chain: "Arc_Testnet",
+                    onStatus: (m) => setStatusLine(m),
                   });
                 }
               } else {
@@ -399,6 +400,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
                   toChain: (turn.preview.toChain || (isMainnetActive ? "Base" : "Base_Sepolia")) as never,
                   token: "USDC",
                   preferLive: true,
+                  onStatus: (m) => setStatusLine(m),
                 });
               }
             } finally {
@@ -682,6 +684,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
             tokenIn: preview.token || "USDC",
             tokenOut: preview.tokenOut || "EURC",
             chain: defaultArcChain,
+            onStatus: (m) => setStatusLine(m),
           });
         }
       } else if (preview.type === "send") {
@@ -696,6 +699,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           recipient,
           recipientLabel: preview.recipientLabel,
           preferLive: true,
+          onStatus: (m) => setStatusLine(m),
         });
       } else if (preview.type === "bridge") {
         tx = await executeBridge({
@@ -704,6 +708,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           toChain: (preview.toChain ? (isArcId(preview.toChain) ? defaultArcChain : peerOr(preview.toChain)) : defaultPeerChain) as never,
           token: "USDC",
           preferLive: true,
+          onStatus: (m) => setStatusLine(m),
         });
       } else if (preview.type === "route") {
         const recipient = requireSafeRecipient(

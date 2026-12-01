@@ -1,0 +1,7 @@
+Contact: mailto:support@ordenfi.xyz
+Contact: https://x.com/ordenfi
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, bn
+Canonical: https://ordenfi.xyz/.well-known/security.txt
+Policy: https://ordenfi.xyz/docs
+Source: https://github.com/Sayed01740/ordenfi

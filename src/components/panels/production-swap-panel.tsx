@@ -57,11 +57,13 @@ import {
 function TokenPicker({
   token,
   tokens,
+  logoMap,
   disabled,
   onChange,
 }: {
   token: string;
   tokens: string[];
+  logoMap?: Record<string, string>;
   disabled?: boolean;
   onChange: (t: string) => void;
 }) {
@@ -86,13 +88,13 @@ function TokenPicker({
         onClick={() => setOpen((prev) => !prev)}
         className="flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#1d2125] hover:bg-[#252a2f] hover:border-white/[0.25] px-3.5 py-1.5 text-xs font-semibold text-white transition-all cursor-pointer shadow-sm disabled:opacity-50"
       >
-        <TokenMark token={token} size={18} />
+        <TokenMark token={token} logoURI={logoMap?.[token.toUpperCase()]} size={18} />
         <span>{token}</span>
         <ChevronDown className="size-3.5 text-muted-foreground ml-0.5" />
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1.5 max-h-60 w-40 overflow-y-auto rounded-xl border border-white/[0.12] bg-[#1d2125] p-1 shadow-2xl backdrop-blur-md">
+        <div className="absolute left-0 top-full z-50 mt-1.5 max-h-60 w-44 overflow-y-auto rounded-xl border border-white/[0.12] bg-[#1d2125] p-1 shadow-2xl backdrop-blur-md">
           {tokens.map((t) => (
             <button
               key={t}
@@ -105,9 +107,9 @@ function TokenPicker({
                 t === token ? "bg-accent/15 text-accent font-semibold" : "text-white hover:bg-white/[0.06]"
               }`}
             >
-              <div className="flex items-center gap-2">
-                <TokenMark token={t} size={16} />
-                <span>{t}</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <TokenMark token={t} logoURI={logoMap?.[t.toUpperCase()]} size={16} />
+                <span className="truncate">{t}</span>
               </div>
               {t === token && <Check className="size-3 text-accent" />}
             </button>
@@ -217,6 +219,14 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       active = false;
     };
   }, [swapEngine, effectiveChainId]);
+
+  const lifiLogoMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of lifiTokens) {
+      if (t.logoURI) map[t.symbol.toUpperCase()] = t.logoURI;
+    }
+    return map;
+  }, [lifiTokens]);
 
   const availableSwapTokens = useMemo(() => {
     if (swapEngine !== "lifi" || lifiTokens.length === 0) return ARC_SWAP_TOKENS as string[];
@@ -1068,6 +1078,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               <TokenPicker
                 token={tokenIn}
                 tokens={availableSwapTokens}
+                logoMap={swapEngine === "lifi" ? lifiLogoMap : undefined}
                 disabled={quoteBusy || swapBusy}
                 onChange={(t) => {
                   if (t === tokenOut) setTokenOut(tokenIn);
@@ -1118,6 +1129,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               <TokenPicker
                 token={tokenOut}
                 tokens={availableSwapTokens}
+                logoMap={swapEngine === "lifi" ? lifiLogoMap : undefined}
                 disabled={quoteBusy || swapBusy}
                 onChange={(t) => {
                   if (t === tokenIn) setTokenIn(tokenOut);

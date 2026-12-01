@@ -386,7 +386,18 @@ export function BridgePanelBody() {
               className="money-tool-amount flex-1 disabled:cursor-not-allowed disabled:opacity-50"
               value={amount} disabled={busy} onChange={event => { setAmount(event.target.value); setError(null); }} />
             <div className="relative w-32 shrink-0">
-              <TokenMark token={bridgeToken} size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2" />
+              <TokenMark
+                token={bridgeToken}
+                logoURI={
+                  bridgeMode === "lifi" && fromChainIdNum
+                    ? lifiTokensByChain[fromChainIdNum]?.find(
+                        (t) => t.symbol.toUpperCase() === bridgeToken.toUpperCase(),
+                      )?.logoURI
+                    : undefined
+                }
+                size={16}
+                className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2"
+              />
               <select aria-label="Bridge token" className={bridgeSelect} value={bridgeToken} disabled={busy}
                 onChange={event => { setBridgeToken(event.target.value); setError(null); }}>
                 {(bridgeMode === "lifi" ? fromLifiOptions.map((t) => t.symbol) : BRIDGE_TOKENS).map(token => (
@@ -400,7 +411,18 @@ export function BridgePanelBody() {
             <div className="flex items-center justify-between gap-2 pt-1 text-xs">
               <span className="text-muted-foreground">Receive token on {CHAINS[to].label}</span>
               <div className="relative w-32 shrink-0">
-                <TokenMark token={lifiToToken} size={15} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2" />
+                <TokenMark
+                  token={lifiToToken}
+                  logoURI={
+                    toChainIdNum
+                      ? lifiTokensByChain[toChainIdNum]?.find(
+                          (t) => t.symbol.toUpperCase() === lifiToToken.toUpperCase(),
+                        )?.logoURI
+                      : undefined
+                  }
+                  size={15}
+                  className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2"
+                />
                 <select
                   aria-label="Destination token"
                   className={bridgeSelect}

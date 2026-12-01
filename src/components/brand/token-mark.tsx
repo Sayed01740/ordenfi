@@ -1,6 +1,9 @@
+"use client";
+
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
-export type SupportedTokenMark = "USDC" | "EURC" | "cirBTC" | "wETH" | "NATIVE";
+export type SupportedTokenMark = "USDC" | "EURC" | "cirBTC" | "wETH" | "NATIVE" | "USDT";
 
 function TokenSvg({ token, size }: { token: SupportedTokenMark; size: number }) {
   switch (token) {
@@ -55,10 +58,47 @@ function TokenSvg({ token, size }: { token: SupportedTokenMark; size: number }) 
           <path d="m10.37 16.08 5.88 3.48v-6.11l-5.88 2.63Z" fill="#fff" fillOpacity="0.6" />
         </svg>
       );
+    case "USDT":
+      return (
+        <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className="block shrink-0">
+          <circle cx="16" cy="16" r="15" fill="#26A17B" />
+          <path
+            d="M17.92 17.06v-.01c-.11.01-.68.04-1.94.04-1.01 0-1.72-.03-1.97-.04v.01c-3.88-.17-6.77-.85-6.77-1.66 0-.81 2.89-1.49 6.77-1.66v2.65c.25.02.98.06 1.99.06 1.21 0 1.82-.05 1.92-.06v-2.65c3.87.17 6.75.85 6.75 1.66 0 .81-2.88 1.49-6.75 1.66Zm0-3.59v-2.37h5.42V7.5H8.66v3.6h5.41v2.37c-4.39.2-7.7 1.07-7.7 2.11 0 1.04 3.31 1.91 7.7 2.11v7.56h3.85v-7.56c4.38-.2 7.68-1.07 7.68-2.11 0-1.04-3.3-1.91-7.68-2.11Z"
+            fill="#fff"
+          />
+        </svg>
+      );
   }
 }
 
-function normalizeTokenMark(token: string): SupportedTokenMark {
+const FALLBACK_COLORS = ["#0EA5E9", "#8B5CF6", "#10B981", "#F59E0B", "#EC4899", "#6366F1"];
+
+function FallbackTokenSvg({ symbol, size }: { symbol: string; size: number }) {
+  const clean = symbol.trim().toUpperCase() || "?";
+  let hash = 0;
+  for (let i = 0; i < clean.length; i++) hash = (hash * 31 + clean.charCodeAt(i)) | 0;
+  const bg = FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+  const label = clean.slice(0, 2);
+  return (
+    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className="block shrink-0">
+      <circle cx="16" cy="16" r="15" fill={bg} />
+      <text
+        x="16"
+        y="17"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="#fff"
+        fontSize={label.length > 1 ? "11" : "13"}
+        fontWeight="700"
+        fontFamily="system-ui, sans-serif"
+      >
+        {label}
+      </text>
+    </svg>
+  );
+}
+
+function normalizeTokenMark(token: string): SupportedTokenMark | null {
   switch (token.trim().toUpperCase()) {
     case "EURC":
       return "EURC";
@@ -69,28 +109,49 @@ function normalizeTokenMark(token: string): SupportedTokenMark {
       return "wETH";
     case "NATIVE":
       return "NATIVE";
+    case "USDT":
+      return "USDT";
     case "USDC":
-    default:
       return "USDC";
+    default:
+      return null;
   }
 }
 
 export function TokenMark({
   token,
   size = 20,
+  logoURI,
   showLabel = false,
   className,
 }: {
   token: string;
   size?: number;
+  logoURI?: string;
   showLabel?: boolean;
   className?: string;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
   const key = normalizeTokenMark(token);
 
   return (
     <span className={cn("inline-flex items-center justify-center gap-1.5 shrink-0", className)} title={token}>
-      <TokenSvg token={key} size={size} />
+      {logoURI && !imgFailed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={logoURI}
+          alt={token}
+          width={size}
+          height={size}
+          onError={() => setImgFailed(true)}
+          className="block shrink-0 rounded-full object-cover"
+          style={{ width: size, height: size }}
+        />
+      ) : key ? (
+        <TokenSvg token={key} size={size} />
+      ) : (
+        <FallbackTokenSvg symbol={token} size={size} />
+      )}
       {showLabel && <span className="font-semibold text-foreground">{token}</span>}
     </span>
   );

@@ -2,7 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, Loader2, RefreshCw } from "lucide-react";
-import { encodeFunctionData, maxUint256, parseUnits, type Address } from "viem";
+import { encodeFunctionData, formatUnits, maxUint256, parseUnits, type Address } from "viem";
+import {
+  fetchLifiQuote,
+  fetchLifiTokensForChains,
+  runLifiBridgeOrSwapFlow,
+  type LifiTokenOption,
+} from "@/blockchain/lifi-service";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -54,10 +60,10 @@ function TokenPicker({
   disabled,
   onChange,
 }: {
-  token: ArcSwapToken;
-  tokens: ArcSwapToken[];
+  token: string;
+  tokens: string[];
   disabled?: boolean;
-  onChange: (t: ArcSwapToken) => void;
+  onChange: (t: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -86,7 +92,7 @@ function TokenPicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1.5 w-36 rounded-xl border border-white/[0.12] bg-[#1d2125] p-1 shadow-2xl backdrop-blur-md">
+        <div className="absolute left-0 top-full z-50 mt-1.5 max-h-60 w-40 overflow-y-auto rounded-xl border border-white/[0.12] bg-[#1d2125] p-1 shadow-2xl backdrop-blur-md">
           {tokens.map((t) => (
             <button
               key={t}
@@ -191,10 +197,39 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         : 5042002;
   const meta = getArcNetworkMeta(effectiveChainId);
 
-  const [tokenIn, setTokenIn] = useState<ArcSwapToken>(initialPlan?.tokenIn ?? "USDC");
-  const [tokenOut, setTokenOut] = useState<ArcSwapToken>(initialPlan?.tokenOut ?? "EURC");
+  const [swapEngine, setSwapEngine] = useState<"native" | "lifi">("native");
+  const [lifiTokens, setLifiTokens] = useState<LifiTokenOption[]>([]);
+  const [tokenIn, setTokenIn] = useState<string>(initialPlan?.tokenIn ?? "USDC");
+  const [tokenOut, setTokenOut] = useState<string>(initialPlan?.tokenOut ?? "EURC");
   const [amount, setAmount] = useState(initialPlan?.amount ?? "50.00");
   const setActiveSwapDraft = usePilotStore((s) => s.setActiveSwapDraft);
+
+  useEffect(() => {
+    if (swapEngine !== "lifi") return;
+    let active = true;
+    void fetchLifiTokensForChains([effectiveChainId]).then((map) => {
+      const list = map[effectiveChainId];
+      if (active && list?.length) {
+        setLifiTokens(list);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [swapEngine, effectiveChainId]);
+
+  const availableSwapTokens = useMemo(() => {
+    if (swapEngine !== "lifi" || lifiTokens.length === 0) return ARC_SWAP_TOKENS as string[];
+    const seen = new Set<string>();
+    return lifiTokens
+      .map((t) => t.symbol)
+      .filter((s) => {
+        const k = s.toUpperCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+  }, [swapEngine, lifiTokens]);
 
   useEffect(() => {
     setActiveSwapDraft({ amount, tokenIn, tokenOut });
@@ -215,7 +250,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   const { setQuoteExpired } = useAssistantWorkspace() ?? {};
   const quoteExpired = quote !== null && expiredQuote === quote;
   const activeTokens = useMemo(() => getArcTokens(meta.isMainnet), [meta.isMainnet]);
-  const inBal = useArcBalance(activeTokens[tokenIn] ?? null, meta.isMainnet);
+  const inBal = useArcBalance(activeTokens[tokenIn as ArcSwapToken] ?? null, meta.isMainnet);
   const displayBalance =
     tokenIn === "USDC" && Number(inBal.balance) === 0 && liveBalanceUsdc
       ? liveBalanceUsdc
@@ -392,6 +427,39 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     setPendingApproval(null);
     setQuote(null);
     try {
+      if (swapEngine === "lifi") {
+        setNeedsTokenApproval(false);
+        const arcChain = meta.isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
+        const inMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase());
+        const outMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase());
+        const lq = await fetchLifiQuote({
+          fromChain: arcChain,
+          toChain: arcChain,
+          fromToken: tokenIn,
+          toToken: tokenOut,
+          fromTokenAddress: inMeta?.address,
+          fromTokenDecimals: inMeta?.decimals,
+          toTokenAddress: outMeta?.address,
+          toTokenDecimals: outMeta?.decimals,
+          amount,
+          fromAddress: walletAddress,
+          slippage: slippageBps / 10_000,
+        });
+        const outDec = outMeta?.decimals ?? lq.action?.toToken?.decimals ?? 6;
+        const outStr = lq.estimate?.toAmount
+          ? formatUnits(BigInt(lq.estimate.toAmount), outDec)
+          : "";
+        const minStr = lq.estimate?.toAmountMin
+          ? formatUnits(BigInt(lq.estimate.toAmountMin), outDec)
+          : undefined;
+        setQuote({
+          amountOut: outStr,
+          minimumAmountOut: minStr,
+          route: `LI.FI (${lq.toolDetails?.name || lq.tool || "Aggregator"})`,
+          network: meta.isMainnet ? "mainnet" : "testnet",
+        });
+        return;
+      }
       if (meta.isMainnet) {
         const { account } = await getVerifiedMainnetProvider(walletAddress);
         const [nextQuote, requiresApprove] = await Promise.all([
@@ -840,6 +908,30 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     setError(null);
     setNotice(null);
     try {
+      if (swapEngine === "lifi") {
+        const arcChain = meta.isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
+        const inMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase());
+        const outMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase());
+        const tx = await runLifiBridgeOrSwapFlow({
+          amount,
+          fromChain: arcChain,
+          toChain: arcChain,
+          fromToken: tokenIn,
+          toToken: tokenOut,
+          fromTokenAddress: inMeta?.address,
+          fromTokenDecimals: inMeta?.decimals,
+          toTokenAddress: outMeta?.address,
+          toTokenDecimals: outMeta?.decimals,
+          onStatus: (m) => setNotice(m),
+        });
+        addTransaction(tx);
+        if (tx.txHash || tx.status === "success") onDraftSubmitted?.();
+        setActiveTx(tx.id);
+        setAmount("0");
+        setQuote(null);
+        setNotice(tx.message || "LI.FI swap confirmed on-chain!");
+        return;
+      }
       if (meta.isMainnet) {
         await executeGuidedMainnetSwap();
         return;
@@ -883,6 +975,45 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
 
       {/* Modern Horizontal Swap Board matching mockup */}
       <div className="rounded-3xl border border-white/[0.08] bg-[#16181a] p-5 sm:p-7 space-y-6 shadow-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Route engine</span>
+          <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#111315] p-1 text-xs">
+            <button
+              type="button"
+              disabled={quoteBusy || swapBusy}
+              onClick={() => {
+                setSwapEngine("native");
+                if (!ARC_SWAP_TOKENS.includes(tokenIn as ArcSwapToken)) setTokenIn("USDC");
+                if (!ARC_SWAP_TOKENS.includes(tokenOut as ArcSwapToken)) setTokenOut("EURC");
+                setQuote(null);
+                setPrepared(null);
+                setError(null);
+                setNotice(null);
+              }}
+              className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                swapEngine === "native" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
+              }`}
+            >
+              {meta.isMainnet ? "Uniswap V3" : "ApexiSwap"}
+            </button>
+            <button
+              type="button"
+              disabled={quoteBusy || swapBusy}
+              onClick={() => {
+                setSwapEngine("lifi");
+                setQuote(null);
+                setPrepared(null);
+                setError(null);
+                setNotice(null);
+              }}
+              className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                swapEngine === "lifi" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
+              }`}
+            >
+              LI.FI ({meta.isMainnet ? "42+ tokens" : "Aggregator"})
+            </button>
+          </div>
+        </div>
         {/* Top 2-Column Grid */}
         <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-6">
           {/* Left: You pay */}
@@ -936,7 +1067,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             <div className="pt-1">
               <TokenPicker
                 token={tokenIn}
-                tokens={ARC_SWAP_TOKENS}
+                tokens={availableSwapTokens}
                 disabled={quoteBusy || swapBusy}
                 onChange={(t) => {
                   if (t === tokenOut) setTokenOut(tokenIn);
@@ -986,7 +1117,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             <div className="pt-1">
               <TokenPicker
                 token={tokenOut}
-                tokens={ARC_SWAP_TOKENS}
+                tokens={availableSwapTokens}
                 disabled={quoteBusy || swapBusy}
                 onChange={(t) => {
                   if (t === tokenIn) setTokenIn(tokenOut);
@@ -1071,8 +1202,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       {quote && !quoteExpired && (
         <SwapQuoteSummaryCard
           quote={quote}
-          tokenIn={tokenIn}
-          tokenOut={tokenOut}
+          tokenIn={tokenIn as ArcSwapToken}
+          tokenOut={tokenOut as ArcSwapToken}
           minOutput={minOutput}
           slippage={slippage}
           isMainnet={meta.isMainnet}

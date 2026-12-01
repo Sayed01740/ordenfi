@@ -65,7 +65,7 @@ function validateSession(value: unknown, nowSeconds: number): ArcUniswapQuoteSes
 
 export function createArcUniswapQuoteSession(
   input: Omit<ArcUniswapQuoteSession, "version" | "issuedAt" | "expiresAt">,
-  secret = process.env.AGFUSION_QUOTE_SESSION_SECRET,
+  secret = process.env.ORDENFI_QUOTE_SESSION_SECRET || process.env.AGFUSION_QUOTE_SESSION_SECRET,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): { token: string; expiresAt: number } {
   if (!Number.isSafeInteger(nowSeconds) || nowSeconds <= 0) throw new Error("Invalid quote session clock");
@@ -90,7 +90,7 @@ export function createArcUniswapQuoteSession(
 
 export function decryptArcUniswapQuoteSession(
   token: string,
-  secret = process.env.AGFUSION_QUOTE_SESSION_SECRET,
+  secret = process.env.ORDENFI_QUOTE_SESSION_SECRET || process.env.AGFUSION_QUOTE_SESSION_SECRET,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): ArcUniswapQuoteSession {
   if (typeof token !== "string" || token.length < 40 || token.length > MAX_SESSION_TOKEN_LENGTH) {
@@ -137,7 +137,7 @@ const RECEIPT_TICKET_TTL_SECONDS = 24 * 60 * 60;
 
 export function createArcUniswapReceiptTicket(
   input: Omit<ArcUniswapReceiptTicket, "version" | "purpose" | "issuedAt" | "expiresAt">,
-  secret = process.env.AGFUSION_QUOTE_SESSION_SECRET,
+  secret = process.env.ORDENFI_QUOTE_SESSION_SECRET || process.env.AGFUSION_QUOTE_SESSION_SECRET,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): { token: string; expiresAt: number } {
   const key = deriveKey(secret || "");
@@ -175,7 +175,7 @@ export function createArcUniswapReceiptTicket(
 
 export function decryptArcUniswapReceiptTicket(
   token: string,
-  secret = process.env.AGFUSION_QUOTE_SESSION_SECRET,
+  secret = process.env.ORDENFI_QUOTE_SESSION_SECRET || process.env.AGFUSION_QUOTE_SESSION_SECRET,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): ArcUniswapReceiptTicket {
   if (typeof token !== "string" || token.length < 40 || token.length > MAX_SESSION_TOKEN_LENGTH) {

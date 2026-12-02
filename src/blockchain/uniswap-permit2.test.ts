@@ -122,11 +122,23 @@ describe("Arc Mainnet Permit2 signature validation", () => {
     ["wrong spender", { spender: ACCOUNT.address }],
     ["expired signature deadline", { sigDeadline: String(NOW - 1) }],
     ["signature deadline after expiration", { sigDeadline: String(NOW + 901) }],
-    ["excessive allowance expiration", { expiration: String(NOW + 1801) }],
+    ["excessive signature deadline", { sigDeadline: String(NOW + 1801) }],
+    ["excessive allowance expiration", { expiration: String(NOW + 32 * 24 * 60 * 60) }],
   ] as const)("rejects %s", async (_label, overrides) => {
     const data = makePermitData(overrides);
     const signature = await signPermit(ACCOUNT, data);
     await expect(validateArcPermit2Signature(data, signature, expectation)).rejects.toThrow();
+  });
+
+  it("accepts Uniswap standard 30-day allowance expiration with a 30-minute sigDeadline", async () => {
+    const data = makePermitData({
+      expiration: String(NOW + 30 * 24 * 60 * 60),
+      sigDeadline: String(NOW + 30 * 60),
+    });
+    const signature = await signPermit(ACCOUNT, data);
+    const result = await validateArcPermit2Signature(data, signature, expectation);
+    expect(result.recoveredSigner).toBe(ACCOUNT.address.toLowerCase());
+    expect(result.expiration).toBe(NOW + 30 * 24 * 60 * 60);
   });
 
   it("rejects a modified typed-data schema", async () => {

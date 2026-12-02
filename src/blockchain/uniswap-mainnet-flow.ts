@@ -13,7 +13,7 @@
 import { encodeFunctionData, maxUint256, parseUnits, type Address } from "viem";
 import type { TransactionRecord } from "@/types";
 import { normalizeSlippageBps } from "@/blockchain/production-swap";
-import { ARC_PERMIT2_CONTRACT } from "@/blockchain/uniswap-permit2";
+import { ARC_PERMIT2_CONTRACT, buildArcPermit2TypedData } from "@/blockchain/uniswap-permit2";
 import { assertArcMainnetWalletState } from "@/blockchain/uniswap-mainnet-adapter";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
@@ -170,16 +170,7 @@ export async function runMainnetUniswapSwap(params: MainnetSwapParams): Promise<
   let signature: string | undefined;
   if (quote.permitData) {
     say("Step 2/3 · Sign the Permit2 authorization in your wallet (gasless)…");
-    const permit = quote.permitData;
-    if (!isRecord(permit.domain) || !isRecord(permit.types) || !isRecord(permit.values)) {
-      throw new Error("The quote returned malformed Permit2 typed data. Request a new quote.");
-    }
-    const typedData = {
-      domain: permit.domain,
-      types: permit.types,
-      primaryType: "PermitSingle",
-      message: permit.values,
-    };
+    const typedData = buildArcPermit2TypedData(quote.permitData);
     const signed = await provider.request({
       method: "eth_signTypedData_v4",
       params: [from, JSON.stringify(typedData)],

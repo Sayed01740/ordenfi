@@ -257,13 +257,15 @@ export async function POST(req: Request) {
       executionEnabled: isMainnetExecutionEnabled(),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    const reason = error instanceof Error ? error.message : "UnknownError";
+    const isPermit2Rejection = reason.includes("Permit2 authorization rejected");
     console.warn("[OrdenFi] Arc Mainnet swap preparation rejected", {
       errorName: error instanceof Error ? error.name : "UnknownError",
+      reason: isPermit2Rejection ? reason : undefined,
     });
     return NextResponse.json({
-      error: error instanceof Error && error.message.includes("Permit2 authorization rejected")
-        ? "permit2_signature_rejected"
-        : "mainnet_swap_preparation_rejected",
+      error: isPermit2Rejection ? "permit2_signature_rejected" : "mainnet_swap_preparation_rejected",
+      ...(isPermit2Rejection ? { detail: reason } : {}),
     }, { status: 422 });
   }
 }

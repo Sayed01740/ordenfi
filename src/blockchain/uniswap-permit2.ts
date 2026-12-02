@@ -3,7 +3,8 @@ import { isAddress, recoverTypedDataAddress } from "viem";
 export const ARC_PERMIT2_CHAIN_ID = 5042;
 export const ARC_PERMIT2_CONTRACT = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 export const ARC_PERMIT2_SPENDER = "0x8702463e73f74d0b6765aBceb314Ef07aCb92650";
-const MAX_PERMIT_LIFETIME_SECONDS = 30 * 60;
+const MAX_PERMIT_SIG_DEADLINE_SECONDS = 30 * 60;
+const MAX_PERMIT_ALLOWANCE_EXPIRATION_SECONDS = 31 * 24 * 60 * 60;
 
 const PERMIT_TYPES = {
   PermitDetails: [
@@ -122,11 +123,11 @@ export async function validateArcPermit2Signature(
   const expirationBigInt = parseUint(details.expiration, 48, "Permit2 expiration");
   const nonceBigInt = parseUint(details.nonce, 48, "Permit2 nonce");
   const sigDeadline = parseUint(values.sigDeadline, 256, "Permit2 signature deadline");
-  if (expirationBigInt <= BigInt(now) || expirationBigInt > BigInt(now + MAX_PERMIT_LIFETIME_SECONDS)) {
-    fail("Permit2 allowance expiration is expired or exceeds 30 minutes");
+  if (expirationBigInt <= BigInt(now) || expirationBigInt > BigInt(now + MAX_PERMIT_ALLOWANCE_EXPIRATION_SECONDS)) {
+    fail("Permit2 allowance expiration is expired or exceeds 31 days");
   }
-  if (sigDeadline <= BigInt(now) || sigDeadline > expirationBigInt || sigDeadline > BigInt(now + MAX_PERMIT_LIFETIME_SECONDS)) {
-    fail("Permit2 signature deadline is expired or outside the allowed window");
+  if (sigDeadline <= BigInt(now) || sigDeadline > expirationBigInt || sigDeadline > BigInt(now + MAX_PERMIT_SIG_DEADLINE_SECONDS)) {
+    fail("Permit2 signature deadline is expired or outside the allowed 30-minute window");
   }
 
   const spender = normalizeAddress(values.spender, "Permit2 spender");
@@ -176,5 +177,37 @@ export async function validateArcPermit2Signature(
     sigDeadline,
     signature: signature as `0x${string}`,
     recoveredSigner,
+  };
+}
+
+/**
+ * Builds an EIP-712 payload for `eth_signTypedData_v4` from Uniswap's `permitData`,
+ * ensuring `EIP712Domain` is present so strict browser wallets compute the matching hash.
+ */
+export function buildArcPermit2TypedData(permitData: unknown): {
+  domain: RecordValue;
+  types: RecordValue;
+  primaryType: "PermitSingle";
+  message: RecordValue;
+} {
+  if (!isRecord(permitData) || !isRecord(permitData.domain) || !isRecord(permitData.types) || !isRecord(permitData.values)) {
+    throw new Error("The quote returned malformed Permit2 typed data. Request a new quote.");
+  }
+  const domain = permitData.domain;
+  const eip712Domain = [
+    { name: "name", type: "string" },
+    ...(typeof domain.version === "string" ? [{ name: "version", type: "string" }] : []),
+    { name: "chainId", type: "uint256" },
+    { name: "verifyingContract", type: "address" },
+  ];
+  const types: RecordValue = permitData.types.EIP712Domain
+    ? permitData.types
+    : { EIP712Domain: eip712Domain, ...permitData.types };
+
+  return {
+    domain,
+    types,
+    primaryType: "PermitSingle",
+    message: permitData.values,
   };
 }

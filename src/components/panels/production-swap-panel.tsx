@@ -21,7 +21,7 @@ import { explorerTxUrl, getArcNetworkMeta } from "@/lib/arc-chain";
 import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
 import { getToken, getArcTokens } from "@/lib/dapp/tokens";
 import { useArcBalance, formatBalance } from "@/components/dapp/shared";
-import { ARC_PERMIT2_CONTRACT } from "@/blockchain/uniswap-permit2";
+import { ARC_PERMIT2_CONTRACT, buildArcPermit2TypedData } from "@/blockchain/uniswap-permit2";
 import { uid } from "@/lib/utils";
 import type { AssistantSwapPlan } from "@/lib/assistant-plan";
 import { quoteHasExpired } from "@/lib/assistant-tools";
@@ -738,16 +738,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     if (activeQuote.permitData) {
       setFlowStep("signing");
       setNotice("Sign Permit2 authorization in your wallet (gasless)…");
-      const permitData = activeQuote.permitData;
-      if (!isRecord(permitData.domain) || !isRecord(permitData.types) || !isRecord(permitData.values)) {
-        throw new Error("The quote returned malformed Permit2 typed data. Request a new quote.");
-      }
-      const typedData = {
-        domain: permitData.domain,
-        types: permitData.types,
-        primaryType: "PermitSingle",
-        message: permitData.values,
-      };
+      const typedData = buildArcPermit2TypedData(activeQuote.permitData);
       const signed = await provider.request({
         method: "eth_signTypedData_v4",
         params: [account, JSON.stringify(typedData)],

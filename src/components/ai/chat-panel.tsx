@@ -399,6 +399,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
                   fromChain: (turn.preview.fromChain || defaultArcChain) as never,
                   toChain: (turn.preview.toChain || (isMainnetActive ? "Base" : "Base_Sepolia")) as never,
                   token: "USDC",
+                  bridgeMode: "auto-relayer",
                   preferLive: true,
                   onStatus: (m) => setStatusLine(m),
                 });
@@ -707,6 +708,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           fromChain: (preview.fromChain ? (isArcId(preview.fromChain) ? defaultArcChain : peerOr(preview.fromChain)) : defaultArcChain) as never,
           toChain: (preview.toChain ? (isArcId(preview.toChain) ? defaultArcChain : peerOr(preview.toChain)) : defaultPeerChain) as never,
           token: "USDC",
+          bridgeMode: "auto-relayer",
           preferLive: true,
           onStatus: (m) => setStatusLine(m),
         });

@@ -133,19 +133,35 @@ export function validateArcMainnetSwapTransaction(transaction: UniswapSwapTransa
   catch { return fail("Universal Router 2.1.2 command decoding failed"); }
   if (parsed.commands.length !== commandBytes.length) fail("decoded command count does not match raw command stream");
 
-  const allowedCommands = new Set(["PERMIT2_TRANSFER_FROM", "V2_SWAP_EXACT_IN", "V3_SWAP_EXACT_IN", "SWEEP"]);
+  const allowedCommands = new Set(["PERMIT2_PERMIT", "PERMIT2_TRANSFER_FROM", "V2_SWAP_EXACT_IN", "V3_SWAP_EXACT_IN", "SWEEP"]);
   for (let i = 0; i < parsed.commands.length; i += 1) {
     const command = parsed.commands[i];
     if (command.commandType !== Number.parseInt(commandBytes[i], 16) || !allowedCommands.has(command.commandName)) fail("unsupported command at position " + i);
   }
 
   const names = parsed.commands.map((command) => command.commandName);
+  const permitIndexes = names.map((name, index) => name === "PERMIT2_PERMIT" ? index : -1).filter((index) => index >= 0);
+  if (permitIndexes.length > 1 || (permitIndexes.length === 1 && permitIndexes[0] !== 0)) {
+    fail("Permit2 permit command must be the first and only permit command");
+  }
+  if (permitIndexes.length === 1) {
+    const permitCmd = parsed.commands[permitIndexes[0]];
+    const permitArg = getParam(permitCmd, "permit");
+    if (!Array.isArray(permitArg) || permitArg.length < 3 || !Array.isArray(permitArg[0]) || permitArg[0].length < 4) {
+      fail("Permit2 permit command is malformed");
+    }
+    if (normalizeAddress(permitArg[0][0], "Permit2 permit token") !== tokenIn) fail("Permit2 permit token does not match quote input");
+    if (toUnsignedBigInt(permitArg[0][1], "Permit2 permit amount") !== expected.amountIn) fail("Permit2 permit amount does not match exact quote input");
+    if (normalizeAddress(permitArg[1], "Permit2 permit spender") !== ARC_UNIVERSAL_ROUTER_2_1_2.toLowerCase()) fail("Permit2 permit spender is not the Universal Router");
+  }
+
   const swapIndexes = names.map((name, index) => name === "V2_SWAP_EXACT_IN" || name === "V3_SWAP_EXACT_IN" ? index : -1).filter((index) => index >= 0);
   if (swapIndexes.length !== 1) fail("exactly one exact-input V2/V3 swap is required");
   const swapIndex = swapIndexes[0];
   const swap = parsed.commands[swapIndex];
   const transferIndexes = names.map((name, index) => name === "PERMIT2_TRANSFER_FROM" ? index : -1).filter((index) => index >= 0);
-  if (transferIndexes.length > 1 || (transferIndexes.length === 1 && transferIndexes[0] !== 0)) fail("Permit2 input transfer must be the first and only transfer command");
+  const expectedTransferIndex = permitIndexes.length;
+  if (transferIndexes.length > 1 || (transferIndexes.length === 1 && transferIndexes[0] !== expectedTransferIndex)) fail("Permit2 input transfer must precede the swap");
 
   const payerIsUser = getParam(swap, "payerIsUser");
   if (typeof payerIsUser !== "boolean") fail("swap payer mode is malformed");
@@ -204,7 +220,7 @@ export function validateArcMainnetSwapTransaction(transaction: UniswapSwapTransa
     if (swapMinimum < minAllowedOutput || swapMinimum > maxAllowedOutput) fail("swap minimum output is outside the user-confirmed quote bounds");
   }
 
-  if (parsed.commands.length !== transferIndexes.length + 1 + sweepIndexes.length) fail("transaction contains an unexpected command");
+  if (parsed.commands.length !== permitIndexes.length + transferIndexes.length + 1 + sweepIndexes.length) fail("transaction contains an unexpected command");
   if (transferIndexes.length === 1 && transferIndexes[0] > swapIndex) fail("input transfer occurs after the swap");
   if (sweepIndexes.length === 1 && sweepIndexes[0] < swapIndex) fail("sweep occurs before the swap");
 

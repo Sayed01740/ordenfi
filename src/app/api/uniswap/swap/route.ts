@@ -261,11 +261,11 @@ export async function POST(req: Request) {
     const isPermit2Rejection = reason.includes("Permit2 authorization rejected");
     console.warn("[OrdenFi] Arc Mainnet swap preparation rejected", {
       errorName: error instanceof Error ? error.name : "UnknownError",
-      reason: isPermit2Rejection ? reason : undefined,
+      reason,
     });
     return NextResponse.json({
       error: isPermit2Rejection ? "permit2_signature_rejected" : "mainnet_swap_preparation_rejected",
-      ...(isPermit2Rejection ? { detail: reason } : {}),
+      ...(reason && reason !== "UnknownError" ? { detail: reason } : {}),
     }, { status: 422 });
   }
 }

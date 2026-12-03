@@ -9,7 +9,7 @@
 #
 # Optional:
 #   $env:ARC_TESTNET_RPC_URL = "https://rpc.testnet.arc.network"
-#   $env:AGFUSION_METADATA_URI = "https://agfusion.vercel.app/identity/agfusion-agent.json"
+#   $env:ORDENFI_METADATA_URI = "https://ordenfi.xyz/identity/ordenfi-agent.json"
 
 $ErrorActionPreference = "Stop"
 $foundryBin = Join-Path $env:USERPROFILE ".foundry\bin"
@@ -40,7 +40,7 @@ if (-not $env:ARC_TESTNET_RPC_URL) {
   $env:ARC_TESTNET_RPC_URL = "https://rpc.testnet.arc.network"
 }
 if (-not $env:AGFUSION_METADATA_URI) {
-  $env:AGFUSION_METADATA_URI = "https://agfusion.vercel.app/identity/agfusion-agent.json"
+  $env:AGFUSION_METADATA_URI = "https://ordenfi.xyz/identity/ordenfi-agent.json"
 }
 
 # forge script expects PRIVATE_KEY as uint hex for vm.envUint

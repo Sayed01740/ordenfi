@@ -78,6 +78,7 @@ next-env.d.ts
 
 # local AI/editor tooling
 .hallmark/
+.impeccable/
 .agents/
 .augment/
 .claude/
@@ -107,3 +108,9 @@ design-system/
 !.dev.vars.example
 
 agfusion.rar
+portrait-8k-export/
+OrdenFi_Deck.html
+OrdenFi_Presentation.pptx
+AGFusion_Deck.html
+CIRCLE-ALLIANCE-INTERVIEW-GUIDE.md
+CIRCLE-ALLIANCE-INTERVIEW-GUIDE.docx

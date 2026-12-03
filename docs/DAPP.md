@@ -80,14 +80,14 @@ signed).
 
 ### Enabling it
 
-The UI reads `NEXT_PUBLIC_AGFUSION_DISPERSE_ADDRESS`. Until it is set, the Batch tab shows an
+The UI reads `NEXT_PUBLIC_ORDENFI_DISPERSE_ADDRESS`. Until it is set, the Batch tab shows an
 amber **"One confirm each"** badge and safely **falls back to sequential sends** (one wallet
 confirmation per recipient). Once the contract is deployed and the env var is set, the badge turns
 green (**"Single signature"**) and the whole batch is a single `disperseToken` call.
 
 ```ini
 # .env.local
-NEXT_PUBLIC_AGFUSION_DISPERSE_ADDRESS=0xYourDeployedDisperseAddress
+NEXT_PUBLIC_ORDENFI_DISPERSE_ADDRESS=0xYourDeployedDisperseAddress
 ```
 
 ---
@@ -121,7 +121,7 @@ forge script script/DeployOrdenFiDisperse.s.sol:DeployOrdenFiDisperse `
   --broadcast -vvvv
 ```
 
-Copy the printed `OrdenFiDisperse deployed at: 0x...` into `NEXT_PUBLIC_AGFUSION_DISPERSE_ADDRESS`,
+Copy the printed `OrdenFiDisperse deployed at: 0x...` into `NEXT_PUBLIC_ORDENFI_DISPERSE_ADDRESS`,
 then restart `next dev` so the env var is picked up.
 
 ---

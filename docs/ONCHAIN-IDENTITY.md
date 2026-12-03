@@ -71,9 +71,9 @@ https://docs.arc.io/arc/tutorials/register-your-first-ai-agent
 
 | Asset | URL |
 |-------|-----|
-| Live app | https://ordenfi.vercel.app |
-| Agent metadata JSON | https://agfusion.vercel.app/identity/agfusion-agent.json |
-| X | https://x.com/AGfusion_ |
+| Live app | https://ordenfi.xyz |
+| Agent metadata JSON | https://ordenfi.xyz/identity/ordenfi-agent.json |
+| X | https://x.com/OrdenFi |
 
 ---
 
@@ -90,7 +90,7 @@ Fill in after connecting Rabby on Arc:
 | **Agent registry** | IdentityRegistry `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
 | **Agent ID** | *(after you register — e.g. tokenId `42`)* |
 | **Global agent key (ERC-8004 style)** | `eip155:5042002:0x8004A818BFB912233c491871b3d84c89A494BD9e` + agentId |
-| **Metadata URI** | `https://agfusion.vercel.app/identity/agfusion-agent.json` |
+| **Metadata URI** | `https://ordenfi.xyz/identity/ordenfi-agent.json` |
 
 ---
 
@@ -98,7 +98,7 @@ Fill in after connecting Rabby on Arc:
 
 1. Fund wallet with Arc Testnet USDC: https://faucet.circle.com  
 2. Call **IdentityRegistry.register(string)** with metadata URI:  
-   `https://agfusion.vercel.app/identity/agfusion-agent.json`  
+   `https://ordenfi.xyz/identity/ordenfi-agent.json`  
 3. Contract: `0x8004A818BFB912233c491871b3d84c89A494BD9e`  
 4. After tx confirms, find **Transfer** event → **tokenId** = your **Agent ID**  
 5. Public identity page: ArcScan for your wallet + registry + agentId  
@@ -113,7 +113,7 @@ Full tutorial: https://docs.arc.io/arc/tutorials/register-your-first-ai-agent
 Network: Arc Testnet | Chain ID: 5042002
 
 Project: OrdenFi
-App: https://ordenfi.vercel.app
+App: https://ordenfi.xyz
 Owner wallet: 0xYOUR_WALLET
 
 Contracts used (Circle / Arc official):
@@ -124,6 +124,6 @@ Contracts used (Circle / Arc official):
 - App Kit Bridge (testnet): 0xC5567a5E3370d4DBfB0540025078e283e36A363d
 - ERC-8004 IdentityRegistry: 0x8004A818BFB912233c491871b3d84c89A494BD9e
 
-Agent metadata: https://agfusion.vercel.app/identity/agfusion-agent.json
+Agent metadata: https://ordenfi.xyz/identity/ordenfi-agent.json
 Note: OrdenFi is an application layer; settlement uses official Arc/Circle contracts.
 ```

@@ -181,11 +181,11 @@ export async function fetchLifiQuote(params: {
   toAddress?: string;
   slippage?: number;
 }): Promise<LifiQuoteResponse> {
-  const src = resolveLifiChainAndToken(params.fromChain, params.fromToken || "USDC", {
+  const src = await resolveTokenWithLifiFallback(params.fromChain, params.fromToken || "USDC", {
     address: params.fromTokenAddress,
     decimals: params.fromTokenDecimals,
   });
-  const dst = resolveLifiChainAndToken(
+  const dst = await resolveTokenWithLifiFallback(
     params.toChain,
     params.toToken || params.fromToken || "USDC",
     {

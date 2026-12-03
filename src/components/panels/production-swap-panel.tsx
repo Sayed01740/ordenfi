@@ -1011,10 +1011,20 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               disabled={quoteBusy || swapBusy}
               onClick={() => {
                 setSwapEngine("native");
-                if (!ARC_SWAP_TOKENS.includes(tokenIn as ArcSwapToken)) setTokenIn("USDC");
-                if (!ARC_SWAP_TOKENS.includes(tokenOut as ArcSwapToken)) setTokenOut("EURC");
+                const nextIn = ARC_SWAP_TOKENS.includes(tokenIn as ArcSwapToken) ? tokenIn : "USDC";
+                const nextOut = ARC_SWAP_TOKENS.includes(tokenOut as ArcSwapToken) ? tokenOut : "EURC";
+                if (nextIn === nextOut) {
+                  setTokenIn("USDC");
+                  setTokenOut(nextIn === "USDC" ? "EURC" : "USDC");
+                } else {
+                  setTokenIn(nextIn);
+                  setTokenOut(nextOut);
+                }
                 setQuote(null);
                 setPrepared(null);
+                setPendingApproval(null);
+                setNeedsTokenApproval(false);
+                setFlowStep("idle");
                 setError(null);
                 setNotice(null);
               }}
@@ -1031,6 +1041,9 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 setSwapEngine("lifi");
                 setQuote(null);
                 setPrepared(null);
+                setPendingApproval(null);
+                setNeedsTokenApproval(false);
+                setFlowStep("idle");
                 setError(null);
                 setNotice(null);
               }}

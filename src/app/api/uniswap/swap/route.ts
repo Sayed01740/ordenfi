@@ -9,6 +9,7 @@ import {
 } from "@/blockchain/uniswap-permit2-preflight";
 import { createArcUniswapReceiptTicket, decryptArcUniswapQuoteSession } from "@/blockchain/uniswap-quote-session";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { screenAddressWithCircleCompliance } from "@/lib/circle-compliance";
 import { consumeArcQuoteSession } from "@/lib/arc-quote-session-store";
 import { readLimitedJson } from "@/lib/read-limited-json";
 
@@ -101,6 +102,19 @@ export async function POST(req: Request) {
     }
     if (!preflight.hasGasReserve) {
       return NextResponse.json({ error: "insufficient_native_gas_reserve" }, { status: 409 });
+    }
+    const compliance = await screenAddressWithCircleCompliance({
+      address: session.account,
+      chainId: 5042,
+    });
+    if (!compliance.allowed) {
+      return NextResponse.json(
+        {
+          error: "compliance_screening_denied",
+          detail: compliance.reason || "Wallet address was flagged by Circle Compliance Engine.",
+        },
+        { status: 403 },
+      );
     }
     if (preflight.requiresErc20Approval) {
       const approval = buildExactPermit2Approval(session.account, session.tokenIn, amountIn);

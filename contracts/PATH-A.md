@@ -40,7 +40,7 @@ $env:Path = "$env:USERPROFILE\.foundry\bin;$env:Path"
 # NEVER commit this. NEVER paste into chat.
 $env:PRIVATE_KEY = "0xYOUR_PRIVATE_KEY"
 $env:ARC_TESTNET_RPC_URL = "https://rpc.testnet.arc.network"
-$env:AGFUSION_METADATA_URI = "https://ordenfi.vercel.app/identity/agfusion-agent.json"
+$env:ORDENFI_METADATA_URI = "https://ordenfi.xyz/identity/ordenfi-agent.json"
 
 .\deploy.ps1
 ```
@@ -57,7 +57,7 @@ Save that address.
 
 ```powershell
 $ADDRESS = "0xYOUR_DEPLOYED_ADDRESS"
-$URI = "https://ordenfi.vercel.app/identity/agfusion-agent.json"
+$URI = "https://ordenfi.xyz/identity/ordenfi-agent.json"
 $args = cast abi-encode "constructor(string)" $URI
 
 forge verify-contract $ADDRESS src/OrdenFiRegistry.sol:OrdenFiRegistry `
@@ -74,7 +74,7 @@ Open: `https://testnet.arcscan.app/address/0xYOUR_DEPLOYED_ADDRESS`
 ```powershell
 $REGISTRY = "0xYOUR_DEPLOYED_ADDRESS"
 cast send $REGISTRY "register(string,string,string)" `
-  "OrdenFi Agent" "agent" "https://ordenfi.vercel.app/identity/agfusion-agent.json" `
+  "OrdenFi Agent" "agent" "https://ordenfi.xyz/identity/ordenfi-agent.json" `
   --rpc-url https://rpc.testnet.arc.network `
   --private-key $env:PRIVATE_KEY
 ```
@@ -105,7 +105,7 @@ Network: Arc Testnet (5042002)
 Owner / deployer: 0xYOUR_WALLET
 Custom contract: OrdenFiRegistry @ 0xYOUR_DEPLOYED_ADDRESS
 Explorer: https://testnet.arcscan.app/address/0xYOUR_DEPLOYED_ADDRESS
-Metadata: https://ordenfi.vercel.app/identity/agfusion-agent.json
+Metadata: https://ordenfi.xyz/identity/ordenfi-agent.json
 ```
 
 ## Security

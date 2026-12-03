@@ -25,6 +25,7 @@ import { requireSafeRecipient } from "@/lib/balances-empty";
 import { sanitizeAgentText } from "@/lib/sanitize";
 import { publishSwapHandoff } from "@/lib/swap-handoff";
 import { runMainnetUniswapSwap } from "@/blockchain/uniswap-mainnet-flow";
+import { runLifiBridgeOrSwapFlow } from "@/blockchain/lifi-service";
 import { processAutopilotTurn, type AutopilotDraft } from "@/ai/autopilot-slots";
 import {
   createAgentVaultProvider,
@@ -656,22 +657,57 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
 
       if (preview.type === "swap") {
         if (defaultArcChain === "Arc_Mainnet") {
-          // Mainnet: run the full Uniswap/Permit2 flow right here — the wallet
-          // prompts (approve → sign → send) pop up automatically, no extra clicks.
+          const tokenIn = preview.token || "USDC";
+          const tokenOut = preview.tokenOut || "EURC";
+          const uniswapSupported = new Set(["USDC", "EURC", "CIRBTC"]);
+          const isUniswapPair =
+            uniswapSupported.has(tokenIn.toUpperCase()) &&
+            uniswapSupported.has(tokenOut.toUpperCase());
           try {
-            tx = await runMainnetUniswapSwap({
-              amount,
-              tokenIn: preview.token || "USDC",
-              tokenOut: preview.tokenOut || "EURC",
-              walletAddress: effectiveAddress as string,
-              onStatus: (m) => setStatusLine(m),
-            });
+            if (isUniswapPair) {
+              try {
+                tx = await runMainnetUniswapSwap({
+                  amount,
+                  tokenIn,
+                  tokenOut,
+                  walletAddress: effectiveAddress as string,
+                  onStatus: (m) => setStatusLine(m),
+                });
+              } catch (uniErr) {
+                const code =
+                  uniErr && typeof uniErr === "object" && "code" in uniErr
+                    ? (uniErr as { code?: number }).code
+                    : undefined;
+                const uniMsg = uniErr instanceof Error ? uniErr.message : String(uniErr);
+                const userCancelled =
+                  code === 4001 || /user rejected|user denied|rejected the request/i.test(uniMsg);
+                if (userCancelled) throw uniErr;
+                setStatusLine("Uniswap route unavailable — trying LI.FI aggregator…");
+                tx = await runLifiBridgeOrSwapFlow({
+                  amount,
+                  fromChain: "Arc_Mainnet",
+                  toChain: "Arc_Mainnet",
+                  fromToken: tokenIn,
+                  toToken: tokenOut,
+                  onStatus: (m) => setStatusLine(m),
+                });
+              }
+            } else {
+              tx = await runLifiBridgeOrSwapFlow({
+                amount,
+                fromChain: "Arc_Mainnet",
+                toChain: "Arc_Mainnet",
+                fromToken: tokenIn,
+                toToken: tokenOut,
+                onStatus: (m) => setStatusLine(m),
+              });
+            }
           } catch (swapErr) {
             // Fall back to the Swap tab (pre-filled + live quote) so the user can finish manually.
             publishSwapHandoff({
               amount,
-              tokenIn: preview.token || "USDC",
-              tokenOut: preview.tokenOut || "EURC",
+              tokenIn,
+              tokenOut,
               autoQuote: true,
             });
             const msg = swapErr instanceof Error ? swapErr.message : String(swapErr);

@@ -692,7 +692,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     }
 
     const { provider, account } = await getVerifiedMainnetProvider(walletAddress);
-    const activeQuote = quote;
+    let activeQuote = quote;
     if (!canUseQuote(activeQuote)) return;
 
     // Step 1: Upfront ERC-20 Approval to Permit2 (only when needed for non-native tokens)
@@ -725,11 +725,10 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         throw new Error(`${tokenIn} approval reverted on Arc Mainnet.`);
       }
       setNeedsTokenApproval(false);
-      setNotice("Approval confirmed. Refreshing the quote…");
+      setNotice("Approval confirmed ✓ Refreshing quote & continuing…");
       const refreshedQuote = await fetchMainnetQuotePayload(account);
       setQuote(refreshedQuote);
-      setNotice("Approval confirmed. Review the refreshed quote before swapping.");
-      return;
+      activeQuote = refreshedQuote;
     }
 
     // Step 2: Permit2 EIP-712 Signature (if required by Uniswap quote)

@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 
 const SESSION_VERSION = 1;
 const SESSION_AAD = Buffer.from("agfusion:arc-mainnet:uniswap-quote:v1");
-export const ARC_QUOTE_SESSION_TTL_SECONDS = 60;
+export const ARC_QUOTE_SESSION_TTL_SECONDS = 180;
 const MAX_SESSION_TOKEN_LENGTH = 96 * 1024;
 
 export type ArcUniswapQuoteSession = {

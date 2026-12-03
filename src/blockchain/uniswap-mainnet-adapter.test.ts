@@ -92,7 +92,7 @@ describe("Arc Mainnet Universal Router 2.1.2 transaction validation", () => {
     expect(() => validateArcMainnetSwapTransaction(tx, expected)).toThrow(/not canonical or contains trailing data/);
   });
   it("rejects stale quotes", () => {
-    expect(() => validateArcMainnetSwapTransaction(buildTransaction(makeV3Planner()), { ...expected, quoteCreatedAt: NOW - 61 })).toThrow(/quote is stale/);
+    expect(() => validateArcMainnetSwapTransaction(buildTransaction(makeV3Planner()), { ...expected, quoteCreatedAt: NOW - 181 })).toThrow(/quote is stale/);
   });
   it("rejects mismatched token path", () => {
     const planner = new RoutePlanner();

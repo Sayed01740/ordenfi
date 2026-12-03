@@ -11,6 +11,7 @@ import {
 import type { ChainId, TransactionRecord, TxStep } from "@/types";
 import { getCctpConfig } from "@/lib/cctp-chains";
 import { explorerTxUrl } from "@/lib/arc-chain";
+import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
 import { getActiveWalletMeta } from "@/sdk/active-wallet";
 import { getInjectedProvider, requestAccounts, switchToChainId, type InjectedProvider } from "@/sdk/wallet-adapter";
 import { uid } from "@/lib/utils";
@@ -217,7 +218,18 @@ export async function fetchLifiQuote(params: {
   return data;
 }
 
-async function waitReceipt(provider: InjectedProvider, txHash: string): Promise<{ status?: string }> {
+async function waitReceipt(
+  provider: InjectedProvider,
+  txHash: string,
+  chainId?: number,
+): Promise<{ status?: string }> {
+  if (chainId === 5042 || chainId === 5042002) {
+    const receipt = await arcPublicClient(chainId === 5042).waitForTransactionReceipt({
+      hash: txHash as `0x${string}`,
+      timeout: 90_000,
+    });
+    return { status: receipt.status === "success" ? "0x1" : "0x0" };
+  }
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
     const receipt = (await provider
@@ -227,6 +239,26 @@ async function waitReceipt(provider: InjectedProvider, txHash: string): Promise<
     await new Promise((r) => setTimeout(r, 1500));
   }
   throw new Error(`Timed out waiting for transaction receipt (${txHash}).`);
+}
+
+async function resolveTokenWithLifiFallback(
+  chain: ChainId,
+  symbol: string,
+  override?: { address?: Address; decimals?: number },
+): Promise<{ chainId: number; tokenAddress: Address; decimals: number }> {
+  try {
+    return resolveLifiChainAndToken(chain, symbol, override);
+  } catch (err) {
+    const cfg = getCctpConfig(chain);
+    if (!cfg) throw err;
+    const byChain = await fetchLifiTokensForChains([cfg.chainId]);
+    const list = byChain[cfg.chainId] ?? [];
+    const hit = list.find((t) => t.symbol.toUpperCase() === symbol.trim().toUpperCase());
+    if (hit) {
+      return { chainId: cfg.chainId, tokenAddress: hit.address, decimals: hit.decimals };
+    }
+    throw err;
+  }
 }
 
 export async function runLifiBridgeOrSwapFlow(params: {
@@ -257,17 +289,17 @@ export async function runLifiBridgeOrSwapFlow(params: {
   }
 
   const recipient = (params.recipient || sender) as Address;
-  const src = resolveLifiChainAndToken(params.fromChain, fromToken, {
+  const src = await resolveTokenWithLifiFallback(params.fromChain, fromToken, {
     address: params.fromTokenAddress,
     decimals: params.fromTokenDecimals,
   });
-  const dst = resolveLifiChainAndToken(params.toChain, toToken, {
+  const dst = await resolveTokenWithLifiFallback(params.toChain, toToken, {
     address: params.toTokenAddress,
     decimals: params.toTokenDecimals,
   });
 
   say("Fetching best LI.FI route & quote…");
-  const quote = await fetchLifiQuote({
+  let quote = await fetchLifiQuote({
     fromChain: params.fromChain,
     toChain: params.toChain,
     fromToken,
@@ -286,26 +318,37 @@ export async function runLifiBridgeOrSwapFlow(params: {
   const steps: TxStep[] = [];
   const toolName = quote.toolDetails?.name || quote.tool || "LI.FI";
   const fromAmountUnits = parseUnits(params.amount.trim(), src.decimals);
+  const srcChainHex = `0x${src.chainId.toString(16)}`;
 
   if (
     quote.estimate?.approvalAddress &&
     src.tokenAddress.toLowerCase() !== NATIVE_ZERO.toLowerCase()
   ) {
     say(`Checking ${fromToken} allowance for ${toolName}…`);
-    const allowanceData = encodeFunctionData({
-      abi: ERC20_ABI,
-      functionName: "allowance",
-      args: [sender, quote.estimate.approvalAddress],
-    });
-    const rawAllowance = (await provider.request({
-      method: "eth_call",
-      params: [{ to: src.tokenAddress, data: allowanceData }, "latest"],
-    })) as Hex;
-    const currentAllowance = decodeFunctionResult({
-      abi: ERC20_ABI,
-      functionName: "allowance",
-      data: rawAllowance,
-    });
+    let currentAllowance: bigint;
+    if (src.chainId === 5042 || src.chainId === 5042002) {
+      currentAllowance = await readAllowance(
+        src.tokenAddress,
+        sender,
+        quote.estimate.approvalAddress,
+        src.chainId === 5042,
+      );
+    } else {
+      const allowanceData = encodeFunctionData({
+        abi: ERC20_ABI,
+        functionName: "allowance",
+        args: [sender, quote.estimate.approvalAddress],
+      });
+      const rawAllowance = (await provider.request({
+        method: "eth_call",
+        params: [{ to: src.tokenAddress, data: allowanceData }, "latest"],
+      })) as Hex;
+      currentAllowance = decodeFunctionResult({
+        abi: ERC20_ABI,
+        functionName: "allowance",
+        data: rawAllowance,
+      });
+    }
 
     if (currentAllowance < fromAmountUnits) {
       say(`Approve ${fromToken} spending in wallet…`);
@@ -316,14 +359,28 @@ export async function runLifiBridgeOrSwapFlow(params: {
       });
       const approveTx = (await provider.request({
         method: "eth_sendTransaction",
-        params: [{ from: sender, to: src.tokenAddress, data: approveData, value: "0x0" }],
+        params: [{ chainId: srcChainHex, from: sender, to: src.tokenAddress, data: approveData, value: "0x0" }],
       })) as string;
       say(`Waiting for ${fromToken} approval confirmation…`);
-      const appReceipt = await waitReceipt(provider, approveTx);
+      const appReceipt = await waitReceipt(provider, approveTx, src.chainId);
       if (String(appReceipt.status).toLowerCase() !== "0x1") {
         throw new Error(`Approval failed: ${approveTx}`);
       }
       steps.push({ name: `${fromToken} Approval`, state: "success", txHash: approveTx });
+      say("Approval confirmed ✓ Refreshing LI.FI route…");
+      quote = await fetchLifiQuote({
+        fromChain: params.fromChain,
+        toChain: params.toChain,
+        fromToken,
+        toToken,
+        fromTokenAddress: src.tokenAddress,
+        fromTokenDecimals: src.decimals,
+        toTokenAddress: dst.tokenAddress,
+        toTokenDecimals: dst.decimals,
+        amount: params.amount,
+        fromAddress: sender,
+        toAddress: recipient,
+      });
     }
   }
 
@@ -334,6 +391,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
     method: "eth_sendTransaction",
     params: [
       {
+        chainId: srcChainHex,
         from: sender,
         to: txReq.to!,
         data: txReq.data!,
@@ -344,7 +402,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
   })) as string;
 
   say(`Source transaction submitted (${txHash.slice(0, 10)}…). Waiting for confirmation…`);
-  const srcReceipt = await waitReceipt(provider, txHash);
+  const srcReceipt = await waitReceipt(provider, txHash, src.chainId);
   if (String(srcReceipt.status).toLowerCase() !== "0x1") {
     throw new Error(`LI.FI source transaction reverted (${txHash}).`);
   }

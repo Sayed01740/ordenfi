@@ -227,7 +227,7 @@ export function BridgePanelBody() {
   const [transferSpeed, setTransferSpeed] = useState<"FAST" | "SLOW">("FAST");
   const [from, setFrom] = useState<ChainId>(defaultFrom);
   const [to, setTo] = useState<ChainId>(defaultTo);
-  const [bridgeMode, setBridgeMode] = useState<"fast-direct" | "auto-relayer" | "lifi">("fast-direct");
+  const [bridgeMode, setBridgeMode] = useState<"fast-direct" | "auto-relayer" | "lifi">("auto-relayer");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<BridgeReview | null>(null);

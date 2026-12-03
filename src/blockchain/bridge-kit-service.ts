@@ -12,6 +12,7 @@
 import type { ChainId, TransactionRecord, TxStep } from "@/types";
 import { getCctpConfig } from "@/lib/cctp-chains";
 import { explorerTxUrl } from "@/lib/arc-chain";
+import { arcPublicClient } from "@/lib/dapp/erc20";
 import { uid, shortenAddress } from "@/lib/utils";
 import { getInjectedProvider, getChainId, switchToChainId, EVM_CHAIN_PARAMS } from "@/sdk/wallet-adapter";
 import { getActiveWalletMeta } from "@/sdk/active-wallet";
@@ -132,7 +133,14 @@ function step(name: string, state: TxStep["state"], txHash?: string, message?: s
 async function rpc(provider: Eip1193, method: string, params: unknown[] = []): Promise<any> { return provider.request({ method, params }); }
 async function sleep(ms: number): Promise<void> { await new Promise((resolve) => setTimeout(resolve, ms)); }
 
-async function waitReceipt(provider: Eip1193, txHash: string, timeoutMs = 120_000): Promise<any> {
+async function waitReceipt(provider: Eip1193, txHash: string, timeoutMs = 120_000, chainId?: number): Promise<any> {
+  if (chainId === 5042 || chainId === 5042002) {
+    const receipt = await arcPublicClient(chainId === 5042).waitForTransactionReceipt({
+      hash: txHash as `0x${string}`,
+      timeout: timeoutMs,
+    });
+    return { ...receipt, status: receipt.status === "success" ? "0x1" : "0x0" };
+  }
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     const receipt = await rpc(provider, "eth_getTransactionReceipt", [txHash]);
@@ -464,7 +472,7 @@ async function runBridgeKitFlowInternal(
     const approveData = encodeFunctionData({ abi: APPROVE_ABI, functionName: "approve", args: [tokenMessenger, totalAmount] });
     approvalTx = await sendTx(provider, address, sourceUsdc, approveData, debugId, "cctp.approval");
     notifyBridgeStep(debugId, "APPROVAL_PENDING", { approvalTxHash: approvalTx, message: `USDC approval submitted: ${shortenAddress(approvalTx)}` });
-    const receipt = await waitReceipt(provider, approvalTx);
+    const receipt = await waitReceipt(provider, approvalTx, 120_000, source.chainId);
     if (String(receipt?.status).toLowerCase() !== "0x1") throw new Error(`USDC approval failed: ${approvalTx}`);
     notifyBridgeStep(debugId, "APPROVED", { approvalTxHash: approvalTx, message: "USDC approval confirmed." });
     recordBridgeDebug("cctp.approval.confirmed", { approvalTx }, debugId, "USDC approval confirmed");
@@ -494,7 +502,7 @@ async function runBridgeKitFlowInternal(
 
   const burnTx = await sendTx(provider, address, tokenMessenger, burnData, debugId, "cctp.burn");
   notifyBridgeStep(debugId, "BURN_PENDING", { approvalTxHash: approvalTx, burnTxHash: burnTx, message: `CCTP burn submitted: ${shortenAddress(burnTx)}` });
-  const burnReceipt = await waitReceipt(provider, burnTx);
+  const burnReceipt = await waitReceipt(provider, burnTx, 120_000, source.chainId);
   if (String(burnReceipt?.status).toLowerCase() !== "0x1") throw new Error(`CCTP burn failed: ${burnTx}`);
   notifyBridgeStep(debugId, "BURN_CONFIRMED", { approvalTxHash: approvalTx, burnTxHash: burnTx, message: `Source burn confirmed (${bridgeMode === "fast-direct" ? "Zero fee direct burn" : "Forwarding relayer burn"}).` });
   recordBridgeDebug("cctp.burn.confirmed", { burnTx, bridgeMode }, debugId, "CCTP burn confirmed");
@@ -532,7 +540,7 @@ async function runBridgeKitFlowInternal(
           message: `Destination mint submitted: ${shortenAddress(mintTx)}`,
         });
 
-        const mintReceipt = await waitReceipt(provider, mintTx);
+        const mintReceipt = await waitReceipt(provider, mintTx, 120_000, destination.chainId);
         if (String(mintReceipt?.status).toLowerCase() !== "0x1") throw new Error(`Destination receiveMessage failed: ${mintTx}`);
 
         notifyBridgeStep(debugId, "COMPLETED", {
@@ -641,7 +649,7 @@ export async function runBridgeKitRecovery(params: {
           args: [attestation.message, attestation.attestation],
         });
         mintTx = await sendTx(provider, address, destMessageTransmitter, receiveData, debugId, "cctp.receiveMessage.recovery");
-        const receipt = await waitReceipt(provider, mintTx);
+        const receipt = await waitReceipt(provider, mintTx, 120_000, destination.chainId);
         if (String(receipt?.status).toLowerCase() === "0x1") {
           notifyBridgeStep(debugId, "COMPLETED", { approvalTxHash: existing?.approvalTxHash, burnTxHash: burnTx, destinationTxHash: mintTx, message: "Recovered and completed destination mint!" });
         }

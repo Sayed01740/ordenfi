@@ -1038,7 +1038,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 swapEngine === "lifi" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
               }`}
             >
-              LI.FI ({meta.isMainnet ? "42+ tokens" : "Aggregator"})
+              LI.FI
             </button>
           </div>
         </div>

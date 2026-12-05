@@ -12,6 +12,11 @@ import type { ChainId, TransactionRecord, TxStep } from "@/types";
 import { getCctpConfig } from "@/lib/cctp-chains";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
+import {
+  ORDENFI_ROUTER_ABI,
+  encodeRouterExecuteSwap,
+  getOrdenFiRouterAddress,
+} from "@/lib/dapp/router";
 import { getActiveWalletMeta } from "@/sdk/active-wallet";
 import { getInjectedProvider, requestAccounts, switchToChainId, type InjectedProvider } from "@/sdk/wallet-adapter";
 import { uid } from "@/lib/utils";
@@ -298,6 +303,12 @@ export async function runLifiBridgeOrSwapFlow(params: {
     decimals: params.toTokenDecimals,
   });
 
+  const isArcSameChainSwap =
+    src.chainId === dst.chainId && (src.chainId === 5042 || src.chainId === 5042002);
+  const candidateRouter = isArcSameChainSwap
+    ? getOrdenFiRouterAddress(src.chainId === 5042)
+    : undefined;
+
   say("Fetching best LI.FI route & quote…");
   let quote = await fetchLifiQuote({
     fromChain: params.fromChain,
@@ -309,9 +320,48 @@ export async function runLifiBridgeOrSwapFlow(params: {
     toTokenAddress: dst.tokenAddress,
     toTokenDecimals: dst.decimals,
     amount: params.amount,
-    fromAddress: sender,
-    toAddress: recipient,
+    fromAddress: candidateRouter || sender,
+    toAddress: candidateRouter || recipient,
   });
+
+  let useOrdenFiRouter = false;
+  if (candidateRouter && quote.transactionRequest?.to) {
+    try {
+      const targetAddr = quote.transactionRequest.to;
+      const val = quote.transactionRequest.value ? BigInt(quote.transactionRequest.value) : 0n;
+      const approvalAddr = quote.estimate?.approvalAddress;
+      const sameApprovalTarget =
+        !approvalAddr || approvalAddr.toLowerCase() === targetAddr.toLowerCase();
+      if (val === 0n && sameApprovalTarget && recipient.toLowerCase() === sender.toLowerCase()) {
+        const allowlisted = await arcPublicClient(src.chainId === 5042).readContract({
+          address: candidateRouter,
+          abi: ORDENFI_ROUTER_ABI,
+          functionName: "allowedTargets",
+          args: [targetAddr],
+        });
+        useOrdenFiRouter = Boolean(allowlisted);
+      }
+    } catch {
+      useOrdenFiRouter = false;
+    }
+
+    if (!useOrdenFiRouter) {
+      // Target not allowlisted or custom recipient/native value — fall back cleanly to direct LI.FI.
+      quote = await fetchLifiQuote({
+        fromChain: params.fromChain,
+        toChain: params.toChain,
+        fromToken,
+        toToken,
+        fromTokenAddress: src.tokenAddress,
+        fromTokenDecimals: src.decimals,
+        toTokenAddress: dst.tokenAddress,
+        toTokenDecimals: dst.decimals,
+        amount: params.amount,
+        fromAddress: sender,
+        toAddress: recipient,
+      });
+    }
+  }
 
   await switchToChainId(provider, params.fromChain);
 
@@ -319,25 +369,26 @@ export async function runLifiBridgeOrSwapFlow(params: {
   const toolName = quote.toolDetails?.name || quote.tool || "LI.FI";
   const fromAmountUnits = parseUnits(params.amount.trim(), src.decimals);
   const srcChainHex = `0x${src.chainId.toString(16)}`;
+  const approvalSpender = useOrdenFiRouter ? candidateRouter! : quote.estimate?.approvalAddress;
 
   if (
-    quote.estimate?.approvalAddress &&
+    approvalSpender &&
     src.tokenAddress.toLowerCase() !== NATIVE_ZERO.toLowerCase()
   ) {
-    say(`Checking ${fromToken} allowance for ${toolName}…`);
+    say(`Checking ${fromToken} allowance for ${useOrdenFiRouter ? "OrdenFiRouter" : toolName}…`);
     let currentAllowance: bigint;
     if (src.chainId === 5042 || src.chainId === 5042002) {
       currentAllowance = await readAllowance(
         src.tokenAddress,
         sender,
-        quote.estimate.approvalAddress,
+        approvalSpender,
         src.chainId === 5042,
       );
     } else {
       const allowanceData = encodeFunctionData({
         abi: ERC20_ABI,
         functionName: "allowance",
-        args: [sender, quote.estimate.approvalAddress],
+        args: [sender, approvalSpender],
       });
       const rawAllowance = (await provider.request({
         method: "eth_call",
@@ -355,7 +406,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
       const approveData = encodeFunctionData({
         abi: ERC20_ABI,
         functionName: "approve",
-        args: [quote.estimate.approvalAddress, fromAmountUnits],
+        args: [approvalSpender, fromAmountUnits],
       });
       const approveTx = (await provider.request({
         method: "eth_sendTransaction",
@@ -378,8 +429,8 @@ export async function runLifiBridgeOrSwapFlow(params: {
         toTokenAddress: dst.tokenAddress,
         toTokenDecimals: dst.decimals,
         amount: params.amount,
-        fromAddress: sender,
-        toAddress: recipient,
+        fromAddress: useOrdenFiRouter ? candidateRouter! : sender,
+        toAddress: useOrdenFiRouter ? candidateRouter! : recipient,
       });
     }
   }
@@ -387,16 +438,31 @@ export async function runLifiBridgeOrSwapFlow(params: {
   say(`Sign & send LI.FI route (${toolName})…`);
   const txReq = quote.transactionRequest!;
   const rawVal = txReq.value ? BigInt(txReq.value) : 0n;
+  const txTo = useOrdenFiRouter ? candidateRouter! : txReq.to!;
+  const txData = useOrdenFiRouter
+    ? encodeRouterExecuteSwap({
+        target: txReq.to!,
+        tokenIn: src.tokenAddress,
+        amountIn: fromAmountUnits,
+        tokenOut: dst.tokenAddress,
+        minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
+        swapCalldata: txReq.data!,
+        tag: "ordenfi.xyz:swap:lifi",
+      })
+    : txReq.data!;
+  const txGas = txReq.gasLimit
+    ? `0x${(BigInt(txReq.gasLimit) + (useOrdenFiRouter ? 80_000n : 0n)).toString(16)}`
+    : undefined;
   const txHash = (await provider.request({
     method: "eth_sendTransaction",
     params: [
       {
         chainId: srcChainHex,
         from: sender,
-        to: txReq.to!,
-        data: txReq.data!,
+        to: txTo,
+        data: txData,
         value: `0x${rawVal.toString(16)}`,
-        ...(txReq.gasLimit ? { gas: `0x${BigInt(txReq.gasLimit).toString(16)}` } : {}),
+        ...(txGas ? { gas: txGas } : {}),
       },
     ],
   })) as string;

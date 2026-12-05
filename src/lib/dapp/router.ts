@@ -26,6 +26,34 @@ export const ORDENFI_ROUTER_ABI = [
   },
   {
     type: "function",
+    name: "allowedTargets",
+    stateMutability: "view",
+    inputs: [{ name: "", type: "address" }],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "executeSwap",
+    stateMutability: "payable",
+    inputs: [
+      {
+        name: "p",
+        type: "tuple",
+        components: [
+          { name: "target", type: "address" },
+          { name: "tokenIn", type: "address" },
+          { name: "amountIn", type: "uint256" },
+          { name: "tokenOut", type: "address" },
+          { name: "minAmountOut", type: "uint256" },
+          { name: "swapCalldata", type: "bytes" },
+          { name: "tag", type: "string" },
+        ],
+      },
+    ],
+    outputs: [{ name: "amountOut", type: "uint256" }],
+  },
+  {
+    type: "function",
     name: "bridgeCCTP",
     stateMutability: "nonpayable",
     inputs: [
@@ -59,6 +87,32 @@ export function encodeRouterSendNative(recipient: Address, tag = "ordenfi.xyz:se
     abi: ORDENFI_ROUTER_ABI,
     functionName: "sendNative",
     args: [recipient, tag],
+  });
+}
+
+export function encodeRouterExecuteSwap(params: {
+  target: Address;
+  tokenIn: Address;
+  amountIn: bigint;
+  tokenOut: Address;
+  minAmountOut: bigint;
+  swapCalldata: Hex;
+  tag?: string;
+}): Hex {
+  return encodeFunctionData({
+    abi: ORDENFI_ROUTER_ABI,
+    functionName: "executeSwap",
+    args: [
+      {
+        target: params.target,
+        tokenIn: params.tokenIn,
+        amountIn: params.amountIn,
+        tokenOut: params.tokenOut,
+        minAmountOut: params.minAmountOut,
+        swapCalldata: params.swapCalldata,
+        tag: params.tag ?? "ordenfi.xyz:swap",
+      },
+    ],
   });
 }
 

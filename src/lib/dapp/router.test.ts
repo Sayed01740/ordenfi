@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   encodeRouterBridgeCCTP,
+  encodeRouterExecuteSwap,
   encodeRouterSendNative,
   getOrdenFiRouterAddress,
 } from "@/lib/dapp/router";
@@ -47,5 +48,16 @@ describe("OrdenFiRouter client helper", () => {
       hookData: "0x",
     });
     expect(bridgeData.startsWith("0x")).toBe(true);
+
+    const swapData = encodeRouterExecuteSwap({
+      target: "0xA4072583658Fae592A3506A42431cb6316a8d40b",
+      tokenIn: "0xbEf5f6d51CB62b58e6A8f77868681825C6fe21c1",
+      amountIn: 1_000_000n,
+      tokenOut: "0x3600000000000000000000000000000000000000",
+      minAmountOut: 1_050_000n,
+      swapCalldata: "0x1234",
+      tag: "ordenfi.xyz:swap:lifi",
+    });
+    expect(swapData.startsWith("0x")).toBe(true);
   });
 });

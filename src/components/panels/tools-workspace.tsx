@@ -9,6 +9,7 @@ import {
   Loader2,
   QrCode,
   Send,
+  ShieldCheck,
   Users,
   Wallet,
   Waypoints,
@@ -56,8 +57,12 @@ const UnifiedBalanceCard = dynamic(
   () => import("@/components/balance/unified-balance").then((m) => m.UnifiedBalanceCard),
   { ssr: false, loading: ToolPanelLoading },
 );
+const EscrowCard = dynamic(
+  () => import("@/components/pay/escrow-card").then((m) => m.EscrowCard),
+  { ssr: false, loading: ToolPanelLoading },
+);
 
-type TabId = "send" | "swap" | "autopilot" | "bridge" | "receive" | "batch" | "buy-usdc" | "unified-balance";
+type TabId = "send" | "swap" | "autopilot" | "bridge" | "receive" | "batch" | "escrow" | "buy-usdc" | "unified-balance";
 
 /**
  * Reset every transaction amount field rendered inside the money-tools workspace
@@ -125,7 +130,7 @@ export function ToolsWorkspace({
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const plan = draft?.plan;
   const planConflict = assistantNetworkConflict(plan?.chain, Boolean(walletAddress), walletChainId, networkMode);
-  const needsSigning = tab === "swap" || tab === "send" || tab === "bridge" || tab === "batch" || tab === "autopilot";
+  const needsSigning = tab === "swap" || tab === "send" || tab === "bridge" || tab === "batch" || tab === "escrow" || tab === "autopilot";
 
   const tabs = useMemo(() => [
     {
@@ -157,7 +162,8 @@ export function ToolsWorkspace({
       icon: Waypoints,
     },
     { id: "receive" as const, label: "Receive", short: "Payment links & QR", icon: QrCode },
-    { id: "batch" as const, label: "Batch Payments", short: "Sequential USDC payments", icon: Users },
+    { id: "batch" as const, label: "Batch Payments", short: "Single-sig Disperse & batch USDC", icon: Users },
+    { id: "escrow" as const, label: "Escrow", short: "Trustless USDC/EURC task escrow", icon: ShieldCheck },
     { id: "buy-usdc" as const, label: "Buy USDC", short: "Fiat Onramp", icon: CreditCard },
     { id: "unified-balance" as const, label: "Unified Balance", short: "Cross-chain balance", icon: Wallet },
   ], [autoPilotEnabled]);
@@ -355,6 +361,7 @@ export function ToolsWorkspace({
             t.id === "bridge" ? <><BridgePanelBody /><RecoveryPanelBody /></> :
             t.id === "receive" ? <QrPayCard embedded /> :
             t.id === "batch" ? <BatchPayrollCard /> :
+            t.id === "escrow" ? <EscrowCard /> :
             t.id === "buy-usdc" ? <OnrampCard embedded /> : <UnifiedBalanceCard embedded />
           )}
         </div>

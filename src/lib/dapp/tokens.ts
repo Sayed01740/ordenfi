@@ -128,6 +128,32 @@ export function isDisperseConfigured(isMainnet: boolean = IS_ARC_MAINNET): boole
   return isAddress(getDisperseAddress(isMainnet));
 }
 
+/**
+ * OrdenFiEscrow contract addresses per Arc network.
+ */
+export const MAINNET_ESCROW_ADDRESS = (
+  process.env.NEXT_PUBLIC_ORDENFI_MAINNET_ESCROW_ADDRESS ||
+  process.env.NEXT_PUBLIC_ORDENFI_ESCROW_ADDRESS ||
+  process.env.NEXT_PUBLIC_AGFUSION_ESCROW_ADDRESS ||
+  "0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F"
+).trim();
+
+export const TESTNET_ESCROW_ADDRESS = (
+  process.env.NEXT_PUBLIC_ORDENFI_TESTNET_ESCROW_ADDRESS ||
+  process.env.NEXT_PUBLIC_AGFUSION_TESTNET_ESCROW_ADDRESS ||
+  "0x3c3E16f6E30f9Df54d9A78e74446cEda2919FB2c"
+).trim();
+
+export const ESCROW_ADDRESS = MAINNET_ESCROW_ADDRESS;
+
+export function getEscrowAddress(isMainnet: boolean = IS_ARC_MAINNET): string {
+  return isMainnet ? MAINNET_ESCROW_ADDRESS : TESTNET_ESCROW_ADDRESS;
+}
+
+export function isEscrowConfigured(isMainnet: boolean = IS_ARC_MAINNET): boolean {
+  return isAddress(getEscrowAddress(isMainnet));
+}
+
 /** Bridge routes offered in the UI (Circle CCTP pairs). */
 export const ARC_TESTNET_BRIDGE_ROUTES: { from: string; to: string; label: string }[] = [
   { from: "Arc_Testnet", to: "Base_Sepolia", label: "Arc Testnet → Base Sepolia" },

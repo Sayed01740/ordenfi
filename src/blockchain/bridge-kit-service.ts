@@ -13,6 +13,7 @@ import type { ChainId, TransactionRecord, TxStep } from "@/types";
 import { getCctpConfig } from "@/lib/cctp-chains";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { arcPublicClient } from "@/lib/dapp/erc20";
+import { encodeRouterBridgeCCTP, getOrdenFiRouterAddress } from "@/lib/dapp/router";
 import { uid, shortenAddress } from "@/lib/utils";
 import { getInjectedProvider, getChainId, switchToChainId, EVM_CHAIN_PARAMS } from "@/sdk/wallet-adapter";
 import { getActiveWalletMeta } from "@/sdk/active-wallet";
@@ -461,15 +462,21 @@ async function runBridgeKitFlowInternal(
     );
   }
 
-  const allowanceData = encodeFunctionData({ abi: ALLOWANCE_ABI, functionName: "allowance", args: [address, tokenMessenger] });
+  const arcRouterAddr =
+    source.chainId === 5042 || source.chainId === 5042002
+      ? getOrdenFiRouterAddress(source.chainId === 5042)
+      : undefined;
+  const spenderTarget = arcRouterAddr ? getAddress(arcRouterAddr.toLowerCase()) : tokenMessenger;
+
+  const allowanceData = encodeFunctionData({ abi: ALLOWANCE_ABI, functionName: "allowance", args: [address, spenderTarget] });
   const allowanceRaw = await rpc(provider, "eth_call", [{ to: sourceUsdc, data: allowanceData }, "latest"]);
   const allowance = BigInt(decodeFunctionResult({ abi: ALLOWANCE_ABI, functionName: "allowance", data: allowanceRaw }) as unknown as bigint);
-  recordBridgeDebug("cctp.allowance", { allowance: allowance.toString(), required: totalAmount.toString(), usdc: sourceUsdc, tokenMessenger }, debugId, "Read USDC allowance");
+  recordBridgeDebug("cctp.allowance", { allowance: allowance.toString(), required: totalAmount.toString(), usdc: sourceUsdc, tokenMessenger: spenderTarget }, debugId, "Read USDC allowance");
 
   let approvalTx: string | undefined;
   if (allowance < totalAmount) {
     notifyBridgeStep(debugId, "APPROVAL_PENDING", { message: "Approve USDC spending in your wallet..." });
-    const approveData = encodeFunctionData({ abi: APPROVE_ABI, functionName: "approve", args: [tokenMessenger, totalAmount] });
+    const approveData = encodeFunctionData({ abi: APPROVE_ABI, functionName: "approve", args: [spenderTarget, totalAmount] });
     approvalTx = await sendTx(provider, address, sourceUsdc, approveData, debugId, "cctp.approval");
     notifyBridgeStep(debugId, "APPROVAL_PENDING", { approvalTxHash: approvalTx, message: `USDC approval submitted: ${shortenAddress(approvalTx)}` });
     const receipt = await waitReceipt(provider, approvalTx, 120_000, source.chainId);
@@ -484,7 +491,22 @@ async function runBridgeKitFlowInternal(
   notifyBridgeStep(debugId, "BURN_PENDING", { approvalTxHash: approvalTx, message: "Sign CCTP burn transaction in your wallet..." });
 
   let burnData: string;
-  if (bridgeMode === "auto-relayer") {
+  let burnTo: string = tokenMessenger;
+  if (arcRouterAddr) {
+    burnTo = spenderTarget;
+    burnData = encodeRouterBridgeCCTP({
+      tokenMessenger,
+      usdc: sourceUsdc,
+      amount: totalAmount,
+      destinationDomain: destination.domain,
+      mintRecipient: pad(recipient, { size: 32 }),
+      destinationCaller: pad("0x", { size: 32 }),
+      maxFee: fees.maxFee,
+      minFinalityThreshold: fees.finalityThreshold,
+      hookData: bridgeMode === "auto-relayer" ? FORWARDING_HOOK : "0x",
+      tag: `ordenfi.xyz:bridge:${bridgeMode}`,
+    });
+  } else if (bridgeMode === "auto-relayer") {
     // Option 2: Forwarding hook with lowest tier forwardFee
     burnData = encodeFunctionData({
       abi: BURN_WITH_HOOK_ABI,
@@ -500,7 +522,7 @@ async function runBridgeKitFlowInternal(
     });
   }
 
-  const burnTx = await sendTx(provider, address, tokenMessenger, burnData, debugId, "cctp.burn");
+  const burnTx = await sendTx(provider, address, burnTo, burnData, debugId, "cctp.burn");
   notifyBridgeStep(debugId, "BURN_PENDING", { approvalTxHash: approvalTx, burnTxHash: burnTx, message: `CCTP burn submitted: ${shortenAddress(burnTx)}` });
   const burnReceipt = await waitReceipt(provider, burnTx, 120_000, source.chainId);
   if (String(burnReceipt?.status).toLowerCase() !== "0x1") throw new Error(`CCTP burn failed: ${burnTx}`);

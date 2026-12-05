@@ -27,6 +27,7 @@ import {
 import type { TransactionRecord, TxStep } from "@/types";
 import { uid } from "@/lib/utils";
 import { isValidTxHash } from "@/lib/tx-verify";
+import { encodeRouterSendNative, getOrdenFiRouterAddress } from "@/lib/dapp/router";
 
 export async function getLiveWalletContext(): Promise<{
   address: Address;
@@ -219,18 +220,27 @@ export async function liveSendUsdcOnArc(params: {
     throw new Error("Wallet network changed. Review the payment again before signing.");
   }
   try {
+    const routerAddr = getOrdenFiRouterAddress(meta.isMainnet);
+    const txPayload: Record<string, string> = routerAddr
+      ? {
+          from,
+          to: routerAddr,
+          chainId: meta.chainIdHex,
+          gas: "0x15f90", // 90,000 gas for OrdenFiRouter.sendNative + event
+          value: `0x${nativeWei.toString(16)}`,
+          data: encodeRouterSendNative(to, "ordenfi.xyz:send"),
+        }
+      : {
+          from,
+          to,
+          chainId: meta.chainIdHex,
+          gas: "0x5208", // 21,000 standard transfer gas
+          value: `0x${nativeWei.toString(16)}`,
+        };
     hash = String(
       await provider.request({
         method: "eth_sendTransaction",
-        params: [
-          {
-            from,
-            to,
-            chainId: meta.chainIdHex,
-            gas: "0x5208", // 21,000 standard transfer gas
-            value: `0x${nativeWei.toString(16)}`,
-          },
-        ],
+        params: [txPayload],
       }),
     ) as `0x${string}`;
   } catch (e: unknown) {

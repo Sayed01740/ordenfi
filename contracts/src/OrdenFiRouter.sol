@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+/**
+ * @title OrdenFiRouter
+ * @notice Non-custodial on-chain attribution & execution router for OrdenFi on Arc Network.
+ *         Routes Send, CCTP v2 Bridge, and allowlisted DEX/Aggregator Swaps through a single
+ *         verified contract while emitting `OrdenFiAction` events for transparent on-chain
+ *         attribution on Arc Explorer.
+ *
+ * @dev    Security invariants:
+ *          1. Non-custodial: never holds user tokens or native USDC between transactions.
+ *          2. Strict target allowlist: external calls (`bridgeCCTP`, `executeSwap`) only
+ *             execute against owner-allowlisted protocol contracts (e.g., Circle TokenMessenger,
+ *             LI.FI router, Uniswap Universal Router).
+ *          3. Zero leftover approvals: ERC-20 allowances granted to downstream targets are
+ *             reset to 0 immediately after each call.
+ *          4. Reentrancy-protected across all external value-moving entrypoints.
+ */
+
+interface IRouterERC20 {
+    function transfer(address to, uint256 amount) external returns (bool);
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
+    function approve(address spender, uint256 amount) external returns (bool);
+    function balanceOf(address account) external view returns (uint256);
+    function allowance(address owner, address spender) external view returns (uint256);
+}
+
+interface ICCTPTokenMessengerV2 {
+    function depositForBurn(
+        uint256 amount,
+        uint32 destinationDomain,
+        bytes32 mintRecipient,
+        address burnToken,
+        bytes32 destinationCaller,
+        uint256 maxFee,
+        uint32 minFinalityThreshold
+    ) external;
+
+    function depositForBurnWithHook(
+        uint256 amount,
+        uint32 destinationDomain,
+        bytes32 mintRecipient,
+        address burnToken,
+        bytes32 destinationCaller,
+        uint256 maxFee,
+        uint32 minFinalityThreshold,
+        bytes calldata hookData
+    ) external;
+}
+
+contract OrdenFiRouter {
+    string public constant NAME = "OrdenFiRouter";
+    string public constant VERSION = "1.0.0";
+
+    bytes32 public constant ACTION_SEND_NATIVE = keccak256("SEND_NATIVE");
+    bytes32 public constant ACTION_SEND_ERC20 = keccak256("SEND_ERC20");
+    bytes32 public constant ACTION_BRIDGE_CCTP = keccak256("BRIDGE_CCTP");
+    bytes32 public constant ACTION_SWAP = keccak256("SWAP");
+
+    address public owner;
+    uint256 private _entered = 1;
+
+    mapping(address => bool) public allowedTargets;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+    event TargetAllowlistUpdated(address indexed target, bool allowed);
+    event OrdenFiAction(
+        address indexed user,
+        bytes32 indexed actionType,
+        address indexed tokenIn,
+        address recipient,
+        uint256 amountIn,
+        string tag
+    );
+
+    error Unauthorized();
+    error ZeroAddress();
+    error ZeroAmount();
+    error TargetNotAllowed(address target);
+    error TransferFailed();
+    error ApproveFailed();
+    error DownstreamCallFailed(bytes reason);
+    error SlippageExceeded(uint256 received, uint256 minRequired);
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert Unauthorized();
+        _;
+    }
+
+    modifier nonReentrant() {
+        require(_entered == 1, "REENTRANCY");
+        _entered = 2;
+        _;
+        _entered = 1;
+    }
+
+    constructor(address initialOwner, address[] memory initialTargets) {
+        if (initialOwner == address(0)) revert ZeroAddress();
+        owner = initialOwner;
+        emit OwnershipTransferred(address(0), initialOwner);
+
+        for (uint256 i = 0; i < initialTargets.length; i++) {
+            address target = initialTargets[i];
+            if (target != address(0)) {
+                allowedTargets[target] = true;
+                emit TargetAllowlistUpdated(target, true);
+            }
+        }
+    }
+
+    receive() external payable {}
+
+    function transferOwnership(address newOwner) external onlyOwner {
+        if (newOwner == address(0)) revert ZeroAddress();
+        address prev = owner;
+        owner = newOwner;
+        emit OwnershipTransferred(prev, newOwner);
+    }
+
+    function setAllowedTarget(address target, bool allowed) external onlyOwner {
+        if (target == address(0)) revert ZeroAddress();
+        allowedTargets[target] = allowed;
+        emit TargetAllowlistUpdated(target, allowed);
+    }
+
+    function sendNative(address recipient, string calldata tag) external payable nonReentrant {
+        if (recipient == address(0)) revert ZeroAddress();
+        if (msg.value == 0) revert ZeroAmount();
+
+        (bool ok, ) = payable(recipient).call{value: msg.value}("");
+        if (!ok) revert TransferFailed();
+
+        emit OrdenFiAction(msg.sender, ACTION_SEND_NATIVE, address(0), recipient, msg.value, tag);
+    }
+
+    function sendERC20(
+        address token,
+        address recipient,
+        uint256 amount,
+        string calldata tag
+    ) external nonReentrant {
+        if (token == address(0) || recipient == address(0)) revert ZeroAddress();
+        if (amount == 0) revert ZeroAmount();
+
+        _safeTransferFrom(token, msg.sender, recipient, amount);
+
+        emit OrdenFiAction(msg.sender, ACTION_SEND_ERC20, token, recipient, amount, tag);
+    }
+
+    function bridgeCCTP(
+        address tokenMessenger,
+        address usdc,
+        uint256 amount,
+        uint32 destinationDomain,
+        bytes32 mintRecipient,
+        bytes32 destinationCaller,
+        uint256 maxFee,
+        uint32 minFinalityThreshold,
+        bytes calldata hookData,
+        string calldata tag
+    ) external nonReentrant {
+        if (!allowedTargets[tokenMessenger]) revert TargetNotAllowed(tokenMessenger);
+        if (usdc == address(0) || mintRecipient == bytes32(0)) revert ZeroAddress();
+        if (amount == 0) revert ZeroAmount();
+
+        _safeTransferFrom(usdc, msg.sender, address(this), amount);
+        _forceApprove(usdc, tokenMessenger, amount);
+
+        if (hookData.length > 0) {
+            ICCTPTokenMessengerV2(tokenMessenger).depositForBurnWithHook(
+                amount,
+                destinationDomain,
+                mintRecipient,
+                usdc,
+                destinationCaller,
+                maxFee,
+                minFinalityThreshold,
+                hookData
+            );
+        } else {
+            ICCTPTokenMessengerV2(tokenMessenger).depositForBurn(
+                amount,
+                destinationDomain,
+                mintRecipient,
+                usdc,
+                destinationCaller,
+                maxFee,
+                minFinalityThreshold
+            );
+        }
+
+        _forceApprove(usdc, tokenMessenger, 0);
+
+        address recipientAddr = address(uint160(uint256(mintRecipient)));
+        emit OrdenFiAction(msg.sender, ACTION_BRIDGE_CCTP, usdc, recipientAddr, amount, tag);
+    }
+
+    struct SwapParams {
+        address target;
+        address tokenIn;
+        uint256 amountIn;
+        address tokenOut;
+        uint256 minAmountOut;
+        bytes swapCalldata;
+        string tag;
+    }
+
+    function executeSwap(SwapParams calldata p) external payable nonReentrant returns (uint256 amountOut) {
+        if (!allowedTargets[p.target]) revert TargetNotAllowed(p.target);
+        if (p.tokenIn == address(0) && msg.value == 0) revert ZeroAmount();
+        if (p.tokenIn != address(0) && p.amountIn == 0) revert ZeroAmount();
+
+        uint256 preOutBalance = p.tokenOut == address(0)
+            ? address(this).balance - msg.value
+            : IRouterERC20(p.tokenOut).balanceOf(address(this));
+
+        if (p.tokenIn != address(0)) {
+            _safeTransferFrom(p.tokenIn, msg.sender, address(this), p.amountIn);
+            _forceApprove(p.tokenIn, p.target, p.amountIn);
+        }
+
+        (bool ok, bytes memory ret) = p.target.call{value: msg.value}(p.swapCalldata);
+        if (!ok) revert DownstreamCallFailed(ret);
+
+        if (p.tokenIn != address(0)) {
+            _forceApprove(p.tokenIn, p.target, 0);
+            uint256 leftoverIn = IRouterERC20(p.tokenIn).balanceOf(address(this));
+            if (leftoverIn > 0) {
+                _safeTransfer(p.tokenIn, msg.sender, leftoverIn);
+            }
+        }
+
+        amountOut = _settleSwapOutput(p.tokenOut, preOutBalance, p.minAmountOut);
+
+        emit OrdenFiAction(
+            msg.sender,
+            ACTION_SWAP,
+            p.tokenIn,
+            msg.sender,
+            p.tokenIn == address(0) ? msg.value : p.amountIn,
+            p.tag
+        );
+    }
+
+    function _settleSwapOutput(
+        address tokenOut,
+        uint256 preOutBalance,
+        uint256 minAmountOut
+    ) private returns (uint256 amountOut) {
+        if (tokenOut == address(0)) {
+            uint256 postNative = address(this).balance;
+            amountOut = postNative > preOutBalance ? postNative - preOutBalance : 0;
+            if (amountOut < minAmountOut) revert SlippageExceeded(amountOut, minAmountOut);
+            if (amountOut > 0) {
+                (bool sent, ) = payable(msg.sender).call{value: amountOut}("");
+                if (!sent) revert TransferFailed();
+            }
+        } else {
+            uint256 postOut = IRouterERC20(tokenOut).balanceOf(address(this));
+            amountOut = postOut > preOutBalance ? postOut - preOutBalance : 0;
+            if (amountOut < minAmountOut) revert SlippageExceeded(amountOut, minAmountOut);
+            if (amountOut > 0) {
+                _safeTransfer(tokenOut, msg.sender, amountOut);
+            }
+        }
+    }
+
+    function _safeTransfer(address token, address to, uint256 amount) private {
+        (bool ok, bytes memory ret) = token.call(
+            abi.encodeWithSelector(IRouterERC20.transfer.selector, to, amount)
+        );
+        if (!ok || (ret.length > 0 && !abi.decode(ret, (bool)))) revert TransferFailed();
+    }
+
+    function _safeTransferFrom(address token, address from, address to, uint256 amount) private {
+        (bool ok, bytes memory ret) = token.call(
+            abi.encodeWithSelector(IRouterERC20.transferFrom.selector, from, to, amount)
+        );
+        if (!ok || (ret.length > 0 && !abi.decode(ret, (bool)))) revert TransferFailed();
+    }
+
+    function _forceApprove(address token, address spender, uint256 amount) private {
+        (bool ok, bytes memory ret) = token.call(
+            abi.encodeWithSelector(IRouterERC20.approve.selector, spender, amount)
+        );
+        if (!ok || (ret.length > 0 && !abi.decode(ret, (bool)))) {
+            (bool resetOk, bytes memory resetRet) = token.call(
+                abi.encodeWithSelector(IRouterERC20.approve.selector, spender, 0)
+            );
+            if (!resetOk || (resetRet.length > 0 && !abi.decode(resetRet, (bool)))) {
+                revert ApproveFailed();
+            }
+            if (amount > 0) {
+                (bool ok2, bytes memory ret2) = token.call(
+                    abi.encodeWithSelector(IRouterERC20.approve.selector, spender, amount)
+                );
+                if (!ok2 || (ret2.length > 0 && !abi.decode(ret2, (bool)))) revert ApproveFailed();
+            }
+        }
+    }
+}

@@ -292,6 +292,41 @@ export function explorerTxUrl(txHash: string, chainOrId?: string | number): stri
   if (chainOrId === "Optimism_Sepolia" || chainOrId === 11155420) {
     return `https://sepolia-optimism.etherscan.io/tx/${txHash}`;
   }
+  // Polygon Mainnet & Amoy
+  if (chainOrId === "Polygon" || chainOrId === 137) {
+    return `https://polygonscan.com/tx/${txHash}`;
+  }
+  if (chainOrId === "Polygon_Amoy_Testnet" || chainOrId === 80002) {
+    return `https://amoy.polygonscan.com/tx/${txHash}`;
+  }
+  // Avalanche Mainnet & Fuji
+  if (chainOrId === "Avalanche" || chainOrId === 43114) {
+    return `https://snowtrace.io/tx/${txHash}`;
+  }
+  if (chainOrId === "Avalanche_Fuji" || chainOrId === 43113) {
+    return `https://testnet.snowtrace.io/tx/${txHash}`;
+  }
+  // Linea
+  if (chainOrId === "Linea" || chainOrId === 59144) {
+    return `https://lineascan.build/tx/${txHash}`;
+  }
+  if (chainOrId === "Linea_Sepolia" || chainOrId === 59141) {
+    return `https://sepolia.lineascan.build/tx/${txHash}`;
+  }
+  // Unichain
+  if (chainOrId === "Unichain" || chainOrId === 130) {
+    return `https://uniscan.xyz/tx/${txHash}`;
+  }
+  if (chainOrId === "Unichain_Sepolia" || chainOrId === 1301) {
+    return `https://sepolia.uniscan.xyz/tx/${txHash}`;
+  }
+  // World Chain & Sonic
+  if (chainOrId === "World_Chain" || chainOrId === 480) {
+    return `https://worldscan.org/tx/${txHash}`;
+  }
+  if (chainOrId === "Sonic" || chainOrId === 146) {
+    return `https://sonicscan.org/tx/${txHash}`;
+  }
   // Fallback: use configured Arc explorer
   return `${ARC_EXPLORER}/tx/${txHash}`;
 }

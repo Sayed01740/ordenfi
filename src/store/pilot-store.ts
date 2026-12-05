@@ -18,21 +18,48 @@ import {
 import { explorerTxUrl, IS_ARC_MAINNET, getArcNetworkMeta } from "@/lib/arc-chain";
 import { DEMO_TRANSACTIONS } from "@/lib/demo-data";
 
+function isBridgeDestinationTx(tx: TransactionRecord): boolean {
+  if (tx.type !== "bridge") return false;
+  const forwardHash =
+    typeof (tx.bridgeResult as { forwardTxHash?: unknown } | undefined)?.forwardTxHash === "string"
+      ? (tx.bridgeResult as { forwardTxHash?: string }).forwardTxHash
+      : tx.bridgeState?.destinationTxHash;
+  if (forwardHash && tx.txHash && forwardHash.toLowerCase() === tx.txHash.toLowerCase()) {
+    return true;
+  }
+  return tx.status === "success";
+}
+
+function isBrokenOrStaleBridgeUrl(url: string | undefined, chain: string | undefined): boolean {
+  if (!url) return true;
+  if (/^https:\/\/explorer\.(base|ethereum|arbitrum|optimism|polygon|avalanche|linea|unichain|sonic|worldchain)\.com\//i.test(url)) {
+    return true;
+  }
+  const isArcChain = !chain || chain === "Arc" || chain === "Arc_Mainnet" || chain === "Arc_Testnet";
+  if (!isArcChain && /https:\/\/(explorer\.arc\.io|explorer\.testnet\.arc\.io|testnet\.arcscan\.app)\//i.test(url)) {
+    return true;
+  }
+  return false;
+}
+
 function normalizeTransactionForActivity(tx: TransactionRecord): TransactionRecord {
   const chain =
     tx.type === "bridge"
-      ? tx.toChain === "Base_Sepolia"
-        ? "base"
-        : "arc"
-      : tx.fromChain === "Base_Sepolia"
-        ? "base"
-        : "arc";
+      ? isBridgeDestinationTx(tx)
+        ? tx.toChain || tx.fromChain
+        : tx.fromChain || tx.toChain
+      : tx.fromChain || tx.toChain;
+
+  const expectedExplorerUrl = tx.txHash ? explorerTxUrl(tx.txHash, chain) : undefined;
+  const explorerUrl =
+    tx.type === "bridge" && expectedExplorerUrl && isBrokenOrStaleBridgeUrl(tx.explorerUrl, chain)
+      ? expectedExplorerUrl
+      : tx.explorerUrl || expectedExplorerUrl;
 
   return {
     ...tx,
     executionMode: (tx.executionMode || "live") as "live" | "demo",
-    explorerUrl:
-      tx.explorerUrl || (tx.txHash ? explorerTxUrl(tx.txHash, chain) : undefined),
+    explorerUrl,
   };
 }
 

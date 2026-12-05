@@ -110,10 +110,15 @@ function notifyBridgeStep(
     if (current) {
       const steps = bridgeStateToSteps(current);
       const primaryHash = data?.destinationTxHash || data?.burnTxHash || data?.approvalTxHash;
-      usePilotStore.getState().updateTransaction(txId, {
+      const store = usePilotStore.getState();
+      const existingTx = store.transactions.find((t) => t.id === txId);
+      const primaryChain = data?.destinationTxHash
+        ? existingTx?.toChain
+        : existingTx?.fromChain;
+      store.updateTransaction(txId, {
         steps,
         txHash: primaryHash,
-        explorerUrl: primaryHash ? explorerTxUrl(primaryHash) : undefined,
+        explorerUrl: primaryHash ? explorerTxUrl(primaryHash, primaryChain) : undefined,
         message: data?.message,
         bridgeState: current,
       });
@@ -601,7 +606,7 @@ async function runBridgeKitFlowInternal(
       feeUsd: Number(fees.maxFee) / 1_000_000,
       steps,
       txHash: burnTx,
-      explorerUrl: explorerTxUrl(burnTx),
+      explorerUrl: explorerTxUrl(burnTx, params.fromChain),
       createdAt: new Date().toISOString(),
       message: pendingMessage,
       executionMode: "live",
@@ -623,7 +628,7 @@ async function runBridgeKitFlowInternal(
     feeUsd: Number(fees.maxFee) / 1_000_000,
     steps,
     txHash: mintTx,
-    explorerUrl: explorerTxUrl(mintTx),
+    explorerUrl: explorerTxUrl(mintTx, params.toChain),
     createdAt: new Date().toISOString(),
     message: `Bridged ${params.amount} USDC ${params.fromChain} → ${params.toChain}. Source burn ${burnTx} confirmed; Circle Forwarding Service destination mint ${mintTx} confirmed.`,
     executionMode: "live",
@@ -688,9 +693,9 @@ export async function runBridgeKitRecovery(params: {
     const steps = finalBridgeState ? bridgeStateToSteps(finalBridgeState) : (params.failedTx?.steps || []);
     if (!mintTx) {
       const pendingMessage = `Existing source burn ${burnTx} is confirmed, but Circle Iris has not returned the destination mint yet. No new burn was submitted.`;
-      return { ...(params.failedTx as TransactionRecord), id: debugId, status: "retryable", retryable: true, txHash: burnTx, explorerUrl: explorerTxUrl(burnTx), steps, message: pendingMessage, bridgeResult: { ...(params.failedTx?.bridgeResult as any), burnTxHash: burnTx, settlementPending: true }, bridgeState: finalBridgeState ?? undefined };
+      return { ...(params.failedTx as TransactionRecord), id: debugId, status: "retryable", retryable: true, txHash: burnTx, explorerUrl: explorerTxUrl(burnTx, params.fromChain), steps, message: pendingMessage, bridgeResult: { ...(params.failedTx?.bridgeResult as any), burnTxHash: burnTx, settlementPending: true }, bridgeState: finalBridgeState ?? undefined };
     }
-    return { ...(params.failedTx as TransactionRecord), id: debugId, status: "success", retryable: false, txHash: mintTx, explorerUrl: explorerTxUrl(mintTx), steps, message: `Recovered existing burn ${burnTx}; destination mint ${mintTx} confirmed.`, bridgeResult: { ...(params.failedTx?.bridgeResult as any), burnTxHash: burnTx, forwardTxHash: mintTx, settlementPending: false }, bridgeState: finalBridgeState ?? undefined };
+    return { ...(params.failedTx as TransactionRecord), id: debugId, status: "success", retryable: false, txHash: mintTx, explorerUrl: explorerTxUrl(mintTx, params.toChain), steps, message: `Recovered existing burn ${burnTx}; destination mint ${mintTx} confirmed.`, bridgeResult: { ...(params.failedTx?.bridgeResult as any), burnTxHash: burnTx, forwardTxHash: mintTx, settlementPending: false }, bridgeState: finalBridgeState ?? undefined };
   }
   return runBridgeKitFlow({ amount: params.amount, fromChain: params.fromChain, toChain: params.toChain, recipient, txId: params.txId, bridgeMode: params.bridgeMode });
 }

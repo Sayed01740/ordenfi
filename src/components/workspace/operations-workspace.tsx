@@ -20,6 +20,7 @@ import { parsePaymentRequest, type PaymentRequest } from "@/lib/payment-tools";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CHAINS } from "@/lib/chains";
+import { explorerTxUrl } from "@/lib/arc-chain";
 import { isValidTxHash } from "@/lib/tx-verify";
 import { getInjectedProvider, switchToArcNetwork } from "@/sdk/wallet-adapter";
 import type { ChainId, TransactionRecord, TxStep } from "@/types";
@@ -50,10 +51,10 @@ function getBridgeStepChain(tx: TransactionRecord, step: TxStep): ChainId | unde
 }
 
 function getStepExplorerUrl(tx: TransactionRecord, step: TxStep): string | null {
-  if (!step.txHash) return null;
+  if (!step.txHash || !isValidTxHash(step.txHash)) return null;
   const chain = tx.type === "bridge" ? getBridgeStepChain(tx, step) : tx.fromChain || tx.toChain;
   const explorer = chain ? CHAINS[chain]?.explorer : undefined;
-  return explorer ? `${explorer}/tx/${step.txHash}` : null;
+  return explorer ? `${explorer}/tx/${step.txHash}` : explorerTxUrl(step.txHash, chain);
 }
 
 function bridgeTxSteps(tx: TransactionRecord): TxStep[] {
@@ -61,11 +62,23 @@ function bridgeTxSteps(tx: TransactionRecord): TxStep[] {
 }
 
 function getTxExplorerHref(tx: TransactionRecord): string | null {
+  if (tx.type === "bridge" && tx.txHash && isValidTxHash(tx.txHash)) {
+    const forwardHash =
+      typeof (tx.bridgeResult as { forwardTxHash?: unknown } | undefined)?.forwardTxHash === "string"
+        ? (tx.bridgeResult as { forwardTxHash?: string }).forwardTxHash
+        : tx.bridgeState?.destinationTxHash;
+    const isDest =
+      (forwardHash && forwardHash.toLowerCase() === tx.txHash.toLowerCase()) ||
+      tx.status === "success";
+    const chain = isDest ? tx.toChain || tx.fromChain : tx.fromChain || tx.toChain;
+    const explorer = chain ? CHAINS[chain]?.explorer : undefined;
+    return explorer ? `${explorer}/tx/${tx.txHash}` : explorerTxUrl(tx.txHash, chain);
+  }
   if (tx.explorerUrl && /^https?:\/\//i.test(tx.explorerUrl)) return tx.explorerUrl;
   if (!tx.txHash || !isValidTxHash(tx.txHash)) return null;
   const chain = tx.toChain || tx.fromChain;
   const explorer = chain ? CHAINS[chain]?.explorer : undefined;
-  return explorer ? `${explorer}/tx/${tx.txHash}` : null;
+  return explorer ? `${explorer}/tx/${tx.txHash}` : explorerTxUrl(tx.txHash, chain);
 }
 
 function KonaPageSync({ onChange }: { onChange: (full: boolean) => void }) {
@@ -334,7 +347,12 @@ export function OperationsWorkspace() {
                         </div>
                         <div className="mt-0.5 truncate text-xs text-muted-foreground">
                           {tx.status}
-                          {tx.recipient ? ` · ${shortenAddress(tx.recipient)}` : tx.toChain ? ` · ${tx.toChain.replace(/_/g, " ")}` : ""}
+                          {tx.type === "bridge" && tx.fromChain && tx.toChain
+                            ? ` · ${tx.fromChain.replace(/_/g, " ")} → ${tx.toChain.replace(/_/g, " ")}`
+                            : tx.toChain
+                              ? ` · ${tx.toChain.replace(/_/g, " ")}`
+                              : ""}
+                          {tx.recipient ? ` · ${shortenAddress(tx.recipient)}` : ""}
                         </div>
                         {isBridgeError && detail && (
                           <div className="mt-1 truncate text-xs leading-4 text-red-400" title={detail}>
@@ -384,6 +402,9 @@ export function OperationsWorkspace() {
                               />
                               <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
                                 {step.name}
+                                {tx.type === "bridge" && getBridgeStepChain(tx, step)
+                                  ? ` (${CHAINS[getBridgeStepChain(tx, step)!]?.label || getBridgeStepChain(tx, step)!.replace(/_/g, " ")})`
+                                  : ""}
                               </span>
                               {href ? (
                                 <a

@@ -199,7 +199,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         : 5042002;
   const meta = getArcNetworkMeta(effectiveChainId);
 
-  const [swapEngine, setSwapEngine] = useState<"native" | "lifi">("native");
+  const [swapEngine, setSwapEngine] = useState<"native" | "lifi">("lifi");
   const [lifiTokens, setLifiTokens] = useState<LifiTokenOption[]>([]);
   const [tokenIn, setTokenIn] = useState<string>(initialPlan?.tokenIn ?? "USDC");
   const [tokenOut, setTokenOut] = useState<string>(initialPlan?.tokenOut ?? "EURC");
@@ -1010,6 +1010,25 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               type="button"
               disabled={quoteBusy || swapBusy}
               onClick={() => {
+                setSwapEngine("lifi");
+                setQuote(null);
+                setPrepared(null);
+                setPendingApproval(null);
+                setNeedsTokenApproval(false);
+                setFlowStep("idle");
+                setError(null);
+                setNotice(null);
+              }}
+              className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                swapEngine === "lifi" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
+              }`}
+            >
+              LI.FI
+            </button>
+            <button
+              type="button"
+              disabled={quoteBusy || swapBusy}
+              onClick={() => {
                 setSwapEngine("native");
                 const nextIn = ARC_SWAP_TOKENS.includes(tokenIn as ArcSwapToken) ? tokenIn : "USDC";
                 const nextOut = ARC_SWAP_TOKENS.includes(tokenOut as ArcSwapToken) ? tokenOut : "EURC";
@@ -1033,25 +1052,6 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               }`}
             >
               {meta.isMainnet ? "Uniswap V3" : "ApexiSwap"}
-            </button>
-            <button
-              type="button"
-              disabled={quoteBusy || swapBusy}
-              onClick={() => {
-                setSwapEngine("lifi");
-                setQuote(null);
-                setPrepared(null);
-                setPendingApproval(null);
-                setNeedsTokenApproval(false);
-                setFlowStep("idle");
-                setError(null);
-                setNotice(null);
-              }}
-              className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
-                swapEngine === "lifi" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
-              }`}
-            >
-              LI.FI
             </button>
           </div>
         </div>

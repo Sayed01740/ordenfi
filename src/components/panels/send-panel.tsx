@@ -28,6 +28,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
         ? 5042
         : 5042002;
   const meta = getArcNetworkMeta(effectiveChainId);
+  const [token, setToken] = useState<"USDC" | "EURC">("USDC");
   const [amount, setAmount] = useState(initialPlan?.amount ?? "0.05");
   const [to, setTo] = useState(initialPlan?.recipient ?? "");
   const [busy, setBusy] = useState(false);
@@ -62,7 +63,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
     try {
       const transaction = await executeSend({
         amount,
-        token: "USDC",
+        token,
         chain: activeChain,
         recipient: trimmed,
         preferLive: true,
@@ -94,7 +95,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
           <div className="flex min-w-0 items-center gap-3">
             <input
               id={amountId}
-              aria-label="Amount (USDC)"
+              aria-label={`Amount (${token})`}
               type="number"
               inputMode="decimal"
               min="0"
@@ -105,12 +106,24 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
               placeholder="0.00"
               className="money-tool-amount flex-1 [appearance:textfield] disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
-            <div className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[var(--rule-soft)] bg-card px-3 py-2 text-sm font-medium">
-              <TokenMark token="USDC" size={18} />
-              USDC
+            <div className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--rule-soft)] bg-card px-2.5 py-2 text-sm font-medium">
+              <TokenMark token={token} size={18} />
+              <select
+                aria-label="Send asset"
+                value={token}
+                disabled={busy}
+                onChange={(e) => {
+                  setToken(e.target.value as "USDC" | "EURC");
+                  setError(null);
+                }}
+                className="bg-transparent font-medium text-foreground focus:outline-none cursor-pointer"
+              >
+                <option value="USDC">USDC</option>
+                <option value="EURC">EURC</option>
+              </select>
             </div>
           </div>
-          {walletAddress && liveBalanceUsdc !== null && (
+          {token === "USDC" && walletAddress && liveBalanceUsdc !== null && (
             <div className="money-tool-note flex flex-wrap items-center gap-x-2 tabular-nums">
               <span>{formatBalance(liveBalanceUsdc)} USDC available</span>
               {Number(liveBalanceUsdc) > 0 && (
@@ -168,7 +181,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
       <ConfirmDialog
         open={confirm}
         title="Confirm payment"
-        summary={`Send ${amount} USDC to ${to} on ${meta.name}. Live mode opens your wallet.`}
+        summary={`Send ${amount} ${token} to ${to} on ${meta.name}. Live mode opens your wallet.`}
         feeQuote={feeQuote}
         mode={mode}
         busy={busy}

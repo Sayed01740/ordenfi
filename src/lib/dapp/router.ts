@@ -90,6 +90,19 @@ export function encodeRouterSendNative(recipient: Address, tag = "ordenfi.xyz:se
   });
 }
 
+export function encodeRouterSendERC20(
+  token: Address,
+  recipient: Address,
+  amount: bigint,
+  tag = "ordenfi.xyz:send",
+): Hex {
+  return encodeFunctionData({
+    abi: ORDENFI_ROUTER_ABI,
+    functionName: "sendERC20",
+    args: [token, recipient, amount, tag],
+  });
+}
+
 export function encodeRouterExecuteSwap(params: {
   target: Address;
   tokenIn: Address;

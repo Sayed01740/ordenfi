@@ -4,6 +4,7 @@
 
 import {
   createPublicClient,
+  encodeFunctionData,
   formatUnits,
   http,
   parseUnits,
@@ -27,7 +28,13 @@ import {
 import type { TransactionRecord, TxStep } from "@/types";
 import { uid } from "@/lib/utils";
 import { isValidTxHash } from "@/lib/tx-verify";
-import { encodeRouterSendNative, getOrdenFiRouterAddress } from "@/lib/dapp/router";
+import {
+  encodeRouterSendERC20,
+  encodeRouterSendNative,
+  getOrdenFiRouterAddress,
+} from "@/lib/dapp/router";
+import { encodeApprove, readAllowance, readErc20BalanceRaw } from "@/lib/dapp/erc20";
+import { getToken } from "@/lib/dapp/tokens";
 
 export async function getLiveWalletContext(): Promise<{
   address: Address;
@@ -318,6 +325,224 @@ export async function liveSendUsdcOnArc(params: {
     explorerUrl: meta.explorer ? `${meta.explorer}/tx/${hash}` : explorerTxUrl(hash),
     createdAt: new Date().toISOString(),
     message: `Live USDC send on ${networkName} — ${finalityMessage}`,
+    executionMode: "live",
+  };
+}
+
+const ERC20_TRANSFER_ABI = [
+  {
+    type: "function",
+    name: "transfer",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "to", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+] as const;
+
+export async function liveSendErc20OnArc(params: {
+  tokenSymbol: "EURC";
+  amount: string;
+  recipient: string;
+  recipientLabel?: string;
+  onStep?: (steps: TxStep[]) => void;
+  provider?: InjectedProvider;
+  expectedChainId?: 5042 | 5042002;
+  fromAddress?: Address;
+}): Promise<TransactionRecord> {
+  if (typeof window === "undefined") {
+    throw new Error("Live send must run in the browser with your connected wallet.");
+  }
+
+  const id = uid("tx");
+  const provider = params.provider || (await getInjectedProvider());
+  const detectedChainId = await getChainId(provider).catch(() => ARC_CHAIN_ID);
+  const meta = getArcNetworkMeta(params.expectedChainId ?? detectedChainId);
+  const networkName = meta.name;
+  const activeChain = meta.isMainnet ? arcMainnetChain : arcTestnetChain;
+  const paymentChain = meta.isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
+  const token = getToken(params.tokenSymbol, meta.isMainnet);
+  if (!token?.address) {
+    throw new Error(`${params.tokenSymbol} is not configured on ${networkName}.`);
+  }
+
+  const steps: TxStep[] = [
+    { name: "Connect wallet", state: "active" },
+    { name: `Switch to ${networkName}`, state: "pending" },
+    { name: `Sign & send ${params.tokenSymbol}`, state: "pending" },
+    { name: "Confirm finality", state: "pending" },
+  ];
+  const emit = () => params.onStep?.(steps.map((s) => ({ ...s })));
+  emit();
+
+  const accounts = await requestAccounts(provider);
+  const from: Address | undefined = params.fromAddress ?? (accounts[0] as Address | undefined);
+  if (!from) throw new Error("No wallet account — connect Rabby or MetaMask first");
+  steps[0].state = "success";
+  steps[1].state = "active";
+  emit();
+
+  await switchToArcNetwork(provider, meta.chainId as 5042 | 5042002);
+  steps[1].state = "success";
+  steps[2].state = "active";
+  emit();
+
+  const to = params.recipient as Address;
+  if (!/^0x[a-fA-F0-9]{40}$/.test(to)) throw new Error("Invalid recipient address");
+
+  const numericAmount = Number(params.amount);
+  if (!params.amount || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+    throw new Error(`Enter a valid ${params.tokenSymbol} amount`);
+  }
+
+  const amountUnits = parseUnits(params.amount.trim(), token.decimals);
+  try {
+    const bal = await readErc20BalanceRaw(token.address, from, meta.isMainnet);
+    if (bal < amountUnits) {
+      throw new Error(
+        `Insufficient ${params.tokenSymbol} balance on ${networkName}. Balance is ${formatUnits(bal, token.decimals)} ${params.tokenSymbol}.`,
+      );
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("Insufficient")) throw err;
+  }
+
+  const publicClient = createPublicClient({
+    chain: activeChain,
+    transport: http(arcRpcUrl(meta.isMainnet)),
+  });
+
+  const routerAddr = getOrdenFiRouterAddress(meta.isMainnet);
+  let hash: `0x${string}`;
+
+  try {
+    if (routerAddr) {
+      const allowance = await readAllowance(token.address, from, routerAddr, meta.isMainnet);
+      if (allowance < amountUnits) {
+        const approveHash = String(
+          await provider.request({
+            method: "eth_sendTransaction",
+            params: [
+              {
+                from,
+                to: token.address,
+                chainId: meta.chainIdHex,
+                data: encodeApprove(routerAddr, amountUnits),
+                value: "0x0",
+              },
+            ],
+          }),
+        ) as `0x${string}`;
+        const approveReceipt = await publicClient.waitForTransactionReceipt({
+          hash: approveHash,
+          timeout: 60_000,
+        });
+        if (approveReceipt.status !== "success") {
+          throw new Error(`${params.tokenSymbol} approval failed on ${networkName}.`);
+        }
+      }
+
+      hash = String(
+        await provider.request({
+          method: "eth_sendTransaction",
+          params: [
+            {
+              from,
+              to: routerAddr,
+              chainId: meta.chainIdHex,
+              gas: "0x249f0", // 150,000 gas for OrdenFiRouter.sendERC20 + event
+              value: "0x0",
+              data: encodeRouterSendERC20(token.address, to, amountUnits, "ordenfi.xyz:send"),
+            },
+          ],
+        }),
+      ) as `0x${string}`;
+    } else {
+      hash = String(
+        await provider.request({
+          method: "eth_sendTransaction",
+          params: [
+            {
+              from,
+              to: token.address,
+              chainId: meta.chainIdHex,
+              gas: "0x186a0",
+              value: "0x0",
+              data: encodeFunctionData({
+                abi: ERC20_TRANSFER_ABI,
+                functionName: "transfer",
+                args: [to, amountUnits],
+              }),
+            },
+          ],
+        }),
+      ) as `0x${string}`;
+    }
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (/4001|reject|denied|cancel/i.test(message)) {
+      throw new Error(`${params.tokenSymbol} transfer cancelled in wallet.`);
+    }
+    throw new Error(message || `Arc ${params.tokenSymbol} transfer failed.`);
+  }
+
+  if (!isValidTxHash(hash)) {
+    throw new Error("The wallet did not return a valid transaction hash. Check wallet activity.");
+  }
+  steps[2].state = "success";
+  steps[2].txHash = hash;
+  steps[3].state = "active";
+  emit();
+
+  let status: TransactionRecord["status"] = "success";
+  let finalityMessage = `Confirmed on ${networkName}`;
+  try {
+    const receipt = await publicClient.waitForTransactionReceipt({
+      hash,
+      timeout: 60_000,
+    });
+    if (!isValidTxHash(receipt.transactionHash)) {
+      throw new Error("The receipt has no valid transaction hash.");
+    }
+    hash = receipt.transactionHash;
+    steps[2].txHash = hash;
+    if (receipt.status !== "success") {
+      status = "error";
+      finalityMessage = `Transaction reverted on ${networkName}`;
+      steps[3].state = "error";
+      steps[3].message = finalityMessage;
+    } else {
+      steps[3].state = "success";
+    }
+  } catch {
+    status = "retryable";
+    finalityMessage = "Submitted. Check the explorer before retrying while payment verification is pending.";
+    steps[3].state = "pending";
+    steps[3].message = finalityMessage;
+  }
+  steps[3].txHash = hash;
+  emit();
+
+  return {
+    id,
+    type: "send",
+    status,
+    retryable: status === "retryable",
+    amount: params.amount,
+    token: params.tokenSymbol,
+    fromChain: paymentChain,
+    toChain: paymentChain,
+    recipient: params.recipient,
+    recipientLabel: params.recipientLabel,
+    feeUsd: 0.04,
+    steps,
+    txHash: hash,
+    explorerUrl: meta.explorer ? `${meta.explorer}/tx/${hash}` : explorerTxUrl(hash, meta.chainId),
+    createdAt: new Date().toISOString(),
+    message: `Live ${params.tokenSymbol} send on ${networkName} — ${finalityMessage}`,
     executionMode: "live",
   };
 }

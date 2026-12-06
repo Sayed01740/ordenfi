@@ -15,7 +15,7 @@ import { uid } from "@/lib/utils";
 import { explorerTxUrl, ARC_CHAIN_ID, ARC_NETWORK_NAME, ARC_RPC, IS_ARC_MAINNET } from "@/lib/arc-chain";
 import { getAppKit, getAppKitLoadError } from "@/sdk/appkit-client";
 import { createAppKitAdapterFromBrowser } from "@/sdk/wallet-adapter";
-import { liveSendUsdcOnArc } from "@/blockchain/live-send";
+import { liveSendErc20OnArc, liveSendUsdcOnArc } from "@/blockchain/live-send";
 import { runBridgeKitFlow, runBridgeKitRecovery } from "@/blockchain/bridge-kit-service";
 import {
   deriveBridgeState,
@@ -776,6 +776,17 @@ export async function runSendFlow(params: {
     (params.chain === "Arc_Testnet" || params.chain === "Arc" || params.chain === "Arc_Mainnet")
   ) {
     try {
+      if (params.token.toUpperCase() === "EURC") {
+        return await liveSendErc20OnArc({
+          tokenSymbol: "EURC",
+          amount: params.amount,
+          recipient: params.recipient,
+          recipientLabel: params.recipientLabel,
+          onStep: params.onStep,
+          fromAddress: params.fromAddress as import("viem").Address | undefined,
+          expectedChainId: params.chain === "Arc_Mainnet" ? 5042 : params.chain === "Arc_Testnet" ? 5042002 : undefined,
+        });
+      }
       return await liveSendUsdcOnArc({
         amount: params.amount,
         recipient: params.recipient,

@@ -97,8 +97,8 @@ export default function DocsPage() {
                 <p>Open <strong>Swap</strong>, choose the token pair and enter the amount you want to pay. Review the quoted amount, minimum received and slippage before signing. Some tokens require a separate approval. On Mainnet, select <strong>Refresh quote</strong> if the quote has expired, then review the new rate.</p>
               </div>
               <div id="send" className="scroll-mt-0">
-                <h3 className={actionHeading}>Send USDC on Arc</h3>
-                <p>Open <strong>Send</strong>, enter the amount and paste the recipient’s full wallet address. Check the address and Arc network in the confirmation screen before approving the transfer in your wallet.</p>
+                <h3 className={actionHeading}>Send USDC or EURC on Arc</h3>
+                <p>Open <strong>Send</strong>, choose <strong>USDC</strong> or <strong>EURC</strong>, enter the amount and paste the recipient’s full wallet address. Check the address and Arc network in the confirmation screen before approving the transfer in your wallet.</p>
               </div>
               <div id="bridge" className="scroll-mt-0">
                 <h3 className={actionHeading}>Bridge between networks</h3>
@@ -153,6 +153,14 @@ export default function DocsPage() {
               </thead>
               <tbody className="divide-y divide-border">
                 <tr>
+                  <th scope="row" className="py-2 pr-3 font-medium text-foreground">OrdenFiRouter</th>
+                  <td className="py-2 font-mono text-xs break-all">
+                    <a href="https://explorer.arc.io/address/0x11a77a75f468e57fa8c009f54764e389b4f3fe32" target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">
+                      0x11a77a75f468e57fa8c009f54764e389b4f3fe32
+                    </a>
+                  </td>
+                </tr>
+                <tr>
                   <th scope="row" className="py-2 pr-3 font-medium text-foreground">OrdenFiRegistry</th>
                   <td className="py-2 font-mono text-xs break-all">
                     <a href="https://explorer.arc.io/address/0x06B16942e9bcE49b38281704eDBeE4CAE28FD884" target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">
@@ -179,6 +187,25 @@ export default function DocsPage() {
               </tbody>
             </table>
             <table className="w-full text-left text-sm">
+              <caption className="mb-2 text-left font-semibold text-foreground">Base Mainnet (8453)</caption>
+              <thead>
+                <tr className="border-b border-border text-foreground">
+                  <th scope="col" className="py-2 pr-3 font-medium">Contract</th>
+                  <th scope="col" className="py-2 font-medium">Address</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                <tr>
+                  <th scope="row" className="py-2 pr-3 font-medium text-foreground">OrdenFiRouter</th>
+                  <td className="py-2 font-mono text-xs break-all">
+                    <a href="https://basescan.org/address/0xf25757227337130fb33a70a31affd782ffa44f6d" target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">
+                      0xf25757227337130fb33a70a31affd782ffa44f6d
+                    </a>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <table className="w-full text-left text-sm">
               <caption className="mb-2 text-left font-semibold text-foreground">Arc Testnet (5042002)</caption>
               <thead>
                 <tr className="border-b border-border text-foreground">
@@ -187,6 +214,14 @@ export default function DocsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
+                <tr>
+                  <th scope="row" className="py-2 pr-3 font-medium text-foreground">OrdenFiRouter</th>
+                  <td className="py-2 font-mono text-xs break-all">
+                    <a href="https://explorer.arc.io/address/0x11a77a75f468e57fa8c009f54764e389b4f3fe32" target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">
+                      0x11a77a75f468e57fa8c009f54764e389b4f3fe32
+                    </a>
+                  </td>
+                </tr>
                 <tr>
                   <th scope="row" className="py-2 pr-3 font-medium text-foreground">OrdenFiRegistry</th>
                   <td className="py-2 font-mono text-xs break-all">

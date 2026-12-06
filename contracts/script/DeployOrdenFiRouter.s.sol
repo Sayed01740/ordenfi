@@ -23,6 +23,9 @@ contract DeployOrdenFiRouter is Script {
             targets[0] = MAINNET_CCTP_MESSENGER;
             targets[1] = MAINNET_UNIVERSAL_ROUTER;
             targets[2] = MAINNET_LIFI_FLY;
+        } else if (block.chainid == 8453 || block.chainid == 42161 || block.chainid == 10 || block.chainid == 137) {
+            targets = new address[](1);
+            targets[0] = MAINNET_CCTP_MESSENGER;
         } else {
             targets = new address[](1);
             targets[0] = TESTNET_CCTP_MESSENGER;

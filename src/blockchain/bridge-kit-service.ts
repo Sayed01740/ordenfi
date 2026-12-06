@@ -13,7 +13,7 @@ import type { ChainId, TransactionRecord, TxStep } from "@/types";
 import { getCctpConfig } from "@/lib/cctp-chains";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { arcPublicClient } from "@/lib/dapp/erc20";
-import { encodeRouterBridgeCCTP, getOrdenFiRouterAddress } from "@/lib/dapp/router";
+import { encodeRouterBridgeCCTP, getOrdenFiRouterAddressForChain } from "@/lib/dapp/router";
 import { uid, shortenAddress } from "@/lib/utils";
 import { getInjectedProvider, getChainId, switchToChainId, EVM_CHAIN_PARAMS } from "@/sdk/wallet-adapter";
 import { getActiveWalletMeta } from "@/sdk/active-wallet";
@@ -467,10 +467,7 @@ async function runBridgeKitFlowInternal(
     );
   }
 
-  const arcRouterAddr =
-    source.chainId === 5042 || source.chainId === 5042002
-      ? getOrdenFiRouterAddress(source.chainId === 5042)
-      : undefined;
+  const arcRouterAddr = getOrdenFiRouterAddressForChain(source.chainId);
   const spenderTarget = arcRouterAddr ? getAddress(arcRouterAddr.toLowerCase()) : tokenMessenger;
 
   const allowanceData = encodeFunctionData({ abi: ALLOWANCE_ABI, functionName: "allowance", args: [address, spenderTarget] });

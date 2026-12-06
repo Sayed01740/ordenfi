@@ -82,6 +82,22 @@ export function getOrdenFiRouterAddress(isMainnet: boolean = IS_ARC_MAINNET): Ad
   return trimmed && isAddress(trimmed) ? (trimmed as Address) : undefined;
 }
 
+export function getOrdenFiRouterAddressForChain(chainId: number): Address | undefined {
+  if (chainId === 5042) return getOrdenFiRouterAddress(true);
+  if (chainId === 5042002) return getOrdenFiRouterAddress(false);
+
+  const byChain: Record<number, string | undefined> = {
+    8453:
+      process.env.NEXT_PUBLIC_ORDENFI_BASE_ROUTER_ADDRESS ||
+      "0xf25757227337130fb33a70a31affd782ffa44f6d",
+    42161: process.env.NEXT_PUBLIC_ORDENFI_ARBITRUM_ROUTER_ADDRESS,
+    10: process.env.NEXT_PUBLIC_ORDENFI_OPTIMISM_ROUTER_ADDRESS,
+    137: process.env.NEXT_PUBLIC_ORDENFI_POLYGON_ROUTER_ADDRESS,
+  };
+  const trimmed = byChain[chainId]?.trim();
+  return trimmed && isAddress(trimmed) ? (trimmed as Address) : undefined;
+}
+
 export function encodeRouterSendNative(recipient: Address, tag = "ordenfi.xyz:send"): Hex {
   return encodeFunctionData({
     abi: ORDENFI_ROUTER_ABI,

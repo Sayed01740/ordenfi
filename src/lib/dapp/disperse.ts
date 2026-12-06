@@ -18,6 +18,7 @@ import {
 } from "viem";
 import { explorerTxUrl, getArcNetworkMeta } from "@/lib/arc-chain";
 import { arcPublicClient, encodeApprove, readAllowance } from "@/lib/dapp/erc20";
+import { estimateGasWithBuffer } from "@/lib/dapp/gas";
 import {
   getDisperseAddress,
   isAddress,
@@ -50,8 +51,7 @@ const DISPERSE_ABI = [
   },
 ] as const;
 
-const APPROVE_GAS = 90_000n;
-// Conservative: base overhead + per-recipient transferFrom cost.
+// Conservative fallback: base overhead + per-recipient transferFrom cost.
 function disperseGas(count: number): bigint {
   return 120_000n + 48_000n * BigInt(count);
 }
@@ -167,6 +167,7 @@ export async function runBatchDisperse(params: {
   const allowance = await readAllowance(params.token.address, from, spender, meta.isMainnet);
   if (allowance < total) {
     try {
+      const approveData = encodeApprove(spender);
       approvalTxHash = String(
         await provider.request({
           method: "eth_sendTransaction",
@@ -174,8 +175,12 @@ export async function runBatchDisperse(params: {
             {
               from,
               to: params.token.address,
-              data: encodeApprove(spender),
-              gas: `0x${APPROVE_GAS.toString(16)}`,
+              data: approveData,
+              gas: await estimateGasWithBuffer(
+                provider,
+                { from, to: params.token.address, data: approveData, value: "0x0" },
+                65_000n,
+              ),
               value: "0x0",
             },
           ],
@@ -213,7 +218,11 @@ export async function runBatchDisperse(params: {
             from,
             to: spender,
             data,
-            gas: `0x${disperseGas(recipients.length).toString(16)}`,
+            gas: await estimateGasWithBuffer(
+              provider,
+              { from, to: spender, data, value: "0x0" },
+              disperseGas(recipients.length),
+            ),
             value: "0x0",
           },
         ],

@@ -34,6 +34,7 @@ import {
   getOrdenFiRouterAddress,
 } from "@/lib/dapp/router";
 import { encodeApprove, readAllowance, readErc20BalanceRaw } from "@/lib/dapp/erc20";
+import { estimateGasWithBuffer } from "@/lib/dapp/gas";
 import { getToken } from "@/lib/dapp/tokens";
 
 export async function getLiveWalletContext(): Promise<{
@@ -228,21 +229,27 @@ export async function liveSendUsdcOnArc(params: {
   }
   try {
     const routerAddr = getOrdenFiRouterAddress(meta.isMainnet);
-    const txPayload: Record<string, string> = routerAddr
+    const routerData = routerAddr ? encodeRouterSendNative(to, "ordenfi.xyz:send") : undefined;
+    const valueHex = `0x${nativeWei.toString(16)}`;
+    const txPayload: Record<string, string> = routerAddr && routerData
       ? {
           from,
           to: routerAddr,
           chainId: meta.chainIdHex,
-          gas: "0x15f90", // 90,000 gas for OrdenFiRouter.sendNative + event
-          value: `0x${nativeWei.toString(16)}`,
-          data: encodeRouterSendNative(to, "ordenfi.xyz:send"),
+          gas: await estimateGasWithBuffer(
+            provider,
+            { from, to: routerAddr, value: valueHex, data: routerData },
+            75_000n,
+          ),
+          value: valueHex,
+          data: routerData,
         }
       : {
           from,
           to,
           chainId: meta.chainIdHex,
           gas: "0x5208", // 21,000 standard transfer gas
-          value: `0x${nativeWei.toString(16)}`,
+          value: valueHex,
         };
     hash = String(
       await provider.request({
@@ -445,6 +452,7 @@ export async function liveSendErc20OnArc(params: {
         }
       }
 
+      const erc20RouterData = encodeRouterSendERC20(token.address, to, amountUnits, "ordenfi.xyz:send");
       hash = String(
         await provider.request({
           method: "eth_sendTransaction",
@@ -453,9 +461,13 @@ export async function liveSendErc20OnArc(params: {
               from,
               to: routerAddr,
               chainId: meta.chainIdHex,
-              gas: "0x249f0", // 150,000 gas for OrdenFiRouter.sendERC20 + event
+              gas: await estimateGasWithBuffer(
+                provider,
+                { from, to: routerAddr, value: "0x0", data: erc20RouterData },
+                110_000n,
+              ),
               value: "0x0",
-              data: encodeRouterSendERC20(token.address, to, amountUnits, "ordenfi.xyz:send"),
+              data: erc20RouterData,
             },
           ],
         }),

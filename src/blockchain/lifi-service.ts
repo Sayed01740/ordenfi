@@ -12,6 +12,7 @@ import type { ChainId, TransactionRecord, TxStep } from "@/types";
 import { getCctpConfig } from "@/lib/cctp-chains";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
+import { estimateGasWithBuffer } from "@/lib/dapp/gas";
 import {
   ORDENFI_ROUTER_ABI,
   encodeRouterExecuteSwap,
@@ -450,9 +451,16 @@ export async function runLifiBridgeOrSwapFlow(params: {
         tag: "ordenfi.xyz:swap:lifi",
       })
     : txReq.data!;
-  const txGas = txReq.gasLimit
-    ? `0x${(BigInt(txReq.gasLimit) + (useOrdenFiRouter ? 80_000n : 0n)).toString(16)}`
-    : undefined;
+  const txGas = await estimateGasWithBuffer(
+    provider,
+    {
+      from: sender,
+      to: txTo,
+      data: txData,
+      value: `0x${rawVal.toString(16)}`,
+    },
+    txReq.gasLimit ? BigInt(txReq.gasLimit) : 480_000n,
+  );
   const txHash = (await provider.request({
     method: "eth_sendTransaction",
     params: [

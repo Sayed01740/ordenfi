@@ -13,6 +13,7 @@ import type { ChainId, TransactionRecord, TxStep } from "@/types";
 import { getCctpConfig } from "@/lib/cctp-chains";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { arcPublicClient } from "@/lib/dapp/erc20";
+import { estimateGasWithBuffer } from "@/lib/dapp/gas";
 import { encodeRouterBridgeCCTP, getOrdenFiRouterAddressForChain } from "@/lib/dapp/router";
 import { uid, shortenAddress } from "@/lib/utils";
 import { getInjectedProvider, getChainId, switchToChainId, EVM_CHAIN_PARAMS } from "@/sdk/wallet-adapter";
@@ -236,7 +237,11 @@ async function sendTx(provider: Eip1193, from: string, to: string, data: string,
   } catch {}
   const txPayload: Record<string, unknown> = { from, to, data };
   if (chainId === 5042002 || chainId === 5042) {
-    txPayload.gas = stage.includes("burn") ? "0x7a120" : "0x30d40";
+    txPayload.gas = await estimateGasWithBuffer(
+      provider,
+      { from, to, data },
+      stage.includes("burn") ? 200_000n : 80_000n,
+    );
   }
   const hash = String(await rpc(provider, "eth_sendTransaction", [txPayload]));
   recordBridgeDebug(`${stage}.submitted`, { txHash: hash }, debugId, `${stage} submitted`, { method: "eth_sendTransaction" });

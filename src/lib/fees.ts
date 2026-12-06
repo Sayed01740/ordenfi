@@ -21,9 +21,11 @@ export type FeeQuote = {
   tip: string;
 };
 
-const ARC_BASE_GAS = 0.04; // illustrative Arc testnet avg messaging
-const BRIDGE_PROTOCOL = 0.08;
-const SWAP_PROTOCOL = 0.05;
+const ARC_BASE_GAS = 0.002; // Measured Arc Mainnet OrdenFiRouter.sendNative (~0.0019 USDC)
+const ARC_BRIDGE_GAS = 0.005; // Measured Arc Mainnet OrdenFiRouter.bridgeCCTP (~0.0050 USDC)
+const ARC_SWAP_GAS = 0.013; // Measured Arc Mainnet OrdenFiRouter.executeSwap (~0.0131 USDC)
+const BRIDGE_PROTOCOL = 0.0186; // Circle Forwarding Service med-tier relayer fee (~0.0186 USDC)
+const SWAP_PROTOCOL = 0.0;
 const SEND_PROTOCOL = 0.0;
 const X402_BASE = 0.001;
 
@@ -82,8 +84,8 @@ export function quoteBridgeFee(amount?: string, mode: "fast-direct" | "auto-rela
   }
 
   // Auto-Relayer Mode (Option 2)
-  const gas = ARC_BASE_GAS;
-  const protocol = BRIDGE_PROTOCOL + (n > 0 ? Math.min(n * 0.0001, 0.05) : 0);
+  const gas = ARC_BRIDGE_GAS;
+  const protocol = BRIDGE_PROTOCOL + (n > 0 ? n * 0.0000325 : 0);
   const total = gas + protocol;
   return {
     totalUsdc: total,
@@ -106,19 +108,18 @@ export function quoteBridgeFee(amount?: string, mode: "fast-direct" | "auto-rela
 }
 
 export function quoteSwapFee(amount?: string): FeeQuote {
-  const n = Math.max(0, Number(amount) || 0);
-  const gas = ARC_BASE_GAS;
-  const protocol = SWAP_PROTOCOL + (n > 0 ? Math.min(n * 0.0002, 0.08) : 0);
+  const _n = Math.max(0, Number(amount) || 0);
+  const gas = ARC_SWAP_GAS;
+  const protocol = SWAP_PROTOCOL;
   const total = gas + protocol;
   return {
     totalUsdc: total,
     currency: "USDC",
     lineItems: [
-      { id: "fx", label: "Stablecoin FX / liquidity", amountUsdc: protocol },
       { id: "gas", label: "Network gas (USDC)", amountUsdc: gas },
     ],
     headline: formatUsdc(total),
-    tip: "USDC ↔ EURC with transparent, USDC-denominated fees.",
+    tip: "0% OrdenFi fee — only Arc network gas applies.",
   };
 }
 
@@ -142,19 +143,19 @@ export function quoteX402Fee(tool = "risk_oracle"): FeeQuote {
 
 export function quotePayrollBatchFee(recipientCount: number): FeeQuote {
   const count = Math.max(1, recipientCount);
-  const gas = ARC_BASE_GAS * count;
+  const gas = count === 1 ? ARC_BASE_GAS : 0.002 + count * 0.0008;
   return {
     totalUsdc: gas,
     currency: "USDC",
     lineItems: [
       {
         id: "batch_gas",
-        label: `Batch gas × ${count} payouts`,
+        label: count === 1 ? "Network gas (USDC)" : `Single-sig batch gas × ${count} payouts`,
         amountUsdc: gas,
       },
     ],
     headline: formatUsdc(gas),
-    tip: "Estimated USDC gas for the full batch. Your wallet shows the fee for each transfer.",
+    tip: "Estimated Arc USDC gas for the batch via OrdenFiDisperse.",
   };
 }
 

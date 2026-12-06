@@ -4,6 +4,7 @@ import { listTransactions, persistTransaction } from "@/lib/tx-store";
 import { persistTxSchema } from "@/lib/validation";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isDbConfigured } from "@/lib/db";
+import { isD1TxStoreConfigured, listTransactionsFromD1, persistTransactionToD1 } from "@/lib/d1-tx-store";
 import { redactTransactionForClient } from "@/lib/public-api";
 import type { TransactionRecord } from "@/types";
 import { z } from "zod";
@@ -67,6 +68,18 @@ export async function GET(req: Request) {
   }
 
   if (!isDbConfigured()) {
+    if (isD1TxStoreConfigured()) {
+      const transactions = await listTransactionsFromD1({
+        walletAddress: queryAddress || user.address,
+        limit: 50,
+      });
+      return NextResponse.json({
+        transactions: transactions.map((t) =>
+          redactTransactionForClient(t as unknown as Record<string, unknown>),
+        ),
+        source: "cloudflare_d1",
+      });
+    }
     return NextResponse.json({
       transactions: [],
       source: "client_storage",
@@ -145,6 +158,31 @@ export async function POST(req: Request) {
   }
 
   if (!isDbConfigured()) {
+    if (isD1TxStoreConfigured()) {
+      const saved = await persistTransactionToD1(
+        {
+          id: d.clientId || `tx_${Date.now()}`,
+          type: d.type,
+          status: d.status as TransactionRecord["status"],
+          amount: d.amount,
+          token: d.token,
+          tokenOut: d.tokenOut,
+          fromChain: d.fromChain as TransactionRecord["fromChain"],
+          toChain: d.toChain as TransactionRecord["toChain"],
+          recipient: d.recipient,
+          recipientLabel: d.recipientLabel,
+          feeUsd: d.feeUsd,
+          txHash: d.txHash,
+          explorerUrl: d.explorerUrl,
+          executionMode: d.executionMode || "live",
+          message: d.message,
+          steps,
+          createdAt: new Date().toISOString(),
+        },
+        walletAddress,
+      );
+      return NextResponse.json({ ok: true, saved, source: "cloudflare_d1" });
+    }
     return NextResponse.json({ ok: true, saved: false, source: "client_storage" });
   }
 

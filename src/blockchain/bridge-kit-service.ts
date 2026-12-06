@@ -42,7 +42,7 @@ const USDC_DECIMALS = 6;
 
 type Eip1193 = { request(args: { method: string; params?: unknown[] | Record<string, unknown> }): Promise<unknown> };
 type FeeRow = { finalityThreshold?: number; minimumFee?: number; forwardFee?: { low?: number; med?: number; high?: number } };
-type IrisMessage = { status?: string; forwardTxHash?: string; eventNonce?: string; transactionHash?: string; attestation?: string; forwardState?: string };
+type IrisMessage = { status?: string; forwardTxHash?: string; eventNonce?: string; transactionHash?: string; attestation?: string; forwardState?: string; delayReason?: string };
 type IrisTransient = { __transient: true; status: number; body: unknown };
 
 const BALANCE_ABI = [{ type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ name: "account", type: "address" }], outputs: [{ name: "", type: "uint256" }] }] as const;
@@ -179,10 +179,18 @@ async function irisGet(path: string, options: { allowTransient?: boolean; isSand
 async function getFees(
   sourceDomain: number,
   destinationDomain: number,
+  transferAmount: bigint,
   debugId: string,
   isSandbox = false,
   mode: "fast-direct" | "auto-relayer" = "fast-direct",
 ) {
+  const computeProtocolFee = (minimumFeeBps: number | undefined): bigint => {
+    const bpsScaled = BigInt(Math.ceil(Math.max(0, Number(minimumFeeBps || 0)) * 100));
+    if (bpsScaled === 0n || transferAmount === 0n) return 0n;
+    // minimumFee is in basis points (1 bps = 1/10,000); bpsScaled is bps * 100, so divide by 1,000,000 rounding up.
+    return (transferAmount * bpsScaled + 999_999n) / 1_000_000n;
+  };
+
   if (mode === "fast-direct") {
     // Option 1: Fast Direct CCTP (0.00 USDC relayer fee · User self-mints on destination)
     recordBridgeDebug("cctp.fees.request", { sourceDomain, destinationDomain, forward: false, isSandbox, mode }, debugId, "Requesting direct CCTP burn fee (no forwarder)");
@@ -196,27 +204,26 @@ async function getFees(
     const rows: FeeRow[] = Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : [];
     const selected = rows.find((row) => Number(row.finalityThreshold) === 1000) || rows[0] || { finalityThreshold: 1000, minimumFee: 0 };
     const forwardFee = 0n; // Zero relayer fee!
-    const protocolFee = BigInt(Math.ceil(Number(selected.minimumFee || 0) * 100));
+    const protocolFee = computeProtocolFee(selected.minimumFee);
     const maxFee = protocolFee;
     const finalityThreshold = Number(selected.finalityThreshold || 1000);
     recordBridgeDebug("cctp.fees.response", { selected, forwardFee: "0", protocolFee: protocolFee.toString(), maxFee: maxFee.toString(), finalityThreshold, mode: "fast-direct" }, debugId, "Circle direct CCTP fee received (0.00 USDC bridge fee)");
     return { forwardFee, protocolFee, maxFee, finalityThreshold, mode };
   }
 
-  // Option 2: Auto-Relayer Mode (Use 'low' fee tier for minimal gasless destination mint fee)
-  recordBridgeDebug("cctp.fees.request", { sourceDomain, destinationDomain, forward: true, isSandbox, mode }, debugId, "Requesting Circle forwarding fee with lowest tier");
+  // Option 2: Auto-Relayer Mode (Use 'med' fee tier so fast finality & gasless forwarding don't hit insufficient_fee)
+  recordBridgeDebug("cctp.fees.request", { sourceDomain, destinationDomain, forward: true, isSandbox, mode }, debugId, "Requesting Circle forwarding fee (med tier)");
   const response = await irisGet(`/v2/burn/USDC/fees/${sourceDomain}/${destinationDomain}?forward=true`, { isSandbox });
   const rows: FeeRow[] = Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : [];
   if (!rows.length) throw new Error(`Circle returned no forwarding fee quote for ${sourceDomain} → ${destinationDomain}.`);
   const selected = rows.find((row) => Number(row.finalityThreshold) === 1000) || rows[0];
-  // Option 2: prefer lowest fee tier ('low') first, then med, then high
-  const forwardFeeValue = selected.forwardFee?.low ?? selected.forwardFee?.med ?? selected.forwardFee?.high;
+  const forwardFeeValue = selected.forwardFee?.med ?? selected.forwardFee?.high ?? selected.forwardFee?.low;
   if (forwardFeeValue == null) throw new Error("Circle fee response did not include forwardFee.");
   const forwardFee = BigInt(Math.ceil(Number(forwardFeeValue)));
-  const protocolFee = BigInt(Math.ceil(Number(selected.minimumFee || 0) * 100));
+  const protocolFee = computeProtocolFee(selected.minimumFee);
   const maxFee = forwardFee + protocolFee;
   const finalityThreshold = Number(selected.finalityThreshold || 1000);
-  recordBridgeDebug("cctp.fees.response", { selected, forwardFee: forwardFee.toString(), protocolFee: protocolFee.toString(), maxFee: maxFee.toString(), finalityThreshold, mode: "auto-relayer", tier: "low" }, debugId, "Circle forwarding fee received (low tier)");
+  recordBridgeDebug("cctp.fees.response", { selected, forwardFee: forwardFee.toString(), protocolFee: protocolFee.toString(), maxFee: maxFee.toString(), finalityThreshold, mode: "auto-relayer", tier: "med" }, debugId, "Circle forwarding fee received (med tier)");
   return { forwardFee, protocolFee, maxFee, finalityThreshold, mode };
 }
 
@@ -272,11 +279,26 @@ async function waitForwardedMint(
     const message = messages.find((candidate) => String(candidate?.transactionHash || "").toLowerCase() === burnTx.toLowerCase()) || messages[0];
     recordBridgeDebug("cctp.iris.poll.response", { attempt, messageCount: messages.length, status: message?.status, forwardState: message?.forwardState, forwardTxHash: message?.forwardTxHash, eventNonce: message?.eventNonce, transactionHash: message?.transactionHash, hasAttestation: Boolean(message?.attestation) }, debugId, `Circle Iris poll ${attempt}/${IRIS_MAX_POLLS}`);
 
-    if (message?.attestation && !message?.forwardTxHash) {
+    const hasRealAttestation =
+      typeof message?.attestation === "string" &&
+      message.attestation.startsWith("0x") &&
+      message.attestation !== "PENDING";
+
+    if (hasRealAttestation && !message?.forwardTxHash) {
       notifyBridgeStep(txId, "ATTESTATION_RECEIVED", {
         approvalTxHash: approvalTx,
         burnTxHash: burnTx,
         message: "Attestation received. Waiting for Circle relayer to mint on destination...",
+      });
+    } else if (!hasRealAttestation && !message?.forwardTxHash) {
+      const delayNote =
+        message?.delayReason === "insufficient_fee"
+          ? "Circle is waiting for standard source finality (~15–20 min) before minting..."
+          : `Waiting for Circle Iris attestation (${attempt}/${IRIS_MAX_POLLS})...`;
+      notifyBridgeStep(txId, "ATTESTATION_PENDING", {
+        approvalTxHash: approvalTx,
+        burnTxHash: burnTx,
+        message: delayNote,
       });
     }
 
@@ -310,8 +332,11 @@ async function waitForwardedMint(
       continue;
     }
 
-    if (message?.status && /failed|error|rejected/i.test(message.status)) {
-      throw new Error(`Circle Iris reported permanent forwarding status ${message.status}.`);
+    if (
+      (message?.status && /failed|error|rejected/i.test(message.status)) ||
+      (message?.forwardState && /failed|error|rejected/i.test(message.forwardState))
+    ) {
+      throw new Error(`Circle Iris reported permanent forwarding status ${message.forwardState || message.status}.`);
     }
     await sleep(IRIS_POLL_MS);
   }
@@ -453,7 +478,7 @@ async function runBridgeKitFlowInternal(
   recordBridgeDebug("cctp.flow.start", { amount: params.amount, source: params.fromChain, destination: params.toChain, sourceDomain: source.domain, destinationDomain: destination.domain, wallet: address, recipient, isSandbox, bridgeMode }, debugId, `Starting Circle CCTP v2 flow (${bridgeMode})`);
 
   const transferAmount = toUnits(params.amount);
-  const fees = await getFees(source.domain, destination.domain, debugId, isSandbox, bridgeMode);
+  const fees = await getFees(source.domain, destination.domain, transferAmount, debugId, isSandbox, bridgeMode);
   const totalAmount = transferAmount + fees.maxFee;
   recordBridgeDebug("cctp.amounts.calculated", { transferAmount: transferAmount.toString(), forwardFee: fees.forwardFee.toString(), protocolFee: fees.protocolFee.toString(), maxFee: fees.maxFee.toString(), totalAmount: totalAmount.toString(), bridgeMode }, debugId, "Calculated transfer amount and fees");
 

@@ -26,10 +26,11 @@ Your stablecoins on Arc, all in one flow. Live on **Arc Mainnet** (`5042`) and *
 
 | Feature | What it does |
 |---|---|
-| **Swap** | **Arc Mainnet:** Uniswap V3 + Permit2 & Universal Router v2.1.2 (`/api/uniswap/quote`, `/api/uniswap/swap`), or **LI.FI Aggregator** (42+ Arc tokens). **Arc Testnet:** Live ApexiSwap DEX (`0x437b1aBf6e5a69548849b15EC35f83A73Fa1E28F`) or LI.FI |
-| **Send** | Native Arc USDC transfers (21,000 gas, 18-decimal native frame / 6-decimal ERC-20 precompile `0x3600...0000`) |
+| **Swap** | **Arc Mainnet:** **LI.FI Aggregator** (default, 42+ Arc tokens, routed via `OrdenFiRouter.executeSwap`) or **Uniswap V3 + Permit2** (`/api/uniswap/quote`, `/api/uniswap/swap`). **Arc Testnet:** Live ApexiSwap DEX (`0x437b1aBf6e5a69548849b15EC35f83A73Fa1E28F`) or LI.FI |
+| **Send** | Native Arc **USDC** (`OrdenFiRouter.sendNative`) and **EURC** (`OrdenFiRouter.sendERC20`) transfers with on-chain `OrdenFiAction` attribution |
 | **Batch Payments** | Pay up to 200 recipients in 1 wallet signature via `OrdenFiDisperse` on Arc Mainnet & Testnet |
-| **Bridge (Circle CCTP v2)** | Native USDC burn-and-mint with **Manual mint** (0.00 Circle fee) or **Automatic mint** (Circle Forwarding Service), plus `EURC`, `cirBTC`, `wETH` via CCTPx and automatic recovery |
+| **Escrow** | On-chain USDC & EURC task escrow (`OrdenFiEscrow`) with deliverable proof submission, payment release, expiration refunds, and dispute arbitration |
+| **Bridge (Circle CCTP v2)** | Native USDC burn-and-mint routed via `OrdenFiRouter.bridgeCCTP` on Arc & Base with **Manual mint** or **Automatic mint** (Circle Forwarding Service), plus `EURC`, `cirBTC`, `wETH` via CCTPx and automatic recovery |
 | **Bridge (LI.FI Route)** | Cross-chain & cross-token routing onto or off Arc via `/api/lifi/quote`, `/api/lifi/tokens`, and `/api/lifi/status` |
 | **Auto-Pilot Vault** | 1-click Circle Developer-Controlled EOA Vault linked to the user's main wallet `refId` across Arc, Base, Arbitrum, Optimism, and Ethereum |
 | **Buy USDC** | Server-minted Circle Fiat Onramp sessions (`@circle-fin/app-kit/server`) |
@@ -46,9 +47,16 @@ All OrdenFi contracts are compiled with Solidity `0.8.24` (`Cancun` EVM, 200 opt
 
 | Contract | Mainnet Address | Deployment Tx | Explorer |
 | :--- | :--- | :--- | :--- |
+| **OrdenFiRouter** | `0x11a77a75f468e57fa8c009f54764e389b4f3fe32` | [`0x6ad4ef...`](https://explorer.arc.io/tx/0x6ad4ef3fbfa9cf104514c3db41d665475b9f9f20e31729d82596a5d495b2d795) | [View on Explorer](https://explorer.arc.io/address/0x11a77a75f468e57fa8c009f54764e389b4f3fe32) |
 | **OrdenFiRegistry** | `0x06B16942e9bcE49b38281704eDBeE4CAE28FD884` | [`0xb864ca...`](https://explorer.arc.io/tx/0xb864ca803b70a7de7be681d97506d6f35eb6c879f7e51a6c5d5c044163e212d4) | [View on Explorer](https://explorer.arc.io/address/0x06B16942e9bcE49b38281704eDBeE4CAE28FD884) |
 | **OrdenFiEscrow** | `0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F` | [`0x4f558f...`](https://explorer.arc.io/tx/0x4f558fa13e2e32e90b67337541dec037be7ce790ae23d23a72624d0eb0767159) | [View on Explorer](https://explorer.arc.io/address/0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F) |
 | **OrdenFiDisperse** | `0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0` | [`0xc52253...`](https://explorer.arc.io/tx/0xc52253a06511c969b54b440b9d1c8b04b6357a08acc3a45ff2217b842d5b6dc0) | [View on Explorer](https://explorer.arc.io/address/0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0) |
+
+### Base Mainnet (`8453`)
+
+| Contract | Base Address | Deployment Tx | Explorer |
+| :--- | :--- | :--- | :--- |
+| **OrdenFiRouter** | `0xf25757227337130fb33a70a31affd782ffa44f6d` | [`0x9be601...`](https://basescan.org/tx/0x9be6011d4e3380f98fe1cd3b6b84aa4eda8627e2774dbcf5e54e84e44630bb16) | [View on BaseScan](https://basescan.org/address/0xf25757227337130fb33a70a31affd782ffa44f6d) |
 
 ### Arc Testnet (`5042002`)
 
@@ -75,7 +83,7 @@ All OrdenFi contracts are compiled with Solidity `0.8.24` (`Cancun` EVM, 200 opt
 * **Frontend & Web3**: Next.js 15.5, React 19, Tailwind CSS 4, Viem 2.x, EIP-1193 wallet adapters, SIWE
 * **Smart Contracts**: Solidity `0.8.24`, Foundry (`forge`, `cast`)
 * **AI**: Kona AI (`BAZAARLINK_*` / OpenAI-compatible & Anthropic tool-calling)
-* **Database & Infra**: PostgreSQL / Prisma ORM, Cloudflare D1 quote session store, Vercel
+* **Database & Infra**: Cloudflare D1 (quote session replay guard & transaction history), PostgreSQL / Prisma ORM, Vercel
 
 ---
 

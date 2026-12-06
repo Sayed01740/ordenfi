@@ -2,7 +2,7 @@
 
 ## Permanent public URL
 
-**https://ordenfi.vercel.app**
+**https://ordenfi.xyz** (Vercel production: `https://ordenfi.vercel.app`)
 
 - Hosted on Vercel (production)
 - Project: `sayeds-projects-e086c1e7/ordenfi`
@@ -52,6 +52,6 @@ npm run start
 
 ## Note on database
 
-Serverless SQLite is **not durable**. For SIWE sessions / tx history in production, switch Prisma to **PostgreSQL** (Neon/Supabase) and update `DATABASE_URL`.
+Serverless SQLite is **not durable**. In production, OrdenFi supports **Cloudflare D1** (`ORDENFI_QUOTE_SESSION_STORE_URL` / `AGFUSION_QUOTE_SESSION_STORE_URL` via `workers/quote-session-store`) for quote session replay protection and persistent transaction history (`ordenfi_transactions`), or **PostgreSQL** (`POSTGRES_PRISMA_URL` / `POSTGRES_URL`).
 
 Wallet send/bridge on Arc still works client-side without a durable DB.

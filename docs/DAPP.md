@@ -1,16 +1,17 @@
 # Ordenfi stablecoin workspace
 
-The homepage (`/`) opens one unified workspace: Swap, Send, Bridge, Receive, Batch Payments, and More on the left, with the transaction assistant on the right and activity below. Swap opens by default. Mobile stacks actions before the assistant. `/dashboard` renders the same shared component for existing bookmarks and payment links. Network availability follows the current wallet and application configuration.
+The homepage (`/`) opens one unified workspace: Swap, Send, Bridge, Receive, Batch Payments, Escrow, and More on the left, with the transaction assistant on the right and activity below. Swap opens by default. Mobile stacks actions before the assistant. `/dashboard` renders the same shared component for existing bookmarks and payment links. Network availability follows the current wallet and application configuration.
 
-Receive generates QR codes locally and binds payment links to the receiving address and Arc network. Batch Payments sends sequentially with one signature per recipient, stops on unconfirmed or failed transfers, and retains the attempted batch while navigating actions. It does not use the optional disperse contract described below. Recovery appears inside Bridge when an eligible failed transfer exists. More contains Onramp, a local heuristic risk estimate (paid access disabled), and Unified Balance.
+Receive generates QR codes locally and binds payment links to the receiving address and Arc network. Batch Payments uses `OrdenFiDisperse` for single-signature multi-recipient payouts (falling back to sequential `OrdenFiRouter` sends for 1 recipient or unconfigured networks). Escrow lets clients fund USDC/EURC tasks on `OrdenFiEscrow`, agents submit proofs, and clients release, refund, or dispute. Recovery appears inside Bridge when an eligible failed transfer exists.
 
 | Tab | What it does | Underlying path |
 |-----|--------------|-----------------|
-| **Swap** | Quote + swap between stablecoins | Live Arc Uniswap-V2 router (`getArcDexSwapQuote` → `executeSwap`) |
-| **Send** | Single ERC-20 transfer | `sendArcToken` (canonical `transfer`, explicit gas) |
-| **Bridge** | Cross-chain USDC (Arc ↔ Base Sepolia) | Circle CCTP (`executeBridge`) |
+| **Swap** | Quote + swap between stablecoins & Arc tokens | **LI.FI Aggregator** (default, via `OrdenFiRouter.executeSwap`) or **Uniswap V3 + Permit2** (`Arc Mainnet`) / **ApexiSwap** (`Arc Testnet`) |
+| **Send** | Single USDC or EURC transfer | `liveSendUsdcOnArc` (`OrdenFiRouter.sendNative`) & `liveSendErc20OnArc` (`OrdenFiRouter.sendERC20`) |
+| **Bridge** | Cross-chain USDC & stablecoins (Arc ↔ Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche) | Circle CCTP v2 (routed via `OrdenFiRouter.bridgeCCTP` on Arc & Base), LI.FI, or CCTPx |
 | **Receive** | Create a USDC request | Local SVG QR + validated network-bound payment link |
-| **Batch Payments** | Pay many recipients | `executeSend` sequentially; one signature per recipient |
+| **Batch Payments** | Pay many recipients | `runBatchDisperse` (`OrdenFiDisperse.disperseToken`) in 1 signature; single-recipient fallback via `OrdenFiRouter` |
+| **Escrow** | Trustless task & milestone escrow | `OrdenFiEscrow` (`createTaskNative`, `createTask`, `submitProof`, `releasePayment`, `disputeTask`, `refundExpired`) |
 
 `/welcome` is a compatibility alias for the homepage. The former `OrdenFiDapp` and `StreamlinedHero` components are retained as unused source; the current page renders `OperationsWorkspace`.
 

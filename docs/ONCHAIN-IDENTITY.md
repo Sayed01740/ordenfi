@@ -1,14 +1,24 @@
-# OrdenFi — On-chain contracts & project identity (Arc Testnet)
+# OrdenFi — On-chain contracts & project identity
 
-## Important honesty
+## Overview
 
-**OrdenFi does not currently deploy its own app-specific Solidity contracts.**  
-It is a **live app** that uses **Arc + Circle official contracts** (USDC, EURC, CCTP, App Kit bridge adapter, ERC-8004 registries).
+OrdenFi deploys its own verified non-custodial smart contracts on **Arc Mainnet (`5042`)**, **Base Mainnet (`8453`)**, and **Arc Testnet (`5042002`)**, while settling stablecoin swaps, cross-chain transfers, and agent identity on official **Arc + Circle** infrastructure (USDC, EURC, CCTP v2, App Kit, and ERC-8004 registries).
 
-Your **project blockchain identity** is:
+### Deployed OrdenFi Contracts
 
-1. **Owner wallet** = the Arc Testnet address you use to build/fund/demo (from Rabby)  
-2. **Optional ERC-8004 agent NFT** = register OrdenFi agent on Arc IdentityRegistry (see below)
+| Contract | Network | Address | Purpose |
+| :--- | :--- | :--- | :--- |
+| **OrdenFiRouter** | Arc Mainnet (`5042`) | `0x11a77a75f468e57fa8c009f54764e389b4f3fe32` | Non-custodial Send (`USDC`/`EURC`), LI.FI Swap, and outbound CCTP v2 Bridge with `OrdenFiAction` events |
+| **OrdenFiRouter** | Base Mainnet (`8453`) | `0xf25757227337130fb33a70a31affd782ffa44f6d` | Outbound Base → Arc CCTP v2 Bridge attribution via `OrdenFiAction` |
+| **OrdenFiDisperse** | Arc Mainnet (`5042`) | `0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0` | Single-signature batch stablecoin payroll |
+| **OrdenFiEscrow** | Arc Mainnet (`5042`) | `0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F` | Trustless milestone/task escrow for USDC & EURC |
+| **OrdenFiRegistry** | Arc Mainnet (`5042`) | `0x06B16942e9bcE49b38281704eDBeE4CAE28FD884` | On-chain project & agent metadata anchor |
+
+Your **project blockchain identity** is anchored by:
+
+1. **Owner / deployer wallet:** `0xB00f41172c23d31571a3bE850AA0e81e58Ab8828`
+2. **Verified OrdenFi contracts** listed above (`docs/DEPLOYED.md`)
+3. **Optional ERC-8004 agent NFT** on Arc `IdentityRegistry` (see below)
 
 ---
 

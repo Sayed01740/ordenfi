@@ -234,14 +234,9 @@ export default function AnalyticsPage() {
                 </div>
                 <div className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
                   {protocolLoading && !protocolVolume
-                    ? "Loading on-chain logs…"
+                    ? "Loading…"
                     : `${formatUsdc(protocolVolume?.totalUsdc ?? 0)} USDC`}
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {protocolVolume
-                    ? `${protocolVolume.totalEvents} OrdenFiAction events on-chain (${protocolVolume.usdcEvents} USDC-denominated) · Block #${protocolVolume.lastScannedBlock.toLocaleString()}`
-                    : "Reading verified OrdenFiAction events from Arc Mainnet"}
-                </p>
               </div>
               {protocolVolume && (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -4,6 +4,7 @@
 
 import {
   createPublicClient,
+  decodeFunctionData,
   encodeFunctionData,
   formatUnits,
   http,
@@ -29,6 +30,7 @@ import type { TransactionRecord, TxStep } from "@/types";
 import { uid } from "@/lib/utils";
 import { isValidTxHash } from "@/lib/tx-verify";
 import {
+  ORDENFI_ROUTER_ABI,
   encodeRouterSendERC20,
   encodeRouterSendNative,
   getOrdenFiRouterAddress,
@@ -113,10 +115,34 @@ export async function matchesNativeArcTransfer(payment: {
   });
   try {
     const mined = await client.getTransaction({ hash: payment.hash as `0x${string}` });
-    return mined.hash === payment.hash && mined.blockHash === payment.blockHash &&
-      mined.from.toLowerCase() === payment.from.toLowerCase() &&
-      mined.to?.toLowerCase() === payment.to.toLowerCase() &&
-      mined.value === parseUnits(payment.amount, ARC_NATIVE_DECIMALS) && mined.input === "0x";
+    if (
+      mined.hash !== payment.hash ||
+      mined.blockHash !== payment.blockHash ||
+      mined.from.toLowerCase() !== payment.from.toLowerCase() ||
+      mined.value !== parseUnits(payment.amount, ARC_NATIVE_DECIMALS)
+    ) {
+      return false;
+    }
+
+    const toLower = mined.to?.toLowerCase();
+    const expectedRecipient = payment.to.toLowerCase();
+
+    if (toLower === expectedRecipient && mined.input === "0x") {
+      return true;
+    }
+
+    const routerAddr = getOrdenFiRouterAddress(isMainnet);
+    if (routerAddr && toLower === routerAddr.toLowerCase() && mined.input !== "0x") {
+      const decoded = decodeFunctionData({
+        abi: ORDENFI_ROUTER_ABI,
+        data: mined.input,
+      });
+      if (decoded.functionName === "sendNative" && Array.isArray(decoded.args) && decoded.args[0]) {
+        return String(decoded.args[0]).toLowerCase() === expectedRecipient;
+      }
+    }
+
+    return false;
   } catch {
     return false;
   }

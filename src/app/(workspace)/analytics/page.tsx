@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePilotStore } from "@/store/pilot-store";
-import { formatUsd } from "@/lib/utils";
+import { formatUsd, shortenAddress } from "@/lib/utils";
+import type { ProtocolVolumeSummary } from "@/lib/protocol-volume";
 import type { TransactionRecord } from "@/types";
 
 const ChartFallback = () => (
@@ -93,6 +94,8 @@ function isSuccessTx(t: TransactionRecord): boolean {
 
 export default function AnalyticsPage() {
   const { balances, transactions, hydrate, walletAddress, loadServerTransactions, loadDemoTransactions, refreshBalances } = usePilotStore();
+  const [protocolVolume, setProtocolVolume] = useState<ProtocolVolumeSummary | null>(null);
+  const [protocolLoading, setProtocolLoading] = useState(true);
 
   useEffect(() => {
     hydrate();
@@ -101,6 +104,24 @@ export default function AnalyticsPage() {
       refreshBalances();
     }
   }, [hydrate, walletAddress, loadServerTransactions, refreshBalances]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/analytics/protocol-volume")
+      .then((res) => res.json() as Promise<{ configured?: boolean; data?: ProtocolVolumeSummary | null }>)
+      .then((json) => {
+        if (active && json?.data) {
+          setProtocolVolume(json.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setProtocolLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const stats = useMemo(() => {
     const success = transactions.filter(isSuccessTx);
@@ -190,6 +211,59 @@ export default function AnalyticsPage() {
           </button>
         )}
       </div>
+
+      {(protocolLoading || protocolVolume) && (
+        <Card className="mb-5 min-w-0 border-accent/25 bg-card">
+          <CardContent className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium uppercase tracking-wider text-accent">
+                    On-chain Protocol Volume (Arc Mainnet)
+                  </span>
+                  {protocolVolume && (
+                    <a
+                      href={`https://explorer.arc.io/address/${protocolVolume.routerAddress}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-mono text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      OrdenFiRouter {shortenAddress(protocolVolume.routerAddress)}
+                    </a>
+                  )}
+                </div>
+                <div className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
+                  {protocolLoading && !protocolVolume
+                    ? "Loading on-chain logs…"
+                    : `${formatUsdc(protocolVolume?.totalUsdc ?? 0)} USDC`}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {protocolVolume
+                    ? `${protocolVolume.totalEvents} OrdenFiAction events on-chain (${protocolVolume.usdcEvents} USDC-denominated) · Block #${protocolVolume.lastScannedBlock.toLocaleString()}`
+                    : "Reading verified OrdenFiAction events from Arc Mainnet"}
+                </p>
+              </div>
+              {protocolVolume && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    { label: "Send", val: protocolVolume.sendUsdc },
+                    { label: "Bridge", val: protocolVolume.bridgeUsdc },
+                    { label: "Swap", val: protocolVolume.swapUsdc },
+                    { label: "Agent", val: protocolVolume.agentUsdc },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
+                      <div className="text-[11px] text-muted-foreground">{item.label}</div>
+                      <div className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+                        {formatUsdc(item.val)} USDC
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[

@@ -70,6 +70,19 @@ export const ORDENFI_ROUTER_ABI = [
     ],
     outputs: [],
   },
+  {
+    type: "event",
+    name: "OrdenFiAction",
+    anonymous: false,
+    inputs: [
+      { name: "user", type: "address", indexed: true },
+      { name: "actionType", type: "bytes32", indexed: true },
+      { name: "tokenIn", type: "address", indexed: true },
+      { name: "recipient", type: "address", indexed: false },
+      { name: "amountIn", type: "uint256", indexed: false },
+      { name: "tag", type: "string", indexed: false },
+    ],
+  },
 ] as const;
 
 export function getOrdenFiRouterAddress(isMainnet: boolean = IS_ARC_MAINNET): Address | undefined {

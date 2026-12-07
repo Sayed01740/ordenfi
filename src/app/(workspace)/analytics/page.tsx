@@ -5,8 +5,13 @@ import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePilotStore } from "@/store/pilot-store";
 import { formatUsd, shortenAddress } from "@/lib/utils";
+import {
+  filterCompletedUsdcTransactions,
+  isSuccessTx,
+  parseTxAmount,
+  parseTxDate,
+} from "@/lib/analytics-volume";
 import type { ProtocolVolumeSummary } from "@/lib/protocol-volume";
-import type { TransactionRecord } from "@/types";
 
 const ChartFallback = () => (
   <div className="flex h-56 min-h-[224px] items-center justify-center rounded-xl bg-muted/30">
@@ -49,51 +54,8 @@ function shortChain(id?: string | null): string {
   return id.replace(/_/g, " ").split(" ")[0] || "Other";
 }
 
-function parseTxDate(raw?: string | number | null): Date | null {
-  if (!raw) return null;
-  if (typeof raw === "number") {
-    const ms = raw < 1e11 ? raw * 1000 : raw;
-    const d = new Date(ms);
-    return isNaN(d.getTime()) ? null : d;
-  }
-  const str = String(raw).trim();
-  if (!str) return null;
-  if (/^\d+$/.test(str)) {
-    const num = Number(str);
-    const ms = num < 1e11 ? num * 1000 : num;
-    const d = new Date(ms);
-    return isNaN(d.getTime()) ? null : d;
-  }
-  const d = new Date(str);
-  return isNaN(d.getTime()) ? null : d;
-}
-
-function parseTxAmount(amount?: string | number | null): number {
-  if (amount == null) return 0;
-  if (typeof amount === "number") return Number.isFinite(amount) && amount >= 0 ? amount : 0;
-  const cleaned = String(amount).replace(/,/g, "").trim();
-  const n = parseFloat(cleaned);
-  return Number.isFinite(n) && n >= 0 ? n : 0;
-}
-
-function isUsdcTx(t: TransactionRecord): boolean {
-  const token = String(t.token || "").trim().toUpperCase();
-  const tokenOut = String(t.tokenOut || "").trim().toUpperCase();
-  return (
-    token === "USDC" ||
-    token.startsWith("USDC") ||
-    tokenOut === "USDC" ||
-    tokenOut.startsWith("USDC")
-  );
-}
-
-function isSuccessTx(t: TransactionRecord): boolean {
-  const status = String(t.status || "").trim().toLowerCase();
-  return status === "success" || status === "completed" || status === "confirmed";
-}
-
 export default function AnalyticsPage() {
-  const { balances, transactions, hydrate, walletAddress, loadServerTransactions, loadDemoTransactions, refreshBalances } = usePilotStore();
+  const { balances, transactions, networkMode, hydrate, walletAddress, loadServerTransactions, loadDemoTransactions, refreshBalances } = usePilotStore();
   const [protocolVolume, setProtocolVolume] = useState<ProtocolVolumeSummary | null>(null);
   const [protocolLoading, setProtocolLoading] = useState(true);
 
@@ -127,10 +89,10 @@ export default function AnalyticsPage() {
     const success = transactions.filter(isSuccessTx);
     const successRate = transactions.length === 0 ? null : (success.length / transactions.length) * 100;
 
-    const completedUsdc = success.filter((t) => {
-      if (!isUsdcTx(t)) return false;
-      return parseTxAmount(t.amount) >= 0;
-    });
+    const completedUsdc = filterCompletedUsdcTransactions(
+      transactions,
+      networkMode === "testnet" ? "testnet" : "mainnet",
+    );
 
     const volumeUsdc = completedUsdc.reduce((sum, t) => sum + parseTxAmount(t.amount), 0);
     const fees = transactions
@@ -181,7 +143,7 @@ export default function AnalyticsPage() {
       chainUsage,
       empty: transactions.length === 0,
     };
-  }, [transactions]);
+  }, [transactions, networkMode]);
 
   const allocation = balances.balances.map((b) => ({
     name: `${b.token} on ${b.chainLabel || String(b.chain)}`,

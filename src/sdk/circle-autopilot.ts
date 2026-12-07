@@ -1,5 +1,6 @@
 import { isAddress, parseEther, type Address, type Hex } from "viem";
 import { explorerTxUrl } from "@/lib/arc-chain";
+import { encodeRouterSendNative, getOrdenFiRouterAddress } from "@/lib/dapp/router";
 import { EVM_CHAIN_PARAMS, type InjectedProvider } from "@/sdk/wallet-adapter";
 
 const SUPPORTED_EVM_CHAIN_IDS = new Set([
@@ -99,6 +100,7 @@ export async function executeCircleVaultSend(params: {
   isMainnet: boolean;
 }): Promise<{ txHash: Hex; explorerUrl: string; from: Address }> {
   const valueWei = parseEther(params.amount.trim()).toString();
+  const routerAddr = getOrdenFiRouterAddress(params.isMainnet);
   const res = await fetch("/api/autopilot/circle-wallet", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -106,7 +108,10 @@ export async function executeCircleVaultSend(params: {
       action: "send_tx",
       ownerAddress: params.ownerAddress,
       isMainnet: params.isMainnet,
-      to: params.recipient,
+      to: routerAddr ?? params.recipient,
+      ...(routerAddr
+        ? { data: encodeRouterSendNative(params.recipient, "ordenfi.xyz:agent-send") }
+        : {}),
       valueWei,
     }),
   });

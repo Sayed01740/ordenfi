@@ -20,6 +20,7 @@ import {
 } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { arcMainnetChain, arcTestnetChain, explorerTxUrl } from "@/lib/arc-chain";
+import { encodeRouterSendNative, getOrdenFiRouterAddress } from "@/lib/dapp/router";
 import { getInjectedProvider, switchToArcNetwork, type InjectedProvider } from "@/sdk/wallet-adapter";
 
 const VAULT_STORAGE_PREFIX = "ordenfi_autopilot_vault_v1_";
@@ -119,6 +120,46 @@ export async function fetchAgentVaultBalance(
 }
 
 /**
+ * Send native USDC from the user's main wallet to a target vault address,
+ * routing through OrdenFiRouter when configured so OrdenFi attribution is recorded on-chain.
+ */
+export async function fundVaultAddress(
+  ownerAddress: string,
+  targetAddress: Address,
+  amountUsdc: string,
+  isMainnet: boolean,
+): Promise<{ txHash: string; explorerUrl: string }> {
+  const provider = await getInjectedProvider();
+  const targetChainId = isMainnet ? 5042 : 5042002;
+  await switchToArcNetwork(provider, targetChainId);
+
+  const wei = parseEther(amountUsdc);
+  const routerAddr = getOrdenFiRouterAddress(isMainnet);
+  const txParams: { from: string; to: Address; value: string; data?: Hex } = routerAddr
+    ? {
+        from: ownerAddress,
+        to: routerAddr,
+        value: `0x${wei.toString(16)}`,
+        data: encodeRouterSendNative(targetAddress, "ordenfi.xyz:agent-fund"),
+      }
+    : {
+        from: ownerAddress,
+        to: targetAddress,
+        value: `0x${wei.toString(16)}`,
+      };
+
+  const txHash = (await provider.request({
+    method: "eth_sendTransaction",
+    params: [txParams],
+  })) as string;
+
+  return {
+    txHash,
+    explorerUrl: explorerTxUrl(txHash, targetChainId),
+  };
+}
+
+/**
  * Fund the local Agent Vault from the user's main connected wallet (1 standard signature).
  */
 export async function fundAgentVault(
@@ -127,26 +168,7 @@ export async function fundAgentVault(
   isMainnet: boolean,
 ): Promise<{ txHash: string; explorerUrl: string }> {
   const vault = getOrCreateAgentVault(ownerAddress);
-  const provider = await getInjectedProvider();
-  const targetChainId = isMainnet ? 5042 : 5042002;
-  await switchToArcNetwork(provider, targetChainId);
-
-  const wei = parseEther(amountUsdc);
-  const txHash = (await provider.request({
-    method: "eth_sendTransaction",
-    params: [
-      {
-        from: ownerAddress,
-        to: vault.address,
-        value: `0x${wei.toString(16)}`,
-      },
-    ],
-  })) as string;
-
-  return {
-    txHash,
-    explorerUrl: explorerTxUrl(txHash, targetChainId),
-  };
+  return fundVaultAddress(ownerAddress, vault.address, amountUsdc, isMainnet);
 }
 
 /**
@@ -214,11 +236,18 @@ export async function executeAgentVaultSend(params: {
     );
   }
 
-  const txHash = await walletClient.sendTransaction({
-    to: params.recipient,
-    value,
-    gas: 21_000n,
-  });
+  const routerAddr = getOrdenFiRouterAddress(params.isMainnet);
+  const txHash = routerAddr
+    ? await walletClient.sendTransaction({
+        to: routerAddr,
+        data: encodeRouterSendNative(params.recipient, "ordenfi.xyz:agent-send"),
+        value,
+      })
+    : await walletClient.sendTransaction({
+        to: params.recipient,
+        value,
+        gas: 21_000n,
+      });
 
   await publicClient.waitForTransactionReceipt({ hash: txHash, timeout: 25_000 }).catch(() => {});
   return {

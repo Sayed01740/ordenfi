@@ -14,7 +14,7 @@ import {
   Sparkles,
   Wallet,
 } from "lucide-react";
-import { parseEther, type Address } from "viem";
+import { type Address } from "viem";
 import { Button } from "@/components/ui/button";
 import { TokenMark } from "@/components/brand/token-mark";
 import { usePilotStore } from "@/store/pilot-store";
@@ -22,6 +22,7 @@ import { useWallet } from "@/providers/wallet-provider";
 import {
   fetchAgentVaultBalance,
   fundAgentVault,
+  fundVaultAddress,
   getOrCreateAgentVault,
   getStoredAgentVault,
   importAgentVaultKey,
@@ -32,7 +33,6 @@ import {
   initCircleVault,
   withdrawCircleVault,
 } from "@/sdk/circle-autopilot";
-import { getInjectedProvider, switchToArcNetwork } from "@/sdk/wallet-adapter";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { formatBalance } from "@/components/dapp/shared";
 import { shortenAddress, cn } from "@/lib/utils";
@@ -152,21 +152,9 @@ export function AutopilotFundPanel() {
       let txHash: string;
       let explorerUrl: string;
       if (mode === "circle" && targetAddr) {
-        const provider = await getInjectedProvider();
-        const targetChainId = isMainnet ? 5042 : 5042002;
-        await switchToArcNetwork(provider, targetChainId);
-        const wei = parseEther(fundAmount.trim());
-        txHash = (await provider.request({
-          method: "eth_sendTransaction",
-          params: [
-            {
-              from: walletAddress,
-              to: targetAddr,
-              value: `0x${wei.toString(16)}`,
-            },
-          ],
-        })) as string;
-        explorerUrl = explorerTxUrl(txHash, targetChainId);
+        const res = await fundVaultAddress(walletAddress, targetAddr as Address, fundAmount.trim(), isMainnet);
+        txHash = res.txHash;
+        explorerUrl = res.explorerUrl;
       } else {
         const res = await fundAgentVault(walletAddress, fundAmount.trim(), isMainnet);
         txHash = res.txHash;

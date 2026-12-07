@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { usePilotStore } from "@/store/pilot-store";
 import { cn, shortenAddress } from "@/lib/utils";
-import { ArrowRight, History, ExternalLink } from "lucide-react";
+import { History, ExternalLink } from "lucide-react";
 import { executeBridgeRecovery, executeSend } from "@/lib/client-actions";
 import { parsePaymentRequest, type PaymentRequest } from "@/lib/payment-tools";
 import { Button } from "@/components/ui/button";
@@ -309,9 +309,6 @@ export function OperationsWorkspace() {
                     Activity timeline
                   </CardTitle>
                 </div>
-                <a href="#tools" className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-accent hover:bg-muted transition-colors">
-                  Operate <ArrowRight className="h-3 w-3" />
-                </a>
               </div>
             </CardHeader>
             <CardContent className="space-y-2.5">

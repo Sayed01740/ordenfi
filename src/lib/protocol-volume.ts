@@ -48,24 +48,24 @@ export interface DecodedOrdenFiAction {
 }
 
 /**
- * Verified Arc Mainnet OrdenFiRouter checkpoint at block 35,131,137 (0x2180ef1).
- * Used only as the starting anchor when Blockscout API is unreachable and full
+ * Verified Arc Mainnet OrdenFiRouter checkpoint at block 35,321,514.
+ * Used as the starting anchor when Blockscout API is unreachable and full
  * genesis log scanning would exceed the public RPC rate limit.
  */
 export const ARC_MAINNET_ROUTER_BASELINE = {
-  blockNumber: 35_131_137,
-  totalUsdc: 354.189817,
-  sendUsdc: 150.901,
+  blockNumber: 35_321_514,
+  totalUsdc: 384.289817,
+  sendUsdc: 156.861,
   bridgeUsdc: 150.288817,
-  swapUsdc: 53,
+  swapUsdc: 77.14,
   agentUsdc: 0,
-  totalEvents: 19,
-  usdcEvents: 14,
+  totalEvents: 34,
+  usdcEvents: 23,
 } as const;
 
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 300_000;
 const RPC_CHUNK_SIZE = 5_000;
-const MAX_RPC_CHUNKS_PER_CALL = 10;
+const MAX_RPC_CHUNKS_PER_CALL = 100;
 
 let cachedSummary: { expiresAt: number; data: ProtocolVolumeSummary } | null = null;
 let incrementalCheckpoint: {
@@ -240,12 +240,23 @@ async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<Protocol
   for (let from = startBlock; from <= latestBlock && chunks < MAX_RPC_CHUNKS_PER_CALL; from += RPC_CHUNK_SIZE) {
     const to = Math.min(from + RPC_CHUNK_SIZE - 1, latestBlock);
     chunks += 1;
-    const rawLogs = await client.getLogs({
-      address: routerAddress,
-      event: ORDENFI_ACTION_EVENT,
-      fromBlock: BigInt(from),
-      toBlock: BigInt(to),
-    });
+    let rawLogs;
+    try {
+      rawLogs = await client.getLogs({
+        address: routerAddress,
+        event: ORDENFI_ACTION_EVENT,
+        fromBlock: BigInt(from),
+        toBlock: BigInt(to),
+      });
+    } catch {
+      await new Promise((r) => setTimeout(r, 450));
+      rawLogs = await client.getLogs({
+        address: routerAddress,
+        event: ORDENFI_ACTION_EVENT,
+        fromBlock: BigInt(from),
+        toBlock: BigInt(to),
+      });
+    }
     for (const log of rawLogs) {
       const { actionType, tokenIn, amountIn, tag } = log.args;
       if (actionType && tokenIn && typeof amountIn === "bigint") {

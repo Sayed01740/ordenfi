@@ -65,9 +65,9 @@ describe("aggregateOrdenFiActions", () => {
       ARC_MAINNET_ROUTER_BASELINE,
     );
 
-    expect(res.totalUsdc).toBe(356.189817);
+    expect(res.totalUsdc).toBe(Math.round((ARC_MAINNET_ROUTER_BASELINE.totalUsdc + 2) * 1_000_000) / 1_000_000);
     expect(res.agentUsdc).toBe(2);
-    expect(res.totalEvents).toBe(20);
-    expect(res.usdcEvents).toBe(15);
+    expect(res.totalEvents).toBe(ARC_MAINNET_ROUTER_BASELINE.totalEvents + 1);
+    expect(res.usdcEvents).toBe(ARC_MAINNET_ROUTER_BASELINE.usdcEvents + 1);
   });
 });

@@ -16,6 +16,8 @@ const topics = [
   { id: "batch-payroll", label: "Batch payments" },
   { id: "kona", label: "Use Kona" },
   { id: "activity", label: "Track a transaction" },
+  { id: "circle-arc", label: "Circle & Arc stack" },
+  { id: "security", label: "Security & verification" },
   { id: "contracts", label: "Smart contracts" },
   { id: "more", label: "More tools" },
 ] as const;
@@ -139,6 +141,26 @@ export default function DocsPage() {
                 <dd>Check the last completed step. If recovery is available, open <strong>Bridge</strong> and resume the existing transfer.</dd>
               </div>
             </dl>
+          </DocsSection>
+
+          <DocsSection id="circle-arc" title="Circle & Arc stack">
+            <p>OrdenFi is built natively on <strong>Arc Network</strong> (Mainnet <code>5042</code>, Testnet <code>5042002</code>) where <strong>USDC</strong> serves as the native gas token, and integrates Circle’s production stablecoin infrastructure:</p>
+            <ul className="list-disc space-y-2 pl-5 marker:text-accent">
+              <li><strong>Circle CCTP v2 &amp; Forwarding Service:</strong> Native cross-chain USDC burn-and-mint bridging backed by the Circle Iris Attestation API across Arc, Base, Arbitrum, Optimism, and Ethereum.</li>
+              <li><strong>Circle Wallets &amp; Auto-Pilot:</strong> Supports <strong>Circle App Kit</strong>, <strong>Developer-Controlled Wallets</strong> (for policy-capped Auto-Pilot execution), <strong>User-Controlled Programmable Wallets</strong>, and <strong>Modular Wallets</strong>.</li>
+              <li><strong>Circle Gateway &amp; Onramp:</strong> Unified cross-chain USDC balances and fiat-to-USDC onboarding when enabled for the active environment.</li>
+              <li><strong>Circle Compliance &amp; SCP Monitoring:</strong> Address screening via Circle Compliance Engine and smart-contract event monitoring via Circle Smart Contract Platform webhooks.</li>
+              <li><strong>x402 &amp; ERC-8004 Agent Economy:</strong> Pay-per-call HTTP 402 agent endpoints and on-chain agent identity verification.</li>
+            </ul>
+          </DocsSection>
+
+          <DocsSection id="security" title="Security & verification">
+            <ul className="list-disc space-y-2 pl-5 marker:text-accent">
+              <li><strong>Non-custodial Router Design:</strong> <code>OrdenFiRouter</code> never retains user tokens or native USDC between transactions, restricts external calls (<code>bridgeCCTP</code>, <code>executeSwap</code>) to an owner-governed <code>allowedTargets</code> allowlist, resets downstream ERC-20 approvals to zero immediately after execution, and enforces <code>nonReentrant</code> across all value-moving entrypoints.</li>
+              <li><strong>Transparent On-chain Attribution:</strong> Every routed send, swap, bridge, and Auto-Pilot action emits an <code>OrdenFiAction</code> event on Arc Explorer, powering real-time on-chain protocol volume tracking on <Link href="/analytics" className="font-semibold text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">Analytics</Link>.</li>
+              <li><strong>Wallet, Session &amp; Policy Guards:</strong> Uses Sign-In With Ethereum (SIWE) nonce verification, pre-sign wallet network mismatch checks, and per-action confirmation gates with configurable Agent Vault spending limits.</li>
+              <li><strong>Fail-Closed Verification &amp; Proxy Isolation:</strong> Server-side RPC receipt verification validates mined transactions and x402 replay protection; API keys and entity secrets remain strictly server-side behind rate-limited, Zod-validated proxies.</li>
+            </ul>
           </DocsSection>
 
           <DocsSection id="contracts" title="Smart contracts">

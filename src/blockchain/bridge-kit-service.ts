@@ -36,10 +36,17 @@ const IRIS_PROXY = "/api/circle/iris";
 // Iris indexing/forwarding is asynchronous. Keep the browser flow alive long
 // enough for normal testnet latency, while returning a recoverable record if
 // the user has to leave the page before settlement appears.
-const IRIS_MAX_POLLS = 240; // 20 minutes at 5 seconds
+const IRIS_MAX_POLLS = 240; // ~18+ minutes with adaptive polling
 const IRIS_POLL_MS = 5000;
-const IRIS_INITIAL_DELAY_MS = 5000;
+const IRIS_INITIAL_DELAY_MS = 1500;
 const USDC_DECIMALS = 6;
+
+function irisPollDelayMs(attempt: number, rateLimited = false): number {
+  if (rateLimited) return 6000;
+  if (attempt <= 10) return 2000;
+  if (attempt <= 30) return 3500;
+  return IRIS_POLL_MS;
+}
 
 type Eip1193 = { request(args: { method: string; params?: unknown[] | Record<string, unknown> }): Promise<unknown> };
 type FeeRow = { finalityThreshold?: number; minimumFee?: number; forwardFee?: { low?: number; med?: number; high?: number } };
@@ -203,7 +210,7 @@ async function getFees(
       response = [{ finalityThreshold: 1000, minimumFee: 0 }];
     }
     const rows: FeeRow[] = Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : [];
-    const selected = rows.find((row) => Number(row.finalityThreshold) === 1000) || rows[0] || { finalityThreshold: 1000, minimumFee: 0 };
+    const selected = rows.find((row) => Number(row.finalityThreshold) <= 1000) || rows[0] || { finalityThreshold: 1000, minimumFee: 0 };
     const forwardFee = 0n; // Zero relayer fee!
     const protocolFee = computeProtocolFee(selected.minimumFee);
     const maxFee = protocolFee;
@@ -270,13 +277,13 @@ async function waitForwardedMint(
       response = await irisGet(`/v2/messages/${sourceDomain}?transactionHash=${encodeURIComponent(burnTx)}`, { allowTransient: true, isSandbox });
     } catch (error) {
       recordBridgeDebug("cctp.iris.poll.error", { attempt, error: error instanceof Error ? error.message : String(error) }, debugId, `Iris polling request failed at attempt ${attempt}; retrying` , { error });
-      await sleep(IRIS_POLL_MS);
+      await sleep(irisPollDelayMs(attempt));
       continue;
     }
 
     if (response && response.__transient) {
       recordBridgeDebug("cctp.iris.poll.transient", { attempt, httpStatus: response.status, body: response.body }, debugId, `Circle Iris returned transient HTTP ${response.status}; continuing to poll`);
-      await sleep(IRIS_POLL_MS);
+      await sleep(irisPollDelayMs(attempt, response.status === 429));
       continue;
     }
 
@@ -333,7 +340,7 @@ async function waitForwardedMint(
       if (verified.status === "reverted") throw new Error(`Circle returned forwardTxHash ${mintTx}, but the destination transaction reverted.`);
       // pending/not_found means the hash exists in Iris before the destination
       // RPC can see its receipt. Keep polling instead of declaring failure.
-      await sleep(IRIS_POLL_MS);
+      await sleep(irisPollDelayMs(attempt));
       continue;
     }
 
@@ -343,7 +350,7 @@ async function waitForwardedMint(
     ) {
       throw new Error(`Circle Iris reported permanent forwarding status ${message.forwardState || message.status}.`);
     }
-    await sleep(IRIS_POLL_MS);
+    await sleep(irisPollDelayMs(attempt));
   }
 
   recordBridgeDebug("cctp.iris.poll.timeout", { burnTx, sourceDomain, destinationChain, maxPolls: IRIS_MAX_POLLS, intervalMs: IRIS_POLL_MS }, debugId, "Iris did not expose a destination mint within the polling window; source burn remains recoverable");
@@ -369,12 +376,12 @@ async function waitDirectAttestation(
       response = await irisGet(`/v2/messages/${sourceDomain}?transactionHash=${encodeURIComponent(burnTx)}`, { allowTransient: true, isSandbox });
     } catch (error) {
       recordBridgeDebug("cctp.iris.attestation.error", { attempt, error: error instanceof Error ? error.message : String(error) }, debugId, `Iris polling error at attempt ${attempt}`);
-      await sleep(IRIS_POLL_MS);
+      await sleep(irisPollDelayMs(attempt));
       continue;
     }
 
     if (response && response.__transient) {
-      await sleep(IRIS_POLL_MS);
+      await sleep(irisPollDelayMs(attempt, response.status === 429));
       continue;
     }
 
@@ -399,7 +406,7 @@ async function waitDirectAttestation(
       burnTxHash: burnTx,
       message: `Waiting for Circle Iris attestation (attempt ${attempt}/${IRIS_MAX_POLLS})...`,
     });
-    await sleep(IRIS_POLL_MS);
+    await sleep(irisPollDelayMs(attempt));
   }
 
   return null;

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAddress, type Address, type Hex } from "viem";
 import { z } from "zod";
+import { getSessionUser } from "@/lib/session";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { readLimitedJson } from "@/lib/read-limited-json";
 import {
   executeCircleVaultTx,
   getOrCreateCircleVault,
@@ -50,6 +53,11 @@ const postBodySchema = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(req: NextRequest) {
+  const rl = rateLimit(`circle-wallet-get:${clientIp(req)}`, { windowMs: 60_000, max: 60 });
+  if (!rl.ok) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
+
   if (!isCircleDevWalletConfigured()) {
     return NextResponse.json({
       configured: false,
@@ -68,6 +76,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Invalid ownerAddress parameter." }, { status: 400 });
   }
 
+  const user = await getSessionUser();
+  if (!user || user.id === "ephemeral" || user.id.startsWith("mem_")) {
+    return NextResponse.json(
+      { error: "authentication_required", message: "Sign in with your wallet to access Circle Auto-Pilot Vault." },
+      { status: 401 },
+    );
+  }
+  if (user.address.toLowerCase() !== ownerAddress.toLowerCase()) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+
   try {
     const vault = await getOrCreateCircleVault(ownerAddress, isMainnet);
     return NextResponse.json({
@@ -81,6 +100,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const rl = rateLimit(`circle-wallet-post:${clientIp(req)}`, { windowMs: 60_000, max: 30 });
+  if (!rl.ok) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
+
   if (!isCircleDevWalletConfigured()) {
     return NextResponse.json(
       {
@@ -91,14 +115,23 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let json: unknown;
-  try {
-    json = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  const user = await getSessionUser();
+  if (!user || user.id === "ephemeral" || user.id.startsWith("mem_")) {
+    return NextResponse.json(
+      { error: "authentication_required", message: "Sign in with your wallet to use Circle Auto-Pilot Vault." },
+      { status: 401 },
+    );
   }
 
-  const parsed = postBodySchema.safeParse(json);
+  const bodyResult = await readLimitedJson(req, 64 * 1024);
+  if (!bodyResult.ok) {
+    return NextResponse.json(
+      { error: bodyResult.reason === "too_large" ? "request_too_large" : "Invalid JSON body." },
+      { status: bodyResult.reason === "too_large" ? 413 : 400 },
+    );
+  }
+
+  const parsed = postBodySchema.safeParse(bodyResult.value);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid request payload." },
@@ -107,6 +140,12 @@ export async function POST(req: NextRequest) {
   }
 
   const body = parsed.data;
+  if (user.address.toLowerCase() !== body.ownerAddress.toLowerCase()) {
+    return NextResponse.json(
+      { error: "forbidden", message: "Session wallet does not match ownerAddress." },
+      { status: 403 },
+    );
+  }
   try {
     switch (body.action) {
       case "init": {

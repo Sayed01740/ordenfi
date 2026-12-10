@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { getArcMainnetProtocolVolume } from "@/lib/protocol-volume";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const rl = rateLimit(`protocol-volume:${clientIp(req)}`, { windowMs: 60_000, max: 60 });
+  if (!rl.ok) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
   try {
     const summary = await getArcMainnetProtocolVolume();
     if (!summary) {

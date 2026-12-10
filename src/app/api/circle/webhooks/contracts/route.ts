@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import {
   getRecentMonitoredContractEvents,
   recordMonitoredContractEvent,
@@ -10,6 +11,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
+  const rl = rateLimit(`circle-webhook-get:${clientIp(req)}`, { windowMs: 60_000, max: 60 });
+  if (!rl.ok) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
   const url = new URL(req.url);
   const limit = Number(url.searchParams.get("limit") || 25);
   const events = getRecentMonitoredContractEvents(Number.isFinite(limit) ? limit : 25);
@@ -24,6 +29,11 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const rl = rateLimit(`circle-webhook-post:${clientIp(req)}`, { windowMs: 60_000, max: 120 });
+  if (!rl.ok) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
+
   const rawResult = await readLimitedText(req, 128 * 1024);
   if (!rawResult.ok) {
     return NextResponse.json(
@@ -44,7 +54,10 @@ export async function POST(req: Request) {
 
   const signature = req.headers.get("x-circle-signature");
   const keyId = req.headers.get("x-circle-key-id");
-  const requireStrictSig = process.env.ORDENFI_REQUIRE_CIRCLE_WEBHOOK_SIGNATURE === "true";
+  const requireStrictSig =
+    process.env.ORDENFI_REQUIRE_CIRCLE_WEBHOOK_SIGNATURE === "true" ||
+    (process.env.NODE_ENV === "production" &&
+      process.env.ORDENFI_REQUIRE_CIRCLE_WEBHOOK_SIGNATURE !== "false");
 
   const signatureVerified = await verifyCircleWebhookSignature({
     rawBody: rawResult.value,

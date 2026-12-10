@@ -1,6 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { Blockchain } from "@circle-fin/developer-controlled-wallets";
+
+const sessionMocks = vi.hoisted(() => ({
+  getSessionUser: vi.fn(),
+}));
+
+vi.mock("@/lib/session", () => ({
+  getSessionUser: sessionMocks.getSessionUser,
+}));
 import {
   circleBlockchainForArc,
   circleBlockchainForChainId,
@@ -19,6 +27,10 @@ describe("Circle Developer-Controlled Auto-Pilot Wallet", () => {
     delete process.env.CIRCLE_API_KEY;
     delete process.env.CIRCLE_ENTITY_SECRET;
     delete process.env.ENTITY_SECRET;
+    sessionMocks.getSessionUser.mockResolvedValue({
+      id: "signed",
+      address: "0x1111111111111111111111111111111111111111",
+    });
   });
 
   afterEach(() => {
@@ -86,6 +98,42 @@ describe("Circle Developer-Controlled Auto-Pilot Wallet", () => {
     });
     const postRes = await POST(badPost);
     expect(postRes.status).toBe(400);
+  });
+
+  it("rejects unauthenticated and mismatched-owner POST requests", async () => {
+    process.env.CIRCLE_API_KEY = "TEST_API_KEY:abc:def";
+    process.env.CIRCLE_ENTITY_SECRET = "00".repeat(32);
+
+    sessionMocks.getSessionUser.mockResolvedValueOnce(null);
+    const unauthReq = new NextRequest("http://localhost:3000/api/autopilot/circle-wallet", {
+      method: "POST",
+      body: JSON.stringify({
+        action: "send_tx",
+        ownerAddress: "0x1111111111111111111111111111111111111111",
+        isMainnet: true,
+        to: "0x2222222222222222222222222222222222222222",
+        valueWei: "1000",
+      }),
+    });
+    const unauthRes = await POST(unauthReq);
+    expect(unauthRes.status).toBe(401);
+
+    sessionMocks.getSessionUser.mockResolvedValueOnce({
+      id: "signed",
+      address: "0x9999999999999999999999999999999999999999",
+    });
+    const mismatchReq = new NextRequest("http://localhost:3000/api/autopilot/circle-wallet", {
+      method: "POST",
+      body: JSON.stringify({
+        action: "send_tx",
+        ownerAddress: "0x1111111111111111111111111111111111111111",
+        isMainnet: true,
+        to: "0x2222222222222222222222222222222222222222",
+        valueWei: "1000",
+      }),
+    });
+    const mismatchRes = await POST(mismatchReq);
+    expect(mismatchRes.status).toBe(403);
   });
 
   it("exposes EIP-1193 accounts and chain switching on createCircleVaultProvider", async () => {

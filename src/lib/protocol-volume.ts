@@ -48,24 +48,25 @@ export interface DecodedOrdenFiAction {
 }
 
 /**
- * Verified Arc Mainnet OrdenFiRouter checkpoint at block 35,321,514.
+ * Verified Arc Mainnet OrdenFiRouter checkpoint at block 35,810,557.
  * Used as the starting anchor when Blockscout API is unreachable and full
  * genesis log scanning would exceed the public RPC rate limit.
  */
 export const ARC_MAINNET_ROUTER_BASELINE = {
-  blockNumber: 35_321_514,
-  totalUsdc: 384.289817,
-  sendUsdc: 156.861,
-  bridgeUsdc: 150.288817,
-  swapUsdc: 77.14,
+  blockNumber: 35_810_557,
+  totalUsdc: 442.334486,
+  sendUsdc: 187.851,
+  bridgeUsdc: 150.343486,
+  swapUsdc: 104.14,
   agentUsdc: 0,
-  totalEvents: 34,
-  usdcEvents: 23,
+  totalEvents: 48,
+  usdcEvents: 32,
 } as const;
 
 const CACHE_TTL_MS = 300_000;
-const RPC_CHUNK_SIZE = 5_000;
+const RPC_CHUNK_SIZE = 10_000;
 const MAX_RPC_CHUNKS_PER_CALL = 100;
+const MAX_SCAN_MS = 6_500;
 
 let cachedSummary: { expiresAt: number; data: ProtocolVolumeSummary } | null = null;
 let incrementalCheckpoint: {
@@ -236,8 +237,12 @@ async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<Protocol
   const events: DecodedOrdenFiAction[] = [];
   let scannedUpTo = incrementalCheckpoint.blockNumber;
   let chunks = 0;
+  const startedAt = Date.now();
 
   for (let from = startBlock; from <= latestBlock && chunks < MAX_RPC_CHUNKS_PER_CALL; from += RPC_CHUNK_SIZE) {
+    if (chunks > 0 && Date.now() - startedAt >= MAX_SCAN_MS) {
+      break;
+    }
     const to = Math.min(from + RPC_CHUNK_SIZE - 1, latestBlock);
     chunks += 1;
     let rawLogs;
@@ -249,13 +254,18 @@ async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<Protocol
         toBlock: BigInt(to),
       });
     } catch {
-      await new Promise((r) => setTimeout(r, 450));
-      rawLogs = await client.getLogs({
-        address: routerAddress,
-        event: ORDENFI_ACTION_EVENT,
-        fromBlock: BigInt(from),
-        toBlock: BigInt(to),
-      });
+      try {
+        await new Promise((r) => setTimeout(r, 450));
+        rawLogs = await client.getLogs({
+          address: routerAddress,
+          event: ORDENFI_ACTION_EVENT,
+          fromBlock: BigInt(from),
+          toBlock: BigInt(to),
+        });
+      } catch {
+        // Stop cleanly at last confirmed block instead of losing scanned progress
+        break;
+      }
     }
     for (const log of rawLogs) {
       const { actionType, tokenIn, amountIn, tag } = log.args;

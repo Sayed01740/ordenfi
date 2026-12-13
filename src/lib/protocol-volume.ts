@@ -1,6 +1,7 @@
 import { createPublicClient, decodeEventLog, formatUnits, http, keccak256, toHex, type Address, type Hex } from "viem";
 import { arcMainnetChain } from "@/lib/arc-chain";
 import { ORDENFI_ROUTER_ABI, getOrdenFiRouterAddress } from "@/lib/dapp/router";
+import { getPrisma, isDbConfigured } from "@/lib/db";
 
 const ORDENFI_ACTION_EVENT = {
   type: "event",
@@ -35,6 +36,8 @@ export interface ProtocolVolumeSummary {
   totalEvents: number;
   usdcEvents: number;
   lastScannedBlock: number;
+  latestChainBlock?: number;
+  catchingUp?: boolean;
   source: "explorer" | "rpc-incremental" | "baseline";
   updatedAt: string;
 }
@@ -48,28 +51,28 @@ export interface DecodedOrdenFiAction {
 }
 
 /**
- * Verified Arc Mainnet OrdenFiRouter checkpoint at block 35,810,557.
- * Used as the starting anchor when Blockscout API is unreachable and full
- * genesis log scanning would exceed the public RPC rate limit.
+ * Verified Arc Mainnet OrdenFiRouter checkpoint at block 36,123,424.
+ * Used as the initial floor; live progress is persisted in PostgreSQL
+ * (ProtocolVolumeCheckpoint) so Vercel cold starts never reset behind.
  */
 export const ARC_MAINNET_ROUTER_BASELINE = {
-  blockNumber: 35_810_557,
-  totalUsdc: 442.334486,
+  blockNumber: 36_123_424,
+  totalUsdc: 457.334486,
   sendUsdc: 187.851,
   bridgeUsdc: 150.343486,
-  swapUsdc: 104.14,
+  swapUsdc: 119.14,
   agentUsdc: 0,
-  totalEvents: 48,
-  usdcEvents: 32,
+  totalEvents: 56,
+  usdcEvents: 35,
 } as const;
 
-const CACHE_TTL_MS = 300_000;
+const CACHE_TTL_MS = 30_000;
 const RPC_CHUNK_SIZE = 10_000;
-const MAX_RPC_CHUNKS_PER_CALL = 100;
+const RPC_CONCURRENCY = 2;
+const MAX_RPC_CHUNKS_PER_CALL = 200;
 const MAX_SCAN_MS = 6_500;
 
-let cachedSummary: { expiresAt: number; data: ProtocolVolumeSummary } | null = null;
-let incrementalCheckpoint: {
+interface VolumeCheckpoint {
   blockNumber: number;
   totalUsdc: number;
   sendUsdc: number;
@@ -78,7 +81,115 @@ let incrementalCheckpoint: {
   agentUsdc: number;
   totalEvents: number;
   usdcEvents: number;
-} = { ...ARC_MAINNET_ROUTER_BASELINE };
+}
+
+let cachedSummary: { expiresAt: number; data: ProtocolVolumeSummary } | null = null;
+let incrementalCheckpoint: VolumeCheckpoint = { ...ARC_MAINNET_ROUTER_BASELINE };
+let checkpointTableReady: Promise<void> | null = null;
+
+function checkpointKey(routerAddress: Address): string {
+  return `${routerAddress.toLowerCase()}:5042`;
+}
+
+async function ensureCheckpointTable(): Promise<void> {
+  if (!isDbConfigured()) return;
+  if (!checkpointTableReady) {
+    checkpointTableReady = (async () => {
+      const prisma = getPrisma();
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "ProtocolVolumeCheckpoint" (
+          "id" TEXT NOT NULL PRIMARY KEY,
+          "blockNumber" INTEGER NOT NULL,
+          "totalUsdc" DOUBLE PRECISION NOT NULL,
+          "sendUsdc" DOUBLE PRECISION NOT NULL,
+          "bridgeUsdc" DOUBLE PRECISION NOT NULL,
+          "swapUsdc" DOUBLE PRECISION NOT NULL,
+          "agentUsdc" DOUBLE PRECISION NOT NULL,
+          "totalEvents" INTEGER NOT NULL,
+          "usdcEvents" INTEGER NOT NULL,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+    })().catch(() => {
+      checkpointTableReady = null;
+    });
+  }
+  await checkpointTableReady;
+}
+
+async function loadBestCheckpoint(routerAddress: Address): Promise<VolumeCheckpoint> {
+  let best: VolumeCheckpoint =
+    incrementalCheckpoint.blockNumber >= ARC_MAINNET_ROUTER_BASELINE.blockNumber
+      ? incrementalCheckpoint
+      : { ...ARC_MAINNET_ROUTER_BASELINE };
+
+  if (!isDbConfigured()) return best;
+
+  try {
+    await ensureCheckpointTable();
+    const prisma = getPrisma();
+    const rows = await prisma.$queryRawUnsafe<VolumeCheckpoint[]>(
+      `SELECT "blockNumber", "totalUsdc", "sendUsdc", "bridgeUsdc", "swapUsdc", "agentUsdc", "totalEvents", "usdcEvents"
+       FROM "ProtocolVolumeCheckpoint"
+       WHERE "id" = $1
+       LIMIT 1`,
+      checkpointKey(routerAddress),
+    );
+    const dbRow = rows?.[0];
+    if (dbRow && Number(dbRow.blockNumber) > best.blockNumber) {
+      best = {
+        blockNumber: Number(dbRow.blockNumber),
+        totalUsdc: Number(dbRow.totalUsdc),
+        sendUsdc: Number(dbRow.sendUsdc),
+        bridgeUsdc: Number(dbRow.bridgeUsdc),
+        swapUsdc: Number(dbRow.swapUsdc),
+        agentUsdc: Number(dbRow.agentUsdc),
+        totalEvents: Number(dbRow.totalEvents),
+        usdcEvents: Number(dbRow.usdcEvents),
+      };
+      incrementalCheckpoint = best;
+    }
+  } catch {
+    // Non-fatal: fall back to in-memory / baseline checkpoint
+  }
+
+  return best;
+}
+
+async function savePersistedCheckpoint(routerAddress: Address, cp: VolumeCheckpoint): Promise<void> {
+  if (!isDbConfigured()) return;
+  try {
+    await ensureCheckpointTable();
+    const prisma = getPrisma();
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "ProtocolVolumeCheckpoint" (
+        "id", "blockNumber", "totalUsdc", "sendUsdc", "bridgeUsdc", "swapUsdc", "agentUsdc", "totalEvents", "usdcEvents", "updatedAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP)
+      ON CONFLICT ("id") DO UPDATE SET
+        "blockNumber" = EXCLUDED."blockNumber",
+        "totalUsdc" = EXCLUDED."totalUsdc",
+        "sendUsdc" = EXCLUDED."sendUsdc",
+        "bridgeUsdc" = EXCLUDED."bridgeUsdc",
+        "swapUsdc" = EXCLUDED."swapUsdc",
+        "agentUsdc" = EXCLUDED."agentUsdc",
+        "totalEvents" = EXCLUDED."totalEvents",
+        "usdcEvents" = EXCLUDED."usdcEvents",
+        "updatedAt" = CURRENT_TIMESTAMP
+      WHERE "ProtocolVolumeCheckpoint"."blockNumber" < EXCLUDED."blockNumber"`,
+      checkpointKey(routerAddress),
+      cp.blockNumber,
+      cp.totalUsdc,
+      cp.sendUsdc,
+      cp.bridgeUsdc,
+      cp.swapUsdc,
+      cp.agentUsdc,
+      cp.totalEvents,
+      cp.usdcEvents,
+    );
+  } catch {
+    // Non-fatal: in-memory checkpoint still updated
+  }
+}
 
 function roundUsdc(val: number): number {
   return Math.round(val * 1_000_000) / 1_000_000;
@@ -216,86 +327,113 @@ async function fetchLogsFromExplorer(routerAddress: Address): Promise<{ events: 
   return { events, latestBlock };
 }
 
+async function fetchChunkWithRetry(
+  client: ReturnType<typeof createPublicClient>,
+  routerAddress: Address,
+  from: number,
+  to: number,
+) {
+  try {
+    return await client.getLogs({
+      address: routerAddress,
+      event: ORDENFI_ACTION_EVENT,
+      fromBlock: BigInt(from),
+      toBlock: BigInt(to),
+    });
+  } catch {
+    await new Promise((r) => setTimeout(r, 450));
+    return await client.getLogs({
+      address: routerAddress,
+      event: ORDENFI_ACTION_EVENT,
+      fromBlock: BigInt(from),
+      toBlock: BigInt(to),
+    });
+  }
+}
+
 async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<ProtocolVolumeSummary> {
+  const baseCheckpoint = await loadBestCheckpoint(routerAddress);
   const rpcUrl = process.env.NEXT_PUBLIC_ARC_RPC_URL?.trim() || "https://rpc.mainnet.arc.io";
   const client = createPublicClient({ chain: arcMainnetChain, transport: http(rpcUrl) });
   const latestBlockBig = await client.getBlockNumber();
   const latestBlock = Number(latestBlockBig);
 
-  const startBlock = incrementalCheckpoint.blockNumber + 1;
+  const startBlock = baseCheckpoint.blockNumber + 1;
   if (latestBlock < startBlock) {
     return {
       routerAddress,
       chainId: 5042,
-      ...incrementalCheckpoint,
-      lastScannedBlock: incrementalCheckpoint.blockNumber,
+      ...baseCheckpoint,
+      lastScannedBlock: baseCheckpoint.blockNumber,
+      latestChainBlock: latestBlock,
+      catchingUp: false,
       source: "rpc-incremental",
       updatedAt: new Date().toISOString(),
     };
   }
 
+  const ranges: Array<[number, number]> = [];
+  for (let from = startBlock; from <= latestBlock && ranges.length < MAX_RPC_CHUNKS_PER_CALL; from += RPC_CHUNK_SIZE) {
+    ranges.push([from, Math.min(from + RPC_CHUNK_SIZE - 1, latestBlock)]);
+  }
+
   const events: DecodedOrdenFiAction[] = [];
-  let scannedUpTo = incrementalCheckpoint.blockNumber;
-  let chunks = 0;
+  let scannedUpTo = baseCheckpoint.blockNumber;
   const startedAt = Date.now();
 
-  for (let from = startBlock; from <= latestBlock && chunks < MAX_RPC_CHUNKS_PER_CALL; from += RPC_CHUNK_SIZE) {
-    if (chunks > 0 && Date.now() - startedAt >= MAX_SCAN_MS) {
+  for (let i = 0; i < ranges.length; i += RPC_CONCURRENCY) {
+    if (i > 0 && Date.now() - startedAt >= MAX_SCAN_MS) {
       break;
     }
-    const to = Math.min(from + RPC_CHUNK_SIZE - 1, latestBlock);
-    chunks += 1;
-    let rawLogs;
+    const batch = ranges.slice(i, i + RPC_CONCURRENCY);
     try {
-      rawLogs = await client.getLogs({
-        address: routerAddress,
-        event: ORDENFI_ACTION_EVENT,
-        fromBlock: BigInt(from),
-        toBlock: BigInt(to),
-      });
+      const batchLogs = await Promise.all(
+        batch.map(([from, to]) => fetchChunkWithRetry(client, routerAddress, from, to)),
+      );
+      for (const rawLogs of batchLogs) {
+        for (const log of rawLogs) {
+          const { actionType, tokenIn, amountIn, tag } = log.args;
+          if (actionType && tokenIn && typeof amountIn === "bigint") {
+            events.push({
+              actionType,
+              tokenIn,
+              amountIn,
+              tag: tag ?? "",
+              blockNumber: Number(log.blockNumber),
+            });
+          }
+        }
+      }
+      scannedUpTo = batch[batch.length - 1][1];
     } catch {
-      try {
-        await new Promise((r) => setTimeout(r, 450));
-        rawLogs = await client.getLogs({
-          address: routerAddress,
-          event: ORDENFI_ACTION_EVENT,
-          fromBlock: BigInt(from),
-          toBlock: BigInt(to),
-        });
-      } catch {
-        // Stop cleanly at last confirmed block instead of losing scanned progress
-        break;
-      }
+      // Stop cleanly at last confirmed contiguous block instead of losing scanned progress
+      break;
     }
-    for (const log of rawLogs) {
-      const { actionType, tokenIn, amountIn, tag } = log.args;
-      if (actionType && tokenIn && typeof amountIn === "bigint") {
-        events.push({
-          actionType,
-          tokenIn,
-          amountIn,
-          tag: tag ?? "",
-          blockNumber: Number(log.blockNumber),
-        });
-      }
-    }
-    scannedUpTo = to;
-    if (from + RPC_CHUNK_SIZE <= latestBlock && chunks < MAX_RPC_CHUNKS_PER_CALL) {
-      await new Promise((r) => setTimeout(r, 120));
+    if (i + RPC_CONCURRENCY < ranges.length) {
+      await new Promise((r) => setTimeout(r, 50));
     }
   }
 
-  const nextTotals = aggregateOrdenFiActions(events, incrementalCheckpoint);
-  incrementalCheckpoint = {
+  const nextTotals = aggregateOrdenFiActions(events, baseCheckpoint);
+  const nextCheckpoint: VolumeCheckpoint = {
     blockNumber: scannedUpTo,
     ...nextTotals,
   };
+  if (scannedUpTo > incrementalCheckpoint.blockNumber) {
+    incrementalCheckpoint = nextCheckpoint;
+  }
+  if (scannedUpTo > baseCheckpoint.blockNumber) {
+    await savePersistedCheckpoint(routerAddress, nextCheckpoint);
+  }
 
+  const catchingUp = scannedUpTo < latestBlock;
   return {
     routerAddress,
     chainId: 5042,
     ...nextTotals,
     lastScannedBlock: scannedUpTo,
+    latestChainBlock: latestBlock,
+    catchingUp,
     source: "rpc-incremental",
     updatedAt: new Date().toISOString(),
   };
@@ -313,14 +451,20 @@ export async function getArcMainnetProtocolVolume(): Promise<ProtocolVolumeSumma
     const explorerResult = await fetchLogsFromExplorer(routerAddress);
     if (explorerResult && explorerResult.events.length > 0) {
       const totals = aggregateOrdenFiActions(explorerResult.events);
+      const latestBlock = explorerResult.latestBlock || ARC_MAINNET_ROUTER_BASELINE.blockNumber;
       const data: ProtocolVolumeSummary = {
         routerAddress,
         chainId: 5042,
         ...totals,
-        lastScannedBlock: explorerResult.latestBlock || ARC_MAINNET_ROUTER_BASELINE.blockNumber,
+        lastScannedBlock: latestBlock,
+        latestChainBlock: latestBlock,
+        catchingUp: false,
         source: "explorer",
         updatedAt: new Date().toISOString(),
       };
+      if (latestBlock >= ARC_MAINNET_ROUTER_BASELINE.blockNumber) {
+        await savePersistedCheckpoint(routerAddress, { blockNumber: latestBlock, ...totals });
+      }
       cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data };
       return data;
     }
@@ -330,20 +474,19 @@ export async function getArcMainnetProtocolVolume(): Promise<ProtocolVolumeSumma
 
   try {
     const data = await fetchIncrementalRpcLogs(routerAddress);
-    cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data };
+    if (!data.catchingUp) {
+      cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data };
+    } else {
+      cachedSummary = null;
+    }
     return data;
   } catch {
+    const best = await loadBestCheckpoint(routerAddress);
     const fallback: ProtocolVolumeSummary = {
       routerAddress,
       chainId: 5042,
-      totalUsdc: incrementalCheckpoint.totalUsdc,
-      sendUsdc: incrementalCheckpoint.sendUsdc,
-      bridgeUsdc: incrementalCheckpoint.bridgeUsdc,
-      swapUsdc: incrementalCheckpoint.swapUsdc,
-      agentUsdc: incrementalCheckpoint.agentUsdc,
-      totalEvents: incrementalCheckpoint.totalEvents,
-      usdcEvents: incrementalCheckpoint.usdcEvents,
-      lastScannedBlock: incrementalCheckpoint.blockNumber,
+      ...best,
+      lastScannedBlock: best.blockNumber,
       source: "baseline",
       updatedAt: new Date().toISOString(),
     };

@@ -137,3 +137,16 @@ model AgentRun {
   @@index([walletAddress])
   @@index([createdAt])
 }
+
+model ProtocolVolumeCheckpoint {
+  id          String   @id
+  blockNumber Int
+  totalUsdc   Float
+  sendUsdc    Float
+  bridgeUsdc  Float
+  swapUsdc    Float
+  agentUsdc   Float
+  totalEvents Int
+  usdcEvents  Int
+  updatedAt   DateTime @updatedAt
+}

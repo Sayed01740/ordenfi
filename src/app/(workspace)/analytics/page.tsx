@@ -69,17 +69,23 @@ export default function AnalyticsPage() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/analytics/protocol-volume")
-      .then((res) => res.json() as Promise<{ configured?: boolean; data?: ProtocolVolumeSummary | null }>)
-      .then((json) => {
-        if (active && json?.data) {
+    (async () => {
+      try {
+        for (let attempt = 0; attempt < 4 && active; attempt++) {
+          const res = await fetch("/api/analytics/protocol-volume", { cache: "no-store" });
+          const json = (await res.json()) as { configured?: boolean; data?: ProtocolVolumeSummary | null };
+          if (!active || !json?.data) break;
           setProtocolVolume(json.data);
+          setProtocolLoading(false);
+          if (!json.data.catchingUp) break;
+          await new Promise((r) => setTimeout(r, 250));
         }
-      })
-      .catch(() => {})
-      .finally(() => {
+      } catch {
+        // Ignore transient network errors
+      } finally {
         if (active) setProtocolLoading(false);
-      });
+      }
+    })();
     return () => {
       active = false;
     };

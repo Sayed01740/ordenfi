@@ -12,6 +12,7 @@ import type {
 import { CHAINS } from "@/lib/chains";
 import { CIRCLE_BRIDGE_CHAINS, getCctpConfig } from "@/lib/cctp-chains";
 import { uid } from "@/lib/utils";
+import { formatErrorMessage } from "@/lib/format-error";
 import { explorerTxUrl, ARC_CHAIN_ID, ARC_NETWORK_NAME, ARC_RPC, IS_ARC_MAINNET } from "@/lib/arc-chain";
 import { getAppKit, getAppKitLoadError } from "@/sdk/appkit-client";
 import { createAppKitAdapterFromBrowser } from "@/sdk/wallet-adapter";
@@ -916,7 +917,7 @@ export async function runUnifiedDeposit(params: {
     } catch (bridgeErr) {
       throw new Error(
         `Unified Balance deposit failed.\n${msg}\n\nBridge fallback: ${
-          bridgeErr instanceof Error ? bridgeErr.message : String(bridgeErr)
+          formatErrorMessage(bridgeErr, "Bridge fallback failed.")
         }`,
       );
     }

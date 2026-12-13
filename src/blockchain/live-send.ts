@@ -19,6 +19,7 @@ import {
   IS_ARC_MAINNET,
   ARC_CHAIN_ID,
 } from "@/lib/arc-chain";
+import { formatErrorMessage } from "@/lib/format-error";
 import {
   getChainId,
   getInjectedProvider,
@@ -232,7 +233,7 @@ export async function liveSendUsdcOnArc(params: {
       );
     }
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = formatErrorMessage(err, "");
     if (msg.includes("Insufficient USDC balance on")) {
       throw err;
     }
@@ -284,11 +285,11 @@ export async function liveSendUsdcOnArc(params: {
       }),
     ) as `0x${string}`;
   } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = formatErrorMessage(e, "Arc USDC transfer failed.");
     if (/4001|reject|denied|cancel/i.test(message)) {
       throw new Error("USDC transfer cancelled in wallet.");
     }
-    throw new Error(message || "Arc USDC transfer failed.");
+    throw new Error(message);
   }
   if (!isValidTxHash(hash)) throw new Error("The wallet did not return a valid transaction hash. Check wallet activity.");
 
@@ -439,7 +440,7 @@ export async function liveSendErc20OnArc(params: {
       );
     }
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = formatErrorMessage(err, "");
     if (msg.includes("Insufficient")) throw err;
   }
 
@@ -520,11 +521,11 @@ export async function liveSendErc20OnArc(params: {
       ) as `0x${string}`;
     }
   } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = formatErrorMessage(e, `Arc ${params.tokenSymbol} transfer failed.`);
     if (/4001|reject|denied|cancel/i.test(message)) {
       throw new Error(`${params.tokenSymbol} transfer cancelled in wallet.`);
     }
-    throw new Error(message || `Arc ${params.tokenSymbol} transfer failed.`);
+    throw new Error(message);
   }
 
   if (!isValidTxHash(hash)) {

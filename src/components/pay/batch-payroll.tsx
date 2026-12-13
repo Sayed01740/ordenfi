@@ -18,6 +18,7 @@ import { isValidTxHash } from "@/lib/tx-verify";
 import { useWallet } from "@/providers/wallet-provider";
 import { getChainId, getInjectedProvider } from "@/sdk/wallet-adapter";
 import { usePilotStore } from "@/store/pilot-store";
+import { formatErrorMessage } from "@/lib/format-error";
 import type { PayrollRecipient } from "@/types";
 
 const EMPTY_ROW: PayrollRecipient = { label: "", address: "", amountUsdc: "" };
@@ -171,7 +172,7 @@ export function BatchPayrollCard() {
               : tx.message || "Batch transaction did not confirm.",
           );
         } catch (disperseErr) {
-          const msg = disperseErr instanceof Error ? disperseErr.message : String(disperseErr);
+          const msg = formatErrorMessage(disperseErr, "Batch transaction failed.");
           // Fall back to sequential sends only if Disperse isn't deployed/configured on this chain yet.
           if (!/not deployed on|not configured/i.test(msg)) {
             usedSingleSig = true;

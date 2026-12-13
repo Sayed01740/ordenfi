@@ -13,6 +13,7 @@ import {
   ARC_TESTNET_RPC,
   getArcWalletAddParams,
 } from "@/lib/arc-chain";
+import { formatErrorMessage } from "@/lib/format-error";
 import {
   clearActiveWallet,
   getActiveProvider,
@@ -355,10 +356,7 @@ export async function switchToArcNetwork(
       err && typeof err === "object" && "code" in err
         ? Number((err as { code: number }).code)
         : 0;
-    const msg =
-      err && typeof err === "object" && "message" in err
-        ? String((err as { message: string }).message)
-        : String(err);
+    const msg = formatErrorMessage(err, "Network switch failed.");
 
     if (code === 4001 || /user rejected|denied/i.test(msg)) {
       throw new Error("Network switch rejected in wallet");
@@ -676,8 +674,7 @@ export async function switchToChainId(
         params: [{ chainId: chainIdHex }],
       });
     } catch (addErr) {
-      const msg =
-        addErr instanceof Error ? addErr.message : String(addErr);
+      const msg = formatErrorMessage(addErr, "Please switch network in your wallet.");
       throw new Error(
         `Could not switch to ${params.chainName} (chain ${params.chainId}). ${msg}`,
       );

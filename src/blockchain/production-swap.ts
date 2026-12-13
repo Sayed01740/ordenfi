@@ -3,6 +3,7 @@ import { getInjectedProvider, requestAccounts, switchToChainId } from "@/sdk/wal
 import { explorerTxUrl, IS_ARC_MAINNET } from "@/lib/arc-chain";
 import { verifyReceiptOnChain } from "@/lib/tx-verify";
 import { shortenAddress, uid } from "@/lib/utils";
+import { formatErrorMessage } from "@/lib/format-error";
 import { encodeFunctionData, formatUnits, isAddress, parseUnits } from "viem";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -584,9 +585,9 @@ export async function runProductionSwap(params: {
       })
     );
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = formatErrorMessage(e, "Arc swap transaction failed.");
     if (/4001|reject|denied|cancel/i.test(message)) throw new Error("Swap cancelled in wallet.");
-    throw new Error(message || "Arc swap transaction failed.");
+    throw new Error(message);
   }
 
   steps[2].state = "success";

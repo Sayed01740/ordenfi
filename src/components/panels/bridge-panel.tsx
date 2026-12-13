@@ -11,6 +11,7 @@ import { usePilotStore } from "@/store/pilot-store";
 import { CHAINS } from "@/lib/chains";
 import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { cn } from "@/lib/utils";
+import { formatErrorMessage } from "@/lib/format-error";
 import { executeBridge } from "@/lib/client-actions";
 import { getEvmBridgeChains, getCircleBridgeChains, getCctpConfig } from "@/lib/cctp-chains";
 import { fetchLifiTokensForChains, type LifiTokenOption } from "@/blockchain/lifi-service";
@@ -462,7 +463,7 @@ export function BridgePanelBody() {
         bridgeState: finalState ?? undefined,
       });
     } catch (e: unknown) {
-      const err = e instanceof Error ? e.message : String(e);
+      const err = formatErrorMessage(e, "Bridge failed. Please check wallet activity and try again.");
       setError(err);
       const bridgeErr = e as BridgeErrorWithState | null;
       const partialState = bridgeErr?.bridgeState;

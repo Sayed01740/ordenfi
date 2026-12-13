@@ -7,6 +7,7 @@ import { usePilotStore } from "@/store/pilot-store";
 import { executeBridgeRecovery } from "@/lib/client-actions";
 import type { TransactionRecord } from "@/types";
 import { CHAINS } from "@/lib/chains";
+import { formatErrorMessage } from "@/lib/format-error";
 
 export function RecoveryPanelBody() {
   const { addTransaction, setActiveTx, setThinking, transactions, activeTxId } =
@@ -47,7 +48,7 @@ export function RecoveryPanelBody() {
       addTransaction(tx);
       setActiveTx(tx.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(formatErrorMessage(e, "Bridge recovery failed. Please try again."));
     } finally {
       setBusy(false);
       setThinking(false);

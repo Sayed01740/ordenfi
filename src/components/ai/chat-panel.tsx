@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { usePilotStore } from "@/store/pilot-store";
 import { uid } from "@/lib/utils";
+import { formatErrorMessage } from "@/lib/format-error";
 import type { ActionPreview, ChatMessage, TransactionRecord } from "@/types";
 import { ActionPreviewCard } from "@/components/ai/action-preview";
 import {
@@ -433,7 +434,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           });
           setReplyId(msgId);
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = formatErrorMessage(err, "Auto-Pilot could not complete.");
           const msgId = uid("msg");
           addMessage({
             id: msgId,
@@ -678,7 +679,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
                   uniErr && typeof uniErr === "object" && "code" in uniErr
                     ? (uniErr as { code?: number }).code
                     : undefined;
-                const uniMsg = uniErr instanceof Error ? uniErr.message : String(uniErr);
+                const uniMsg = formatErrorMessage(uniErr, "Uniswap route unavailable.");
                 const userCancelled =
                   code === 4001 || /user rejected|user denied|rejected the request/i.test(uniMsg);
                 if (userCancelled) throw uniErr;
@@ -710,7 +711,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
               tokenOut,
               autoQuote: true,
             });
-            const msg = swapErr instanceof Error ? swapErr.message : String(swapErr);
+            const msg = formatErrorMessage(swapErr, "Swap failed.");
             throw new Error(
               `${msg}\n\nI also opened the Swap tab with your swap pre-filled so you can retry there.`,
             );
@@ -817,7 +818,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         transactionId: tx.id,
       });
     } catch (e) {
-      const err = e instanceof Error ? e.message : String(e);
+      const err = formatErrorMessage(e, "Transaction failed.");
       setChatError(`Could not complete ${preview.title}: ${err}`);
       addMessage({
         id: uid("msg"),

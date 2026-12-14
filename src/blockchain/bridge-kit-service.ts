@@ -21,6 +21,7 @@ import { getActiveWalletMeta } from "@/sdk/active-wallet";
 import { attachBridgeProviderDiagnostics, recordBridgeDebug } from "@/lib/bridge-debug";
 import { encodeFunctionData, decodeFunctionResult, formatUnits, getAddress, pad } from "viem";
 import { verifyReceiptOnChain } from "@/lib/tx-verify";
+import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
 import {
   updateBridgeState,
   loadBridgeState,
@@ -512,23 +513,6 @@ async function runBridgeKitFlowInternal(
   const allowance = BigInt(decodeFunctionResult({ abi: ALLOWANCE_ABI, functionName: "allowance", data: allowanceRaw }) as unknown as bigint);
   recordBridgeDebug("cctp.allowance", { allowance: allowance.toString(), required: totalAmount.toString(), usdc: sourceUsdc, tokenMessenger: spenderTarget }, debugId, "Read USDC allowance");
 
-  let approvalTx: string | undefined;
-  if (allowance < totalAmount) {
-    notifyBridgeStep(debugId, "APPROVAL_PENDING", { message: "Approve USDC spending in your wallet..." });
-    const approveData = encodeFunctionData({ abi: APPROVE_ABI, functionName: "approve", args: [spenderTarget, totalAmount] });
-    approvalTx = await sendTx(provider, address, sourceUsdc, approveData, debugId, "cctp.approval");
-    notifyBridgeStep(debugId, "APPROVAL_PENDING", { approvalTxHash: approvalTx, message: `USDC approval submitted: ${shortenAddress(approvalTx)}` });
-    const receipt = await waitReceipt(provider, approvalTx, 120_000, source.chainId);
-    if (String(receipt?.status).toLowerCase() !== "0x1") throw new Error(`USDC approval failed: ${approvalTx}`);
-    notifyBridgeStep(debugId, "APPROVED", { approvalTxHash: approvalTx, message: "USDC approval confirmed." });
-    recordBridgeDebug("cctp.approval.confirmed", { approvalTx }, debugId, "USDC approval confirmed");
-  } else {
-    notifyBridgeStep(debugId, "APPROVED", { message: "Existing allowance covers the bridge amount." });
-    recordBridgeDebug("cctp.approval.skipped", { allowance: allowance.toString() }, debugId, "Approval signature skipped because allowance is sufficient");
-  }
-
-  notifyBridgeStep(debugId, "BURN_PENDING", { approvalTxHash: approvalTx, message: "Sign CCTP burn transaction in your wallet..." });
-
   let burnData: string;
   let burnTo: string = tokenMessenger;
   if (arcRouterAddr) {
@@ -561,10 +545,47 @@ async function runBridgeKitFlowInternal(
     });
   }
 
-  const burnTx = await sendTx(provider, address, burnTo, burnData, debugId, "cctp.burn");
-  notifyBridgeStep(debugId, "BURN_PENDING", { approvalTxHash: approvalTx, burnTxHash: burnTx, message: `CCTP burn submitted: ${shortenAddress(burnTx)}` });
-  const burnReceipt = await waitReceipt(provider, burnTx, 120_000, source.chainId);
-  if (String(burnReceipt?.status).toLowerCase() !== "0x1") throw new Error(`CCTP burn failed: ${burnTx}`);
+  let approvalTx: string | undefined;
+  let burnTx: string | undefined;
+
+  if (allowance < totalAmount) {
+    const approveData = encodeFunctionData({ abi: APPROVE_ABI, functionName: "approve", args: [spenderTarget, totalAmount] });
+    const sourceChainHex = `0x${source.chainId.toString(16)}`;
+    const batch = await trySendBatchCalls(provider, {
+      chainIdHex: sourceChainHex,
+      from: address,
+      calls: [
+        { to: sourceUsdc, data: approveData, value: "0x0" },
+        { to: burnTo, data: burnData, value: "0x0" },
+      ],
+    });
+
+    if (batch.supported) {
+      approvalTx = batch.txHash;
+      burnTx = batch.txHash;
+      notifyBridgeStep(debugId, "APPROVED", { approvalTxHash: approvalTx, message: "USDC approval & burn batched in 1 signature." });
+      recordBridgeDebug("cctp.batch.confirmed", { txHash: burnTx, bridgeMode }, debugId, "EIP-5792 single-signature approve+burn confirmed");
+    } else {
+      notifyBridgeStep(debugId, "APPROVAL_PENDING", { message: "Approve USDC spending in your wallet..." });
+      approvalTx = await sendTx(provider, address, sourceUsdc, approveData, debugId, "cctp.approval");
+      notifyBridgeStep(debugId, "APPROVAL_PENDING", { approvalTxHash: approvalTx, message: `USDC approval submitted: ${shortenAddress(approvalTx)}` });
+      const receipt = await waitReceipt(provider, approvalTx, 120_000, source.chainId);
+      if (String(receipt?.status).toLowerCase() !== "0x1") throw new Error(`USDC approval failed: ${approvalTx}`);
+      notifyBridgeStep(debugId, "APPROVED", { approvalTxHash: approvalTx, message: "USDC approval confirmed." });
+      recordBridgeDebug("cctp.approval.confirmed", { approvalTx }, debugId, "USDC approval confirmed");
+    }
+  } else {
+    notifyBridgeStep(debugId, "APPROVED", { message: "Existing allowance covers the bridge amount." });
+    recordBridgeDebug("cctp.approval.skipped", { allowance: allowance.toString() }, debugId, "Approval signature skipped because allowance is sufficient");
+  }
+
+  if (!burnTx) {
+    notifyBridgeStep(debugId, "BURN_PENDING", { approvalTxHash: approvalTx, message: "Sign CCTP burn transaction in your wallet..." });
+    burnTx = await sendTx(provider, address, burnTo, burnData, debugId, "cctp.burn");
+    notifyBridgeStep(debugId, "BURN_PENDING", { approvalTxHash: approvalTx, burnTxHash: burnTx, message: `CCTP burn submitted: ${shortenAddress(burnTx)}` });
+    const burnReceipt = await waitReceipt(provider, burnTx, 120_000, source.chainId);
+    if (String(burnReceipt?.status).toLowerCase() !== "0x1") throw new Error(`CCTP burn failed: ${burnTx}`);
+  }
   notifyBridgeStep(debugId, "BURN_CONFIRMED", { approvalTxHash: approvalTx, burnTxHash: burnTx, message: `Source burn confirmed (${bridgeMode === "fast-direct" ? "Zero fee direct burn" : "Forwarding relayer burn"}).` });
   recordBridgeDebug("cctp.burn.confirmed", { burnTx, bridgeMode }, debugId, "CCTP burn confirmed");
 

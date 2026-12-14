@@ -19,6 +19,7 @@ import {
 import { explorerTxUrl, getArcNetworkMeta } from "@/lib/arc-chain";
 import { arcPublicClient, encodeApprove, readAllowance } from "@/lib/dapp/erc20";
 import { estimateGasWithBuffer } from "@/lib/dapp/gas";
+import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
 import {
   getDisperseAddress,
   isAddress,
@@ -162,33 +163,55 @@ export async function runBatchDisperse(params: {
     throw new Error(`OrdenFiDisperse contract is not deployed on ${networkLabel} (${spender}).`);
   }
 
-  // --- Step 1: approval (only when the current allowance is insufficient) ---
+  const data = encodeFunctionData({
+    abi: DISPERSE_ABI,
+    functionName: "disperseToken",
+    args: [params.token.address, recipients, values],
+  });
+
+  // --- Step 1: approval (batched via EIP-5792 if wallet supports, else sequential) ---
   let approvalTxHash: `0x${string}` | undefined;
+  let hash: `0x${string}` | undefined;
   const allowance = await readAllowance(params.token.address, from, spender, meta.isMainnet);
   if (allowance < total) {
     try {
       const approveData = encodeApprove(spender);
-      approvalTxHash = String(
-        await provider.request({
-          method: "eth_sendTransaction",
-          params: [
-            {
-              from,
-              to: params.token.address,
-              data: approveData,
-              gas: await estimateGasWithBuffer(
-                provider,
-                { from, to: params.token.address, data: approveData, value: "0x0" },
-                65_000n,
-              ),
-              value: "0x0",
-            },
-          ],
-        }),
-      ) as `0x${string}`;
-      steps[2].txHash = approvalTxHash;
-      await publicClient.waitForTransactionReceipt({ hash: approvalTxHash, timeout: 60_000 });
-      steps[2].state = "success";
+      const batch = await trySendBatchCalls(provider, {
+        chainIdHex: meta.chainIdHex,
+        from,
+        calls: [
+          { to: params.token.address, data: approveData, value: "0x0" },
+          { to: spender, data, value: "0x0" },
+        ],
+      });
+      if (batch.supported) {
+        approvalTxHash = batch.txHash;
+        hash = batch.txHash;
+        steps[2].txHash = approvalTxHash;
+        steps[2].state = "success";
+      } else {
+        approvalTxHash = String(
+          await provider.request({
+            method: "eth_sendTransaction",
+            params: [
+              {
+                from,
+                to: params.token.address,
+                data: approveData,
+                gas: await estimateGasWithBuffer(
+                  provider,
+                  { from, to: params.token.address, data: approveData, value: "0x0" },
+                  65_000n,
+                ),
+                value: "0x0",
+              },
+            ],
+          }),
+        ) as `0x${string}`;
+        steps[2].txHash = approvalTxHash;
+        await publicClient.waitForTransactionReceipt({ hash: approvalTxHash, timeout: 60_000 });
+        steps[2].state = "success";
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (/4001|reject|denied|cancel/i.test(msg)) throw new Error("Approval cancelled in wallet.");
@@ -201,37 +224,32 @@ export async function runBatchDisperse(params: {
   steps[3].state = "active";
   emit();
 
-  // --- Step 2: the single disperse signature ---
-  const data = encodeFunctionData({
-    abi: DISPERSE_ABI,
-    functionName: "disperseToken",
-    args: [params.token.address, recipients, values],
-  });
-
-  let hash: `0x${string}`;
-  try {
-    hash = String(
-      await provider.request({
-        method: "eth_sendTransaction",
-        params: [
-          {
-            from,
-            to: spender,
-            data,
-            gas: await estimateGasWithBuffer(
-              provider,
-              { from, to: spender, data, value: "0x0" },
-              disperseGas(recipients.length),
-            ),
-            value: "0x0",
-          },
-        ],
-      }),
-    ) as `0x${string}`;
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (/4001|reject|denied|cancel/i.test(msg)) throw new Error("Batch cancelled in wallet.");
-    throw new Error(msg || "Batch send failed.");
+  // --- Step 2: the single disperse signature (skipped if already batched above) ---
+  if (!hash) {
+    try {
+      hash = String(
+        await provider.request({
+          method: "eth_sendTransaction",
+          params: [
+            {
+              from,
+              to: spender,
+              data,
+              gas: await estimateGasWithBuffer(
+                provider,
+                { from, to: spender, data, value: "0x0" },
+                disperseGas(recipients.length),
+              ),
+              value: "0x0",
+            },
+          ],
+        }),
+      ) as `0x${string}`;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/4001|reject|denied|cancel/i.test(msg)) throw new Error("Batch cancelled in wallet.");
+      throw new Error(msg || "Batch send failed.");
+    }
   }
   steps[3].state = "success";
   steps[3].txHash = hash;

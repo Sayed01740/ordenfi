@@ -20,6 +20,7 @@ import {
   ARC_CHAIN_ID,
 } from "@/lib/arc-chain";
 import { formatErrorMessage } from "@/lib/format-error";
+import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
 import {
   getChainId,
   getInjectedProvider,
@@ -455,50 +456,82 @@ export async function liveSendErc20OnArc(params: {
   try {
     if (routerAddr) {
       const allowance = await readAllowance(token.address, from, routerAddr, meta.isMainnet);
+      const erc20RouterData = encodeRouterSendERC20(token.address, to, amountUnits, "ordenfi.xyz:send");
       if (allowance < amountUnits) {
-        const approveHash = String(
+        const approveData = encodeApprove(routerAddr, amountUnits);
+        const batch = await trySendBatchCalls(provider, {
+          chainIdHex: meta.chainIdHex,
+          from,
+          calls: [
+            { to: token.address, data: approveData, value: "0x0" },
+            { to: routerAddr, data: erc20RouterData, value: "0x0" },
+          ],
+        });
+        if (batch.supported) {
+          hash = batch.txHash;
+        } else {
+          const approveHash = String(
+            await provider.request({
+              method: "eth_sendTransaction",
+              params: [
+                {
+                  from,
+                  to: token.address,
+                  chainId: meta.chainIdHex,
+                  data: approveData,
+                  value: "0x0",
+                },
+              ],
+            }),
+          ) as `0x${string}`;
+          const approveReceipt = await publicClient.waitForTransactionReceipt({
+            hash: approveHash,
+            timeout: 60_000,
+          });
+          if (approveReceipt.status !== "success") {
+            throw new Error(`${params.tokenSymbol} approval failed on ${networkName}.`);
+          }
+          hash = String(
+            await provider.request({
+              method: "eth_sendTransaction",
+              params: [
+                {
+                  from,
+                  to: routerAddr,
+                  chainId: meta.chainIdHex,
+                  gas: await estimateGasWithBuffer(
+                    provider,
+                    { from, to: routerAddr, value: "0x0", data: erc20RouterData },
+                    110_000n,
+                  ),
+                  value: "0x0",
+                  data: erc20RouterData,
+                },
+              ],
+            }),
+          ) as `0x${string}`;
+        }
+      } else {
+        hash = String(
           await provider.request({
             method: "eth_sendTransaction",
             params: [
               {
                 from,
-                to: token.address,
+                to: routerAddr,
                 chainId: meta.chainIdHex,
-                data: encodeApprove(routerAddr, amountUnits),
+                gas: await estimateGasWithBuffer(
+                  provider,
+                  { from, to: routerAddr, value: "0x0", data: erc20RouterData },
+                  110_000n,
+                ),
                 value: "0x0",
+                data: erc20RouterData,
               },
             ],
           }),
         ) as `0x${string}`;
-        const approveReceipt = await publicClient.waitForTransactionReceipt({
-          hash: approveHash,
-          timeout: 60_000,
-        });
-        if (approveReceipt.status !== "success") {
-          throw new Error(`${params.tokenSymbol} approval failed on ${networkName}.`);
-        }
       }
-
-      const erc20RouterData = encodeRouterSendERC20(token.address, to, amountUnits, "ordenfi.xyz:send");
-      hash = String(
-        await provider.request({
-          method: "eth_sendTransaction",
-          params: [
-            {
-              from,
-              to: routerAddr,
-              chainId: meta.chainIdHex,
-              gas: await estimateGasWithBuffer(
-                provider,
-                { from, to: routerAddr, value: "0x0", data: erc20RouterData },
-                110_000n,
-              ),
-              value: "0x0",
-              data: erc20RouterData,
-            },
-          ],
-        }),
-      ) as `0x${string}`;
     } else {
       hash = String(
         await provider.request({

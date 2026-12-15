@@ -99,8 +99,8 @@ export default function DocsPage() {
                 <p>Open <strong>Swap</strong>, choose the token pair and enter the amount you want to pay. Review the quoted amount, minimum received and slippage before signing. Some tokens require a separate approval. On Mainnet, select <strong>Refresh quote</strong> if the quote has expired, then review the new rate.</p>
               </div>
               <div id="send" className="scroll-mt-0">
-                <h3 className={actionHeading}>Send USDC or EURC on Arc</h3>
-                <p>Open <strong>Send</strong>, choose <strong>USDC</strong> or <strong>EURC</strong>, enter the amount and paste the recipient’s full wallet address. Check the address and Arc network in the confirmation screen before approving the transfer in your wallet.</p>
+                <h3 className={actionHeading}>Send &amp; Cross-Asset Payments on Arc</h3>
+                <p>Open <strong>Send</strong>, choose the token you want to pay with (<strong>USDC</strong>, <strong>EURC</strong>, or <strong>cirBTC</strong> on Mainnet), and select what the recipient receives (<strong>USDC</strong> or <strong>EURC</strong>). Same-asset transfers execute directly via <code>OrdenFiRouter</code>; cross-asset payments automatically swap via Arc liquidity and deliver the target stablecoin directly to the recipient. EIP-5792 smart wallets batch approvals and execution into a single signature, while standard EOA wallets fall back seamlessly.</p>
               </div>
               <div id="bridge" className="scroll-mt-0">
                 <h3 className={actionHeading}>Bridge between networks</h3>

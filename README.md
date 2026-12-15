@@ -12,7 +12,7 @@ Your stablecoins on Arc, all in one flow. Live on **Arc Mainnet** (`5042`) and *
 | **Circle User-Controlled Wallets** | Email OTP & PIN wallet sign-in (`@circle-fin/w3s-pw-web-sdk`) for users without browser extensions |
 | **LI.FI Cross-Chain & Swap Routing** | Optional **LI.FI Route** in both Bridge and Swap (`1inch`, `Kyberswap`, `Fly`, `AcrossV4`, `Relay`), unlocking 42+ Arc Mainnet tokens and cross-token swaps (e.g. `Base ETH → Arc USDC`) |
 | **Swap (Uniswap V3 & ApexiSwap)** | Arc Mainnet: Uniswap V3 + Permit2 quoting & execution (`/api/uniswap/quote`, `/api/uniswap/swap`, `/api/uniswap/receipt`). Arc Testnet: live ApexiSwap DEX execution (`USDC ↔ EURC ↔ cirBTC`) |
-| **Send & Batch Payments** | Native 21,000-gas USDC transfers on Arc, plus single-signature batch disbursements up to 200 recipients via `OrdenFiDisperse` |
+| **Send & Cross-Asset Pay** | Native 21,000-gas USDC transfers, ERC-20 `EURC` sends, and **Cross-Asset Payments** (`Pay with USDC / EURC / cirBTC → deliver USDC / EURC`) on Arc Mainnet, plus single-signature batch disbursements up to 200 recipients via `OrdenFiDisperse` |
 | **Escrow & Agent Registry** | On-chain milestone escrow (`OrdenFiEscrow`) with dispute arbitration and ERC-8004 / `OrdenFiRegistry` agent identity anchors |
 | **Kona AI Copilot** | Network-aware AI operator that plans transfers, swaps, and bridges, checks live Arc receipts, and executes within Auto-Pilot limits |
 
@@ -27,7 +27,8 @@ Your stablecoins on Arc, all in one flow. Live on **Arc Mainnet** (`5042`) and *
 | Feature | What it does |
 |---|---|
 | **Swap** | **Arc Mainnet:** **LI.FI Aggregator** (default, 42+ Arc tokens, routed via `OrdenFiRouter.executeSwap`) or **Uniswap V3 + Permit2** (`/api/uniswap/quote`, `/api/uniswap/swap`). **Arc Testnet:** Live ApexiSwap DEX (`0x437b1aBf6e5a69548849b15EC35f83A73Fa1E28F`) or LI.FI |
-| **Send** | Native Arc **USDC** (`OrdenFiRouter.sendNative`) and **EURC** (`OrdenFiRouter.sendERC20`) transfers with on-chain `OrdenFiAction` attribution |
+| **Send** | Native Arc **USDC** (`OrdenFiRouter.sendNative`), **EURC** (`OrdenFiRouter.sendERC20`), and **Cross-Asset Payments** (`Pay with USDC / EURC / cirBTC → deliver USDC / EURC` via Arc liquidity) with on-chain `OrdenFiAction` attribution |
+| **EIP-5792 Single-Signature Batching** | Automatically bundles `approve + execute` into 1 wallet signature via `wallet_sendCalls` on capable smart wallets across Bridge, LI.FI Swap, Send, and Batch Payroll, with seamless EOA fallback |
 | **Batch Payments** | Pay up to 200 recipients in 1 wallet signature via `OrdenFiDisperse` on Arc Mainnet & Testnet |
 | **Escrow** | On-chain USDC & EURC task escrow (`OrdenFiEscrow`) with deliverable proof submission, payment release, expiration refunds, and dispute arbitration |
 | **Bridge (Circle CCTP v2)** | Native USDC burn-and-mint routed via `OrdenFiRouter.bridgeCCTP` on Arc & Base with **Manual mint** or **Automatic mint** (Circle Forwarding Service), plus `EURC`, `cirBTC`, `wETH` via CCTPx and automatic recovery |
@@ -35,7 +36,8 @@ Your stablecoins on Arc, all in one flow. Live on **Arc Mainnet** (`5042`) and *
 | **Auto-Pilot Vault** | 1-click Circle Developer-Controlled EOA Vault linked to the user's main wallet `refId` across Arc, Base, Arbitrum, Optimism, and Ethereum |
 | **Buy USDC** | Server-minted Circle Fiat Onramp sessions (`@circle-fin/app-kit/server`) |
 | **Unified Balance** | Multi-chain USDC balance inspection and deposits via Circle App Kit |
-| **Kona AI** | Natural-language execution assistant with real-time Arc receipt verification and Auto-Pilot integration |
+| **Kona AI** | Natural-language execution assistant supporting cross-asset commands (e.g. `"pay 5 to 0x... using EURC"`), real-time Arc receipt verification, and Auto-Pilot integration |
+| **Analytics & Protocol Volume** | Real-time on-chain `OrdenFiAction` volume indexer backed by PostgreSQL checkpoints (`ProtocolVolumeCheckpoint`) + DefiLlama TVL & Aggregator Volume tracking |
 
 ---
 
@@ -146,6 +148,8 @@ CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs Circle SDK co
 ## Security & Legal
 
 * **Security Policy:** [`.github/SECURITY.md`](./.github/SECURITY.md) & [`https://ordenfi.xyz/.well-known/security.txt`](https://ordenfi.xyz/.well-known/security.txt)
+* **Post-Quantum Readiness:** [`docs/POST-QUANTUM-READINESS.md`](./docs/POST-QUANTUM-READINESS.md) (Circle March 2027 PQ targets, `X25519MLKEM768` TLS, Arc `SLH-DSA` & `EIP-8141` roadmap)
+* **Gas & Signature Roadmap:** [`docs/GAS-AND-SIGNATURE-ROADMAP.md`](./docs/GAS-AND-SIGNATURE-ROADMAP.md)
 * **Privacy:** [`docs/PRIVACY.md`](./docs/PRIVACY.md)
 * **Public Architecture:** [`docs/PUBLIC.md`](./docs/PUBLIC.md)
 * **License:** [`LICENSE`](./LICENSE) (MIT)

@@ -11,6 +11,7 @@ import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { executeSend } from "@/lib/client-actions";
 import { quoteSendFee } from "@/lib/fees";
 import { formatBalance } from "@/components/dapp/shared";
+import { formatErrorMessage } from "@/lib/format-error";
 import type { ChainId } from "@/types";
 import type { AssistantSendPlan } from "@/lib/assistant-plan";
 import { paymentChain } from "@/lib/payment-tools";
@@ -28,7 +29,11 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
         ? 5042
         : 5042002;
   const meta = getArcNetworkMeta(effectiveChainId);
-  const [token, setToken] = useState<"USDC" | "EURC">("USDC");
+  const [token, setToken] = useState<"USDC" | "EURC" | "cirBTC">("USDC");
+  const [deliverToken, setDeliverToken] = useState<"USDC" | "EURC">("USDC");
+  const effectiveDeliverToken: "USDC" | "EURC" =
+    meta.isMainnet ? deliverToken : token === "EURC" ? "EURC" : "USDC";
+  const isCrossAsset = meta.isMainnet && token.toUpperCase() !== effectiveDeliverToken.toUpperCase();
   const [amount, setAmount] = useState(initialPlan?.amount ?? "0.05");
   const [to, setTo] = useState(initialPlan?.recipient ?? "");
   const [busy, setBusy] = useState(false);
@@ -64,6 +69,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
       const transaction = await executeSend({
         amount,
         token,
+        deliverToken: isCrossAsset ? effectiveDeliverToken : undefined,
         chain: activeChain,
         recipient: trimmed,
         preferLive: true,
@@ -73,7 +79,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
       if (transaction.txHash || transaction.status === "success") onDraftSubmitted?.();
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Send failed — check wallet / funds",
+        formatErrorMessage(e, "Send failed — check wallet / funds"),
       );
     } finally {
       setBusy(false);
@@ -113,13 +119,16 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
                 value={token}
                 disabled={busy}
                 onChange={(e) => {
-                  setToken(e.target.value as "USDC" | "EURC");
+                  const next = e.target.value as "USDC" | "EURC" | "cirBTC";
+                  setToken(next);
+                  setDeliverToken(next === "EURC" ? "EURC" : "USDC");
                   setError(null);
                 }}
                 className="bg-transparent font-medium text-foreground focus:outline-none cursor-pointer"
               >
                 <option value="USDC">USDC</option>
                 <option value="EURC">EURC</option>
+                {meta.isMainnet && <option value="cirBTC">cirBTC</option>}
               </select>
             </div>
           </div>
@@ -145,6 +154,32 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
             </div>
           )}
         </div>
+
+        {meta.isMainnet && (
+          <div className="money-tool-inset flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="money-tool-label block">Recipient receives</span>
+              {isCrossAsset && (
+                <p className="money-tool-note mt-0.5">
+                  Auto-swaps {token} → {effectiveDeliverToken} via Arc liquidity
+                </p>
+              )}
+            </div>
+            <select
+              aria-label="Recipient receives token"
+              value={effectiveDeliverToken}
+              disabled={busy}
+              onChange={(e) => {
+                setDeliverToken(e.target.value as "USDC" | "EURC");
+                setError(null);
+              }}
+              className="bg-transparent font-medium text-foreground focus:outline-none cursor-pointer"
+            >
+              <option value="USDC">USDC</option>
+              <option value="EURC">EURC</option>
+            </select>
+          </div>
+        )}
 
         <label className="grid gap-2">
           <span className="money-tool-label">Recipient address</span>
@@ -180,8 +215,12 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
 
       <ConfirmDialog
         open={confirm}
-        title="Confirm payment"
-        summary={`Send ${amount} ${token} to ${to} on ${meta.name}. Live mode opens your wallet.`}
+        title={isCrossAsset ? "Confirm cross-asset payment" : "Confirm payment"}
+        summary={
+          isCrossAsset
+            ? `Swap ${amount} ${token} → ${effectiveDeliverToken} and deliver to ${to} on ${meta.name}. Live mode opens your wallet.`
+            : `Send ${amount} ${token} to ${to} on ${meta.name}. Live mode opens your wallet.`
+        }
         feeQuote={feeQuote}
         mode={mode}
         busy={busy}

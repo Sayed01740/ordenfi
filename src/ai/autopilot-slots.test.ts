@@ -53,4 +53,15 @@ describe("processAutopilotTurn (opt-in slot filling)", () => {
     expect(t2.preview.recipient).toBe(addr);
     expect(t2.preview.amount).toBe("1");
   });
+
+  it("supports cross-asset send intents using EURC or cirBTC", () => {
+    const addr = "0x1234567890abcdef1234567890abcdef12345678";
+    const res = processAutopilotTurn(`pay 5 to ${addr} using EURC`, null, true);
+    expect(res.status).toBe("ready");
+    if (res.status !== "ready") return;
+    expect(res.preview.type).toBe("send");
+    expect(res.preview.token).toBe("EURC");
+    expect(res.preview.tokenOut).toBe("USDC");
+    expect(res.preview.recipient).toBe(addr);
+  });
 });

@@ -733,6 +733,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         tx = await executeSend({
           amount,
           token: preview.token || "USDC",
+          deliverToken: preview.tokenOut,
           chain: arcOr(preview.toChain, defaultArcChain) as never,
           recipient,
           recipientLabel: preview.recipientLabel,

@@ -172,15 +172,22 @@ export function processAutopilotTurn(
       };
     }
 
+    const usingMatch = text.match(/\b(?:using|from)\s+(USDC|EURC|cirBTC)\b/i);
+    const payToken = usingMatch ? usingMatch[1] : "USDC";
+    const deliverToken = payToken.toUpperCase() === "USDC" ? undefined : "USDC";
+
     return {
       status: "ready",
       draft,
       preview: {
         type: "send",
-        title: "Send USDC (Auto-Pilot)",
-        summary: `Send ${draft.amount} USDC to ${draft.recipient} on ${networkLabel}`,
+        title: deliverToken ? `Cross-Asset Pay (${payToken} → ${deliverToken})` : "Send USDC (Auto-Pilot)",
+        summary: deliverToken
+          ? `Pay ${draft.amount} ${payToken} → deliver ${deliverToken} to ${draft.recipient} on ${networkLabel}`
+          : `Send ${draft.amount} USDC to ${draft.recipient} on ${networkLabel}`,
         amount: draft.amount,
-        token: "USDC",
+        token: payToken,
+        tokenOut: deliverToken,
         toChain: arcChain,
         recipient: draft.recipient,
         estimatedFeeUsd: 0.001,

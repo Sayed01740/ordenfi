@@ -73,12 +73,27 @@ export async function executeSwap(params: {
   params.onStatus?.("Verifying swap receipt on-chain…");
   return finalizeVerifiedTransaction(result, chain);
 }
-export async function executeSend(params: { amount: string; token?: string; chain?: ChainId; recipient: string; recipientLabel?: string; preferLive?: boolean; fromAddress?: string; onStatus?: (message: string) => void }): Promise<TransactionRecord> {
+export async function executeSend(params: { amount: string; token?: string; deliverToken?: string; chain?: ChainId; recipient: string; recipientLabel?: string; preferLive?: boolean; fromAddress?: string; onStatus?: (message: string) => void }): Promise<TransactionRecord> {
   const chain = params.chain || (IS_ARC_MAINNET ? "Arc_Mainnet" : "Arc_Testnet");
+  const fromToken = params.token || "USDC";
+  const toToken = params.deliverToken || fromToken;
   await assertAgentPolicy(params.amount, "send", params.recipient);
+  if (toToken.toUpperCase() !== fromToken.toUpperCase()) {
+    await screenBridgeRecipientCompliance(params.recipient, chain);
+    params.onStatus?.(`Swapping ${fromToken} → ${toToken} and delivering to recipient…`);
+    return runLifiBridgeOrSwapFlow({
+      amount: params.amount,
+      fromChain: chain,
+      toChain: chain,
+      fromToken,
+      toToken,
+      recipient: params.recipient,
+      onStatus: params.onStatus,
+    });
+  }
   return runSendFlow({
     ...params,
-    token: params.token || "USDC",
+    token: fromToken,
     chain,
     preferLive: params.preferLive ?? true,
     onStep: params.onStatus

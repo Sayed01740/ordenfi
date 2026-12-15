@@ -166,6 +166,16 @@ export async function readArcMainnetPermit2Preflight(params: {
 }
 
 
+/**
+ * Arc Mainnet minimum base fee is 20 Gwei (20_000_000_000 wei).
+ * Transactions with maxFeePerGas < 20 Gwei are silently dropped by Arc's mempool.
+ */
+export const ARC_MIN_BASE_FEE_WEI = 20_000_000_000n;
+
+export function enforceArcMinBaseFee(maxFeePerGas: bigint): bigint {
+  return maxFeePerGas < ARC_MIN_BASE_FEE_WEI ? ARC_MIN_BASE_FEE_WEI : maxFeePerGas;
+}
+
 export async function simulateArcMainnetSwapTransaction(params: {
   account: string;
   to: string;

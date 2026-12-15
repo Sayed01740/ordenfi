@@ -9,7 +9,9 @@ vi.mock("viem", async (importOriginal) => {
 import { describe, expect, it } from "vitest";
 import {
   ARC_MAINNET_SWAP_TOKENS,
+  ARC_MIN_BASE_FEE_WEI,
   buildExactPermit2Approval,
+  enforceArcMinBaseFee,
   simulateArcMainnetSwapTransaction,
 } from "@/blockchain/uniswap-permit2-preflight";
 import { ARC_PERMIT2_CONTRACT } from "@/blockchain/uniswap-permit2";
@@ -105,5 +107,10 @@ describe("Arc Mainnet swap simulation", () => {
       ...simulationInput,
       nativeGasBalance: 15_249_999_999_999_999n,
     })).rejects.toThrow(/insufficient for estimated gas/);
+  });
+
+  it("enforces Arc's 20 Gwei minimum base fee floor", () => {
+    expect(enforceArcMinBaseFee(1_000_000_000n)).toBe(ARC_MIN_BASE_FEE_WEI);
+    expect(enforceArcMinBaseFee(25_000_000_000n)).toBe(25_000_000_000n);
   });
 });

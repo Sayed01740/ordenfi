@@ -16,6 +16,7 @@ import { normalizeSlippageBps } from "@/blockchain/production-swap";
 import { ARC_PERMIT2_CONTRACT, buildArcPermit2TypedData } from "@/blockchain/uniswap-permit2";
 import { assertArcMainnetWalletState } from "@/blockchain/uniswap-mainnet-adapter";
 import { explorerTxUrl } from "@/lib/arc-chain";
+import { enforceArcMinBaseFee } from "@/blockchain/uniswap-permit2-preflight";
 import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
 import { getToken } from "@/lib/dapp/tokens";
 import { getChainId, getInjectedProvider } from "@/sdk/wallet-adapter";
@@ -225,6 +226,14 @@ export async function runMainnetUniswapSwap(params: MainnetSwapParams): Promise<
     value: valueHex,
   };
   if (gasLimit) txParams.gas = `0x${BigInt(gasLimit).toString(16)}`;
+  if ("maxFeePerGas" in tx && tx.maxFeePerGas) {
+    try {
+      const fee = enforceArcMinBaseFee(BigInt(String(tx.maxFeePerGas)));
+      txParams.maxFeePerGas = `0x${fee.toString(16)}`;
+    } catch {
+      // Let wallet fill gas price if upstream field is malformed
+    }
+  }
 
   // Step 4: wallet prompt to broadcast the swap.
   say("Step 3/3 · Confirm the swap transaction in your wallet…");

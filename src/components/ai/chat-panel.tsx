@@ -211,6 +211,193 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
     setReplyId(id);
   }
 
+  async function executeViaAutoPilotVault(
+    preview: ActionPreview,
+    isMainnetActive: boolean,
+  ): Promise<TransactionRecord> {
+    const amt = Number(preview.amount || 0);
+    let circleVault = walletAddress
+      ? getCachedCircleVault(walletAddress, isMainnetActive)
+      : null;
+    if (walletAddress && !circleVault) {
+      try {
+        circleVault = await fetchCircleVaultStatus(walletAddress, isMainnetActive);
+      } catch {
+        circleVault = null;
+      }
+    }
+    const useCircleDevVault = Boolean(
+      walletAddress && circleVault?.configured && circleVault.address,
+    );
+    const localVault = !useCircleDevVault ? getStoredAgentVault(walletAddress) : null;
+    const activeVaultAddress = useCircleDevVault
+      ? circleVault!.address!
+      : localVault?.address;
+
+    if (!activeVaultAddress) {
+      throw new Error(
+        "Auto-Pilot Vault is not initialized. Fund your Auto-Pilot Vault in the Auto-Pilot tab first.",
+      );
+    }
+    if (!Number.isFinite(amt) || amt <= 0 || amt > autoPilotMaxPerTx) {
+      throw new Error(
+        `Amount exceeds Auto-Pilot limit ($${autoPilotMaxPerTx} USDC max/tx). Increase your Auto-Pilot limit or turn Auto-Pilot OFF to use your main wallet.`,
+      );
+    }
+
+    setStatusLine(
+      useCircleDevVault
+        ? "Auto-Pilot executing from Circle Vault (no popup)…"
+        : "Auto-Pilot executing from Agent Vault (no popup)…",
+    );
+
+    const defaultArcChain = isMainnetActive ? "Arc_Mainnet" : "Arc_Testnet";
+    const defaultPeerChain = isMainnetActive ? "Base" : "Base_Sepolia";
+    const isArcId = (c?: string) => c === "Arc" || c === "Arc_Mainnet" || c === "Arc_Testnet";
+    const arcOr = (c: string | undefined, fallback: string) =>
+      isArcId(c) ? defaultArcChain : c || fallback;
+    const peerOr = (c: string | undefined) => {
+      if (!c) return defaultPeerChain;
+      if (isMainnetActive && c === "Base_Sepolia") return "Base";
+      if (!isMainnetActive && c === "Base") return "Base_Sepolia";
+      return c;
+    };
+
+    if (
+      preview.type === "send" &&
+      (!preview.tokenOut || preview.tokenOut.toUpperCase() === (preview.token || "USDC").toUpperCase()) &&
+      (preview.token || "USDC").toUpperCase() === "USDC"
+    ) {
+      const recipient = requireSafeRecipient(preview.recipient, preview.recipientLabel);
+      const res = useCircleDevVault
+        ? await executeCircleVaultSend({
+            ownerAddress: walletAddress!,
+            recipient: recipient as `0x${string}`,
+            amount: preview.amount || "0",
+            isMainnet: isMainnetActive,
+          })
+        : await executeAgentVaultSend({
+            ownerAddress: walletAddress,
+            recipient: recipient as `0x${string}`,
+            amount: preview.amount || "0",
+            isMainnet: isMainnetActive,
+          });
+      return {
+        id: `tx_${Math.random().toString(36).slice(2, 11)}`,
+        type: "send",
+        status: "success",
+        amount: preview.amount || "0",
+        token: "USDC",
+        fromChain: defaultArcChain,
+        toChain: defaultArcChain,
+        recipient,
+        feeUsd: 0.001,
+        txHash: res.txHash,
+        explorerUrl: res.explorerUrl,
+        createdAt: new Date().toISOString(),
+        message: `Auto-Pilot sent ${preview.amount} USDC from ${useCircleDevVault ? "Circle Vault" : "Agent Vault"}`,
+        executionMode: "live",
+        steps: [
+          {
+            name: useCircleDevVault ? "Circle Vault Send" : "Agent Vault Send",
+            state: "success",
+            txHash: res.txHash,
+          },
+        ],
+      };
+    }
+
+    const activeMod = await import("@/sdk/active-wallet");
+    const prevProvider = activeMod.getActiveProvider();
+    const prevMeta = activeMod.getActiveWalletMeta();
+    const vaultProvider = useCircleDevVault
+      ? createCircleVaultProvider(walletAddress!, activeVaultAddress, isMainnetActive)
+      : createAgentVaultProvider(walletAddress, isMainnetActive);
+    activeMod.setActiveProvider(vaultProvider, {
+      uuid: useCircleDevVault ? "circle-dev-vault" : "agent-vault",
+      name: useCircleDevVault ? "Circle Auto-Pilot Vault" : "Kona Agent Vault",
+      address: activeVaultAddress.toLowerCase(),
+    });
+
+    try {
+      if (preview.type === "send") {
+        const recipient = requireSafeRecipient(preview.recipient, preview.recipientLabel);
+        return await executeSend({
+          amount: preview.amount || "0",
+          token: preview.token || "USDC",
+          deliverToken: preview.tokenOut,
+          chain: arcOr(preview.toChain, defaultArcChain) as never,
+          recipient,
+          recipientLabel: preview.recipientLabel,
+          preferLive: true,
+          onStatus: (m) => setStatusLine(m),
+        });
+      }
+      if (preview.type === "swap") {
+        const tokenIn = preview.token || "USDC";
+        const tokenOut = preview.tokenOut || "EURC";
+        if (isMainnetActive) {
+          const uniswapSupported = new Set(["USDC", "EURC", "CIRBTC"]);
+          const isUniswapPair =
+            uniswapSupported.has(tokenIn.toUpperCase()) &&
+            uniswapSupported.has(tokenOut.toUpperCase());
+          if (isUniswapPair) {
+            try {
+              return await runMainnetUniswapSwap({
+                amount: preview.amount || "1",
+                tokenIn,
+                tokenOut,
+                walletAddress: activeVaultAddress,
+                onStatus: (m) => setStatusLine(m),
+              });
+            } catch {
+              setStatusLine("Uniswap route unavailable for Vault — trying LI.FI via Auto-Pilot…");
+              return await runLifiBridgeOrSwapFlow({
+                amount: preview.amount || "1",
+                fromChain: "Arc_Mainnet",
+                toChain: "Arc_Mainnet",
+                fromToken: tokenIn,
+                toToken: tokenOut,
+                onStatus: (m) => setStatusLine(m),
+              });
+            }
+          }
+          return await runLifiBridgeOrSwapFlow({
+            amount: preview.amount || "1",
+            fromChain: "Arc_Mainnet",
+            toChain: "Arc_Mainnet",
+            fromToken: tokenIn,
+            toToken: tokenOut,
+            onStatus: (m) => setStatusLine(m),
+          });
+        }
+        return await executeSwap({
+          amount: preview.amount || "1",
+          tokenIn,
+          tokenOut,
+          chain: "Arc_Testnet",
+          onStatus: (m) => setStatusLine(m),
+        });
+      }
+      if (preview.type === "bridge") {
+        return await executeBridge({
+          amount: preview.amount || "1",
+          fromChain: (preview.fromChain ? (isArcId(preview.fromChain) ? defaultArcChain : peerOr(preview.fromChain)) : defaultArcChain) as never,
+          toChain: (preview.toChain ? (isArcId(preview.toChain) ? defaultArcChain : peerOr(preview.toChain)) : defaultPeerChain) as never,
+          token: preview.token || "USDC",
+          bridgeMode: "auto-relayer",
+          preferLive: true,
+          onStatus: (m) => setStatusLine(m),
+        });
+      }
+      throw new Error(`Auto-Pilot does not support action type "${preview.type}". Turn Auto-Pilot OFF to confirm manually.`);
+    } finally {
+      if (prevProvider && prevMeta) {
+        activeMod.setActiveProvider(prevProvider, prevMeta);
+      }
+    }
+  }
+
   async function send(text: string, execute = false) {
     const content = text.trim();
     if (!content || isThinking || sendingRef.current) return;
@@ -270,148 +457,8 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
 
       if (turn.status === "ready") {
         autopilotDraftRef.current = null;
-        const amt = Number(turn.preview.amount || 0);
-
-        let circleVault = walletAddress
-          ? getCachedCircleVault(walletAddress, isMainnetActive)
-          : null;
-        if (walletAddress && !circleVault) {
-          try {
-            circleVault = await fetchCircleVaultStatus(walletAddress, isMainnetActive);
-          } catch {
-            circleVault = null;
-          }
-        }
-        const useCircleDevVault = Boolean(
-          walletAddress && circleVault?.configured && circleVault.address,
-        );
-        const localVault = !useCircleDevVault ? getStoredAgentVault(walletAddress) : null;
-        const activeVaultAddress = useCircleDevVault
-          ? circleVault!.address!
-          : localVault?.address;
-
-        if (!activeVaultAddress) {
-          const msgId = uid("msg");
-          addMessage({
-            id: msgId,
-            role: "assistant",
-            content: "Auto-Pilot Vault is not initialized. Fund your Auto-Pilot Vault in the Transfer Fund panel, or confirm manually below.",
-            createdAt: new Date().toISOString(),
-            actionPreview: turn.preview,
-          });
-          setReplyId(msgId);
-          setThinking(false);
-          sendingRef.current = false;
-          return;
-        }
-        if (!Number.isFinite(amt) || amt > autoPilotMaxPerTx) {
-          const msgId = uid("msg");
-          addMessage({
-            id: msgId,
-            role: "assistant",
-            content: `**Amount exceeds Auto-Pilot limit** ($${autoPilotMaxPerTx} USDC max/tx). Confirm with your main wallet below.`,
-            createdAt: new Date().toISOString(),
-            actionPreview: turn.preview,
-          });
-          setReplyId(msgId);
-          setThinking(false);
-          sendingRef.current = false;
-          return;
-        }
-
-        setStatusLine(
-          useCircleDevVault
-            ? "Auto-Pilot executing from Circle Vault…"
-            : "Auto-Pilot executing from Agent Vault…",
-        );
         try {
-          const defaultArcChain = isMainnetActive ? "Arc_Mainnet" : "Arc_Testnet";
-          let tx: TransactionRecord;
-          if (turn.preview.type === "send") {
-            const res = useCircleDevVault
-              ? await executeCircleVaultSend({
-                  ownerAddress: walletAddress!,
-                  recipient: turn.preview.recipient as `0x${string}`,
-                  amount: turn.preview.amount || "0",
-                  isMainnet: isMainnetActive,
-                })
-              : await executeAgentVaultSend({
-                  ownerAddress: walletAddress,
-                  recipient: turn.preview.recipient as `0x${string}`,
-                  amount: turn.preview.amount || "0",
-                  isMainnet: isMainnetActive,
-                });
-            tx = {
-              id: `tx_${Math.random().toString(36).slice(2, 11)}`,
-              type: "send",
-              status: "success",
-              amount: turn.preview.amount || "0",
-              token: "USDC",
-              fromChain: defaultArcChain,
-              toChain: defaultArcChain,
-              recipient: turn.preview.recipient,
-              feeUsd: 0.001,
-              txHash: res.txHash,
-              explorerUrl: res.explorerUrl,
-              createdAt: new Date().toISOString(),
-              message: `Auto-Pilot sent ${turn.preview.amount} USDC from ${useCircleDevVault ? "Circle Vault" : "Agent Vault"}`,
-              executionMode: "live",
-              steps: [
-                {
-                  name: useCircleDevVault ? "Circle Vault Send" : "Agent Vault Send",
-                  state: "success",
-                  txHash: res.txHash,
-                },
-              ],
-            };
-          } else {
-            const activeMod = await import("@/sdk/active-wallet");
-            const prevProvider = activeMod.getActiveProvider();
-            const prevMeta = activeMod.getActiveWalletMeta();
-            const vaultProvider = useCircleDevVault
-              ? createCircleVaultProvider(walletAddress!, activeVaultAddress, isMainnetActive)
-              : createAgentVaultProvider(walletAddress, isMainnetActive);
-            activeMod.setActiveProvider(vaultProvider, {
-              uuid: useCircleDevVault ? "circle-dev-vault" : "agent-vault",
-              name: useCircleDevVault ? "Circle Auto-Pilot Vault" : "Kona Agent Vault",
-              address: activeVaultAddress.toLowerCase(),
-            });
-            try {
-              if (turn.preview.type === "swap") {
-                if (isMainnetActive) {
-                  tx = await runMainnetUniswapSwap({
-                    amount: turn.preview.amount || "1",
-                    tokenIn: turn.preview.token || "USDC",
-                    tokenOut: turn.preview.tokenOut || "EURC",
-                    walletAddress: activeVaultAddress,
-                    onStatus: (m) => setStatusLine(m),
-                  });
-                } else {
-                  tx = await executeSwap({
-                    amount: turn.preview.amount || "1",
-                    tokenIn: turn.preview.token || "USDC",
-                    tokenOut: turn.preview.tokenOut || "EURC",
-                    chain: "Arc_Testnet",
-                    onStatus: (m) => setStatusLine(m),
-                  });
-                }
-              } else {
-                tx = await executeBridge({
-                  amount: turn.preview.amount || "1",
-                  fromChain: (turn.preview.fromChain || defaultArcChain) as never,
-                  toChain: (turn.preview.toChain || (isMainnetActive ? "Base" : "Base_Sepolia")) as never,
-                  token: "USDC",
-                  bridgeMode: "auto-relayer",
-                  preferLive: true,
-                  onStatus: (m) => setStatusLine(m),
-                });
-              }
-            } finally {
-              if (prevProvider && prevMeta) {
-                activeMod.setActiveProvider(prevProvider, prevMeta);
-              }
-            }
-          }
+          const tx = await executeViaAutoPilotVault(turn.preview, isMainnetActive);
 
           addTransaction(tx);
           setActiveTx(tx.id);
@@ -439,9 +486,8 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           addMessage({
             id: msgId,
             role: "assistant",
-            content: `**Auto-Pilot could not complete**\n\n${msg}\n\nYou can still confirm manually with your main wallet below:`,
+            content: `**Auto-Pilot could not complete (no wallet popup sent)**\n\n${msg}`,
             createdAt: new Date().toISOString(),
-            actionPreview: turn.preview,
           });
           setReplyId(msgId);
         } finally {
@@ -644,6 +690,10 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
       let tx;
       const amount = preview.amount || "10";
 
+      if (autoPilotEnabled && ["send", "swap", "bridge"].includes(preview.type)) {
+        tx = await executeViaAutoPilotVault(preview, isMainnetActive);
+      } else {
+
       // The connected wallet network is the source of truth: if the model/LLM
       // picked the "other" Arc network, snap it to the one the wallet is on.
       const isArcId = (c?: string) => c === "Arc" || c === "Arc_Mainnet" || c === "Arc_Testnet";
@@ -792,6 +842,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         tx = deployTx;
       } else {
         throw new Error(`Unsupported action type: ${preview.type}`);
+      }
       }
 
       if (tx.status !== "error") {

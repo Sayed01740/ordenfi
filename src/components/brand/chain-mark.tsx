@@ -20,6 +20,8 @@ export type SupportedChainMark =
   | "Polygon_Amoy_Testnet"
   | "Solana"
   | "Solana_Devnet"
+  | "Sui"
+  | "Sui_Testnet"
   | "Unichain"
   | "Unichain_Sepolia"
   | "Linea"
@@ -48,6 +50,7 @@ type ChainFamily =
   | "avalanche"
   | "polygon"
   | "solana"
+  | "sui"
   | "unichain"
   | "linea"
   | "worldchain"
@@ -77,6 +80,8 @@ const marks: Record<SupportedChainMark, { name: string; short: string; family: C
   Polygon_Amoy_Testnet: { name: "Polygon Amoy", short: "POL", family: "polygon" },
   Solana: { name: "Solana", short: "SOL", family: "solana" },
   Solana_Devnet: { name: "Solana Devnet", short: "SOL", family: "solana" },
+  Sui: { name: "Sui", short: "SUI", family: "sui" },
+  Sui_Testnet: { name: "Sui Testnet", short: "SUI", family: "sui" },
   Unichain: { name: "Unichain", short: "UNI", family: "unichain" },
   Unichain_Sepolia: { name: "Unichain Sepolia", short: "UNI", family: "unichain" },
   Linea: { name: "Linea", short: "LINEA", family: "linea" },
@@ -195,6 +200,16 @@ function ChainIcon({ family, size }: { family: ChainFamily; size: number }) {
           />
         </svg>
       );
+    case "sui":
+      return (
+        <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className="block shrink-0">
+          <circle cx="16" cy="16" r="15" fill="#4DA2FF" />
+          <path
+            d="M16.65 7.4c-.36-.46-.94-.46-1.3 0-1.56 1.98-5.65 7.48-5.65 10.95A6.3 6.3 0 0 0 16 24.65a6.3 6.3 0 0 0 6.3-6.3c0-3.47-4.09-8.97-5.65-10.95Zm1.75 13.7a3.85 3.85 0 0 1-3.15.65.85.85 0 0 1-.42-1.45c.86-.78 1.3-1.48 1.3-2.37 0-.8-.45-1.34-1.08-2.06l-.32-.36c-.56-.63-1.27-1.44-1.27-2.66 0-.7.23-1.43.68-2.16l1.85-2.46c.35.47 4.35 5.83 4.35 9.13 0 1.48-.68 2.86-1.94 3.74Z"
+            fill="#fff"
+          />
+        </svg>
+      );
     case "unichain":
       return (
         <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className="block shrink-0">
@@ -279,6 +294,7 @@ export function normalizeChainMark(chain: string): SupportedChainMark {
   if (lower.includes("avax") || lower.includes("aval")) return isTest ? "Avalanche_Fuji" : "Avalanche";
   if (lower.includes("poly")) return isTest ? "Polygon_Amoy_Testnet" : "Polygon";
   if (lower.includes("sol")) return isTest ? "Solana_Devnet" : "Solana";
+  if (lower.includes("sui")) return isTest ? "Sui_Testnet" : "Sui";
   if (lower.includes("uni")) return isTest ? "Unichain_Sepolia" : "Unichain";
   if (lower.includes("linea")) return isTest ? "Linea_Sepolia" : "Linea";
   if (lower.includes("world")) return isTest ? "World_Chain_Sepolia" : "World_Chain";

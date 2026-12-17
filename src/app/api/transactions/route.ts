@@ -50,6 +50,8 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const addrRaw = url.searchParams.get("address") || url.searchParams.get("wallet");
+  const limitRaw = Number(url.searchParams.get("limit") || 500);
+  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(Math.floor(limitRaw), 1000) : 500;
   const addrParsed = addressQuery.safeParse(addrRaw || undefined);
   if (!addrParsed.success) {
     return NextResponse.json({ error: "invalid_address" }, { status: 400 });
@@ -72,7 +74,7 @@ export async function GET(req: Request) {
     if (isD1TxStoreConfigured()) {
       const transactions = await listTransactionsFromD1({
         walletAddress: queryAddress || user.address,
-        limit: 50,
+        limit,
       });
       return NextResponse.json({
         transactions: transactions.map((t) =>
@@ -91,7 +93,7 @@ export async function GET(req: Request) {
   const transactions = await listTransactions({
     userId: user.id,
     walletAddress: queryAddress || user.address,
-    limit: 50,
+    limit,
   });
 
   return NextResponse.json({

@@ -70,9 +70,9 @@ export const ARC_MAINNET_ROUTER_BASELINE = {
 
 const CACHE_TTL_MS = 15_000;
 const RPC_CHUNK_SIZE = 10_000;
-const RPC_CONCURRENCY = 2;
+const RPC_CONCURRENCY = 4;
 const MAX_RPC_CHUNKS_PER_CALL = 200;
-const MAX_SCAN_MS = 6_500;
+const MAX_SCAN_MS = 2_500;
 
 type VolumeListener = (summary: ProtocolVolumeSummary) => void;
 const volumeListeners = new Set<VolumeListener>();
@@ -311,7 +311,6 @@ async function loadBestCheckpoint(routerAddress: Address): Promise<VolumeCheckpo
   if (!isDbConfigured()) return best;
 
   try {
-    await ensureCheckpointTable();
     const prisma = getPrisma();
     const rows = await prisma.$queryRawUnsafe<VolumeCheckpoint[]>(
       `SELECT "blockNumber", "totalUsdc", "sendUsdc", "bridgeUsdc", "swapUsdc", "agentUsdc", "totalEvents", "usdcEvents"
@@ -335,7 +334,8 @@ async function loadBestCheckpoint(routerAddress: Address): Promise<VolumeCheckpo
       incrementalCheckpoint = best;
     }
   } catch {
-    // Non-fatal: fall back to in-memory / baseline checkpoint
+    // Table may not exist yet on first run; create lazily without blocking hot path
+    void ensureCheckpointTable();
   }
 
   return best;
@@ -461,11 +461,11 @@ async function fetchLogsFromExplorer(
   let reachedCheckpoint = false;
   let nextQuery = "";
 
-  for (let page = 0; page < 10; page++) {
+  for (let page = 0; page < 4; page++) {
     const url = `https://explorer.arc.io/api/v2/addresses/${routerAddress}/logs${nextQuery}`;
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(2000),
     });
     if (!res.ok) return null;
 
@@ -773,19 +773,17 @@ export async function getArcMainnetProtocolVolume(opts?: {
   const baseCheckpoint = await loadBestCheckpoint(routerAddress);
 
   if (opts?.fast) {
-    const exactFromDb = await computeCheckpointFromEvents(routerAddress);
-    const best = exactFromDb && exactFromDb.blockNumber >= baseCheckpoint.blockNumber ? exactFromDb : baseCheckpoint;
     const fastSummary: ProtocolVolumeSummary = {
       routerAddress,
       chainId: 5042,
-      totalUsdc: best.totalUsdc,
-      sendUsdc: best.sendUsdc,
-      bridgeUsdc: best.bridgeUsdc,
-      swapUsdc: best.swapUsdc,
-      agentUsdc: best.agentUsdc,
-      totalEvents: best.totalEvents,
-      usdcEvents: best.usdcEvents,
-      lastScannedBlock: best.blockNumber,
+      totalUsdc: baseCheckpoint.totalUsdc,
+      sendUsdc: baseCheckpoint.sendUsdc,
+      bridgeUsdc: baseCheckpoint.bridgeUsdc,
+      swapUsdc: baseCheckpoint.swapUsdc,
+      agentUsdc: baseCheckpoint.agentUsdc,
+      totalEvents: baseCheckpoint.totalEvents,
+      usdcEvents: baseCheckpoint.usdcEvents,
+      lastScannedBlock: baseCheckpoint.blockNumber,
       catchingUp: false,
       source: "baseline",
       updatedAt: new Date().toISOString(),

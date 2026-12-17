@@ -103,6 +103,7 @@ interface PilotState {
   hydrate: () => void;
   executionMode: () => ExecutionMode;
   clearTransactions: () => void;
+  resetInMemoryTransactions: () => void;
 }
 
 export const usePilotStore = create<PilotState>((set, get) => ({
@@ -260,8 +261,9 @@ export const usePilotStore = create<PilotState>((set, get) => ({
     })),
   loadServerTransactions: async (wallet) => {
     try {
-      const q = wallet ? `?address=${encodeURIComponent(wallet)}` : "";
-      const res = await fetch(`/api/transactions${q}`, { cache: "no-store" });
+      const params = new URLSearchParams({ limit: "500" });
+      if (wallet) params.set("address", wallet);
+      const res = await fetch(`/api/transactions?${params.toString()}`, { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       const list = (data.transactions || []) as TransactionRecord[];
@@ -340,4 +342,5 @@ export const usePilotStore = create<PilotState>((set, get) => ({
   },
   executionMode: () => "live",
   clearTransactions: () => { clearStoredTransactions(get().walletAddress); set({ transactions: [] }); },
+  resetInMemoryTransactions: () => { set({ transactions: [], activeTxId: undefined }); },
 }));

@@ -54,7 +54,7 @@ export async function GET(req: Request) {
         } catch {
           // Ignore transient RPC errors
         }
-      }, 8_000);
+      }, 15_000);
 
       const pingTimer = setInterval(() => {
         if (closed) return;
@@ -89,8 +89,6 @@ export async function GET(req: Request) {
       try {
         const initial = await getArcMainnetProtocolVolume({ fast: true });
         maybeEmitSummary(initial);
-        const live = await getArcMainnetProtocolVolume();
-        maybeEmitSummary(live);
       } catch {
         // Keep stream open for retries
       }

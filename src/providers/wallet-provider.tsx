@@ -434,9 +434,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     void fetch("/api/auth/logout", { method: "POST" });
     void import("@/sdk/circle-pw").then((mod) => mod.clearCircleSession());
     disconnectActiveWallet();
-    // Wipe this session's history + balances so a previous user's data never
-    // remains on screen after disconnect.
-    usePilotStore.getState().clearTransactions();
+    // Clear in-memory state on disconnect so another wallet won't see it on screen,
+    // while preserving per-wallet localStorage history for when this user reconnects.
+    usePilotStore.getState().resetInMemoryTransactions();
     setProvider(null);
     setWallet(null, null);
     setLiveBalance(null);

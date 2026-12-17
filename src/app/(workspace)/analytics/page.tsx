@@ -71,18 +71,12 @@ export default function AnalyticsPage() {
     let active = true;
     let es: EventSource | null = null;
 
-    const fetchFallback = async () => {
+    const fetchFastSnapshot = async () => {
       try {
-        for (let attempt = 0; attempt < 3 && active; attempt++) {
-          const res = await fetch(`/api/analytics/protocol-volume${attempt === 0 ? "?fast=1" : ""}`, {
-            cache: "no-store",
-          });
-          const json = (await res.json()) as { configured?: boolean; data?: ProtocolVolumeSummary | null };
-          if (!active || !json?.data) break;
+        const res = await fetch("/api/analytics/protocol-volume?fast=1", { cache: "no-store" });
+        const json = (await res.json()) as { configured?: boolean; data?: ProtocolVolumeSummary | null };
+        if (active && json?.data) {
           setProtocolVolume(json.data);
-          setProtocolLoading(false);
-          if (attempt > 0 && !json.data.catchingUp) break;
-          await new Promise((r) => setTimeout(r, 250));
         }
       } catch {
         // Ignore transient network errors
@@ -91,7 +85,7 @@ export default function AnalyticsPage() {
       }
     };
 
-    void fetchFallback();
+    void fetchFastSnapshot();
 
     if (typeof EventSource !== "undefined") {
       es = new EventSource("/api/analytics/stream");

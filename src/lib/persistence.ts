@@ -1,7 +1,7 @@
 import type { TransactionRecord } from "@/types";
 
 const TX_KEY = "AGFusion_txs_v1";
-const MAX_TXS = 40;
+const MAX_TXS = 500;
 
 /**
  * Storage key per wallet so history never leaks between wallets.

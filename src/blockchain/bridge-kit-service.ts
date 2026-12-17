@@ -22,6 +22,7 @@ import { attachBridgeProviderDiagnostics, recordBridgeDebug } from "@/lib/bridge
 import { encodeFunctionData, decodeFunctionResult, formatUnits, getAddress, pad } from "viem";
 import { verifyReceiptOnChain } from "@/lib/tx-verify";
 import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
+import { executeSuiMintWithWallet, normalizeSuiAddress } from "@/blockchain/sui-cctp-service";
 import {
   updateBridgeState,
   loadBridgeState,
@@ -447,9 +448,9 @@ async function runBridgeKitFlowInternal(
   },
   debugId: string,
 ): Promise<TransactionRecord> {
-  const bridgeMode = params.bridgeMode || "fast-direct";
   const source = getCctpConfig(params.fromChain);
   const destination = getCctpConfig(params.toChain);
+  const bridgeMode = destination?.isSui ? "fast-direct" : (params.bridgeMode || "fast-direct");
   if (!source || !destination) throw new Error("Selected chains are not configured for CCTP v2.");
   if (params.fromChain === params.toChain) throw new Error("Source and destination must be different chains.");
   if (!EVM_CHAIN_PARAMS[params.fromChain]) throw new Error(`Unsupported EVM source chain ${params.fromChain}.`);
@@ -463,9 +464,17 @@ async function runBridgeKitFlowInternal(
   const rawAddress = String(accounts?.[0] || meta?.address || "").trim();
   assertAddress(rawAddress);
   const address = getAddress(rawAddress.toLowerCase());
-  const rawRecipient = (params.recipient || address).trim();
-  assertAddress(rawRecipient);
-  const recipient = getAddress(rawRecipient.toLowerCase());
+  let recipient: string;
+  let mintRecipientBytes32: `0x${string}`;
+  if (destination.isSui) {
+    recipient = normalizeSuiAddress(params.recipient || "");
+    mintRecipientBytes32 = recipient as `0x${string}`;
+  } else {
+    const rawRecipient = (params.recipient || address).trim();
+    assertAddress(rawRecipient);
+    recipient = getAddress(rawRecipient.toLowerCase());
+    mintRecipientBytes32 = pad(recipient as `0x${string}`, { size: 32 });
+  }
   const sourceUsdc = getAddress(source.usdc.toLowerCase());
   const tokenMessenger = getAddress(source.tokenMessenger.toLowerCase());
 
@@ -522,7 +531,7 @@ async function runBridgeKitFlowInternal(
       usdc: sourceUsdc,
       amount: totalAmount,
       destinationDomain: destination.domain,
-      mintRecipient: pad(recipient, { size: 32 }),
+      mintRecipient: mintRecipientBytes32,
       destinationCaller: pad("0x", { size: 32 }),
       maxFee: fees.maxFee,
       minFinalityThreshold: fees.finalityThreshold,
@@ -534,14 +543,14 @@ async function runBridgeKitFlowInternal(
     burnData = encodeFunctionData({
       abi: BURN_WITH_HOOK_ABI,
       functionName: "depositForBurnWithHook",
-      args: [totalAmount, destination.domain, pad(recipient, { size: 32 }), sourceUsdc, pad("0x", { size: 32 }), fees.maxFee, fees.finalityThreshold, FORWARDING_HOOK],
+      args: [totalAmount, destination.domain, mintRecipientBytes32, sourceUsdc, pad("0x", { size: 32 }), fees.maxFee, fees.finalityThreshold, FORWARDING_HOOK],
     });
   } else {
     // Option 1: Fast Direct CCTP (0.00 USDC Fee)
     burnData = encodeFunctionData({
       abi: BURN_DIRECT_ABI,
       functionName: "depositForBurn",
-      args: [totalAmount, destination.domain, pad(recipient, { size: 32 }), sourceUsdc, pad("0x", { size: 32 }), fees.maxFee, fees.finalityThreshold],
+      args: [totalAmount, destination.domain, mintRecipientBytes32, sourceUsdc, pad("0x", { size: 32 }), fees.maxFee, fees.finalityThreshold],
     });
   }
 
@@ -602,28 +611,39 @@ async function runBridgeKitFlowInternal(
       notifyBridgeStep(debugId, "DESTINATION_PENDING", {
         approvalTxHash: approvalTx,
         burnTxHash: burnTx,
-        message: `Please switch wallet to ${params.toChain.replace(/_/g, " ")} to mint your USDC (0.00 Circle fee)...`,
+        message: destination.isSui
+          ? "Confirm USDC mint in your Sui wallet (0.00 Circle fee)..."
+          : `Please switch wallet to ${params.toChain.replace(/_/g, " ")} to mint your USDC (0.00 Circle fee)...`,
       });
 
       try {
-        await switchToChainId(provider, params.toChain);
-        const destMessageTransmitter = getAddress(destination.messageTransmitter.toLowerCase());
-        const receiveData = encodeFunctionData({
-          abi: RECEIVE_MESSAGE_ABI,
-          functionName: "receiveMessage",
-          args: [attestationResult.message, attestationResult.attestation],
-        });
+        if (destination.isSui) {
+          const suiRes = await executeSuiMintWithWallet({
+            isMainnet: !isSandbox,
+            messageHex: attestationResult.message,
+            attestationHex: attestationResult.attestation,
+          });
+          mintTx = suiRes.digest;
+        } else {
+          await switchToChainId(provider, params.toChain);
+          const destMessageTransmitter = getAddress(destination.messageTransmitter.toLowerCase());
+          const receiveData = encodeFunctionData({
+            abi: RECEIVE_MESSAGE_ABI,
+            functionName: "receiveMessage",
+            args: [attestationResult.message, attestationResult.attestation],
+          });
 
-        mintTx = await sendTx(provider, address, destMessageTransmitter, receiveData, debugId, "cctp.receiveMessage");
-        notifyBridgeStep(debugId, "DESTINATION_PENDING", {
-          approvalTxHash: approvalTx,
-          burnTxHash: burnTx,
-          destinationTxHash: mintTx,
-          message: `Destination mint submitted: ${shortenAddress(mintTx)}`,
-        });
+          mintTx = await sendTx(provider, address, destMessageTransmitter, receiveData, debugId, "cctp.receiveMessage");
+          notifyBridgeStep(debugId, "DESTINATION_PENDING", {
+            approvalTxHash: approvalTx,
+            burnTxHash: burnTx,
+            destinationTxHash: mintTx,
+            message: `Destination mint submitted: ${shortenAddress(mintTx)}`,
+          });
 
-        const mintReceipt = await waitReceipt(provider, mintTx, 120_000, destination.chainId);
-        if (String(mintReceipt?.status).toLowerCase() !== "0x1") throw new Error(`Destination receiveMessage failed: ${mintTx}`);
+          const mintReceipt = await waitReceipt(provider, mintTx, 120_000, destination.chainId);
+          if (String(mintReceipt?.status).toLowerCase() !== "0x1") throw new Error(`Destination receiveMessage failed: ${mintTx}`);
+        }
 
         notifyBridgeStep(debugId, "COMPLETED", {
           approvalTxHash: approvalTx,
@@ -707,7 +727,11 @@ export async function runBridgeKitRecovery(params: {
   const destination = getCctpConfig(params.toChain);
   const recipient = params.recipient || params.failedTx?.recipient;
   if (burnTx && source && destination && recipient) {
-    assertAddress(recipient);
+    if (destination.isSui) {
+      normalizeSuiAddress(recipient);
+    } else {
+      assertAddress(recipient);
+    }
     const debugId = params.txId || params.failedTx?.id || uid("bridge-recovery");
     const isSandbox = isTestnetChain(params.fromChain) || isTestnetChain(params.toChain);
     recordBridgeDebug("cctp.recovery.existing-burn", { burnTx, sourceDomain: source.domain, destinationChain: params.toChain, recipient, isSandbox }, debugId, "Recovering existing confirmed CCTP burn without reburning");
@@ -723,24 +747,34 @@ export async function runBridgeKitRecovery(params: {
     const attestation = await waitDirectAttestation(source.domain, burnTx, debugId, debugId, existing?.approvalTxHash, isSandbox);
     if (attestation) {
       try {
-        await switchToChainId(provider, params.toChain);
-        const destMessageTransmitter = getAddress(destination.messageTransmitter.toLowerCase());
-        const receiveData = encodeFunctionData({
-          abi: RECEIVE_MESSAGE_ABI,
-          functionName: "receiveMessage",
-          args: [attestation.message, attestation.attestation],
-        });
-        mintTx = await sendTx(provider, address, destMessageTransmitter, receiveData, debugId, "cctp.receiveMessage.recovery");
-        const receipt = await waitReceipt(provider, mintTx, 120_000, destination.chainId);
-        if (String(receipt?.status).toLowerCase() === "0x1") {
-          notifyBridgeStep(debugId, "COMPLETED", { approvalTxHash: existing?.approvalTxHash, burnTxHash: burnTx, destinationTxHash: mintTx, message: "Recovered and completed destination mint!" });
+        if (destination.isSui) {
+          const suiRes = await executeSuiMintWithWallet({
+            isMainnet: !isSandbox,
+            messageHex: attestation.message,
+            attestationHex: attestation.attestation,
+          });
+          mintTx = suiRes.digest;
+          notifyBridgeStep(debugId, "COMPLETED", { approvalTxHash: existing?.approvalTxHash, burnTxHash: burnTx, destinationTxHash: mintTx, message: "Recovered and completed Sui destination mint!" });
+        } else {
+          await switchToChainId(provider, params.toChain);
+          const destMessageTransmitter = getAddress(destination.messageTransmitter.toLowerCase());
+          const receiveData = encodeFunctionData({
+            abi: RECEIVE_MESSAGE_ABI,
+            functionName: "receiveMessage",
+            args: [attestation.message, attestation.attestation],
+          });
+          mintTx = await sendTx(provider, address, destMessageTransmitter, receiveData, debugId, "cctp.receiveMessage.recovery");
+          const receipt = await waitReceipt(provider, mintTx, 120_000, destination.chainId);
+          if (String(receipt?.status).toLowerCase() === "0x1") {
+            notifyBridgeStep(debugId, "COMPLETED", { approvalTxHash: existing?.approvalTxHash, burnTxHash: burnTx, destinationTxHash: mintTx, message: "Recovered and completed destination mint!" });
+          }
         }
       } catch (err) {
         recordBridgeDebug("cctp.recovery.direct.failed", { error: String(err) }, debugId, "Direct receiveMessage during recovery failed, checking relayer mint");
       }
     }
 
-    if (!mintTx) {
+    if (!mintTx && !destination.isSui) {
       mintTx = await waitForwardedMint(source.domain, burnTx, params.toChain, recipient, params.amount, debugId, debugId, existing?.approvalTxHash, isSandbox);
     }
 

@@ -19,6 +19,7 @@ export interface CctpChainConfig {
   confirmations: number;
   rpcProxyKey: string;
   explorerUrl: string;
+  isSui?: boolean;
 }
 
 // --- Testnet CCTP v2 contracts (Circle Iris Sandbox) ---
@@ -267,6 +268,32 @@ export const CCTP_CHAIN_CONFIG: Record<string, CctpChainConfig> = {
     rpcProxyKey: "linea_mainnet",
     explorerUrl: "https://lineascan.build",
   },
+  Sui: {
+    chainId: 0,
+    appKitName: "Sui",
+    circleBlockchain: "SUI",
+    domain: 8,
+    usdc: "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7",
+    tokenMessenger: "0xeb14978abfe93a37c5d5bf86a0623b923553a5f0e794daac7724f1e2fdbfb830",
+    messageTransmitter: "0x16bcfcfc465f96281663a344641c017de84529370e11aa3879d0dce43ad6db87",
+    confirmations: 1,
+    rpcProxyKey: "sui_mainnet",
+    explorerUrl: "https://suiscan.xyz/mainnet",
+    isSui: true,
+  },
+  Sui_Testnet: {
+    chainId: 0,
+    appKitName: "Sui_Testnet",
+    circleBlockchain: "SUI-TESTNET",
+    domain: 8,
+    usdc: "0xa1ec7fc00a6f40db9693ad1415d0c193ad3906494428cf252621037bd7117e29",
+    tokenMessenger: "0x267d3c0cb776eace2840f27e4d33da9c6d952f9749403f1fe6579f4962ed3c64",
+    messageTransmitter: "0xe9678cd42a81886e18e21361088071f275105636a4d3751e1d7f255211f73bbe",
+    confirmations: 1,
+    rpcProxyKey: "sui_testnet",
+    explorerUrl: "https://suiscan.xyz/testnet",
+    isSui: true,
+  },
 };
 
 export const EVM_TESTNET_BRIDGE_CHAINS: ChainId[] = [
@@ -295,6 +322,10 @@ export const EVM_MAINNET_BRIDGE_CHAINS: ChainId[] = [
 
 export function getEvmBridgeChains(isMainnet: boolean = IS_ARC_MAINNET): ChainId[] {
   return isMainnet ? EVM_MAINNET_BRIDGE_CHAINS : EVM_TESTNET_BRIDGE_CHAINS;
+}
+
+export function getCctpDestinationChains(isMainnet: boolean = IS_ARC_MAINNET): ChainId[] {
+  return [...getEvmBridgeChains(isMainnet), isMainnet ? "Sui" : "Sui_Testnet"];
 }
 
 export function getCircleBridgeChains(isMainnet: boolean = IS_ARC_MAINNET): ChainId[] {

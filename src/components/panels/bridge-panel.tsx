@@ -13,7 +13,8 @@ import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { cn } from "@/lib/utils";
 import { formatErrorMessage } from "@/lib/format-error";
 import { executeBridge } from "@/lib/client-actions";
-import { getEvmBridgeChains, getCircleBridgeChains, getCctpConfig } from "@/lib/cctp-chains";
+import { getEvmBridgeChains, getCircleBridgeChains, getCctpDestinationChains, getCctpConfig } from "@/lib/cctp-chains";
+import { isSuiAddress } from "@/blockchain/sui-cctp-service";
 import { fetchLifiTokensForChains, type LifiTokenOption } from "@/blockchain/lifi-service";
 import {
   bridgeStateToSteps,
@@ -44,6 +45,7 @@ type BridgeReview = {
   settlement: "fast-direct" | "auto-relayer";
   routeProvider: "circle" | "lifi";
   wallet: string;
+  recipient?: string;
   mainnet: boolean;
   settlementLabel: string;
   feeLabel?: string;
@@ -218,6 +220,12 @@ export function BridgePanelBody() {
       : getEvmBridgeChains(isMainnet);
   }, [walletType, isMainnet]);
 
+  const DESTINATION_CHAINS: ChainId[] = useMemo(() => {
+    return walletType === "circle"
+      ? getCircleBridgeChains(isMainnet)
+      : getCctpDestinationChains(isMainnet);
+  }, [walletType, isMainnet]);
+
   const defaultFrom: ChainId = isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
   const defaultTo: ChainId = isMainnet ? "Base" : "Base_Sepolia";
 
@@ -228,7 +236,9 @@ export function BridgePanelBody() {
   const [transferSpeed, setTransferSpeed] = useState<"FAST" | "SLOW">("FAST");
   const [from, setFrom] = useState<ChainId>(defaultFrom);
   const [to, setTo] = useState<ChainId>(defaultTo);
+  const [suiRecipient, setSuiRecipient] = useState("");
   const [bridgeMode, setBridgeMode] = useState<"fast-direct" | "auto-relayer" | "lifi">("auto-relayer");
+  const isSuiDestination = to === "Sui" || to === "Sui_Testnet";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<BridgeReview | null>(null);
@@ -301,11 +311,18 @@ export function BridgePanelBody() {
     if (!CCTP_BRIDGE_CHAINS.includes(from)) {
       setFrom(CCTP_BRIDGE_CHAINS[0] ?? defaultFrom);
     }
-    if (!CCTP_BRIDGE_CHAINS.includes(to)) {
-      const fallbackTo = CCTP_BRIDGE_CHAINS[1] ?? defaultTo;
+    if (!DESTINATION_CHAINS.includes(to)) {
+      const fallbackTo = DESTINATION_CHAINS[1] ?? defaultTo;
       setTo(fallbackTo);
     }
-  }, [CCTP_BRIDGE_CHAINS, from, to, defaultFrom, defaultTo]);
+  }, [CCTP_BRIDGE_CHAINS, DESTINATION_CHAINS, from, to, defaultFrom, defaultTo]);
+
+  useEffect(() => {
+    if (isSuiDestination) {
+      if (bridgeMode !== "fast-direct") setBridgeMode("fast-direct");
+      if (bridgeToken !== "USDC") setBridgeToken("USDC");
+    }
+  }, [isSuiDestination, bridgeMode, bridgeToken]);
 
   // Restore progress of the last bridge from persisted state (Phase 10).
   useEffect(() => {
@@ -320,6 +337,7 @@ export function BridgePanelBody() {
   }, [activeTxId]);
 
   function flipDirection() {
+    if (isSuiDestination) return;
     setFrom(to);
     setTo(from);
     setError(null);
@@ -342,8 +360,12 @@ export function BridgePanelBody() {
         return;
       }
     }
-    if (from === to || !CCTP_BRIDGE_CHAINS.includes(from) || !CCTP_BRIDGE_CHAINS.includes(to)) {
+    if (from === to || !CCTP_BRIDGE_CHAINS.includes(from) || !DESTINATION_CHAINS.includes(to)) {
       setError("Choose two different supported networks.");
+      return;
+    }
+    if (isSuiDestination && !isSuiAddress(suiRecipient)) {
+      setError("Enter a valid 66-character Sui recipient address (0x...).");
       return;
     }
     setError(null);
@@ -354,11 +376,12 @@ export function BridgePanelBody() {
       token: bridgeToken,
       toToken: bridgeMode === "lifi" ? lifiToToken : bridgeToken,
       speed: transferSpeed,
-      settlement: bridgeMode === "lifi" ? "auto-relayer" : bridgeMode,
-      routeProvider: bridgeMode === "lifi" ? "lifi" : "circle",
+      settlement: isSuiDestination ? "fast-direct" : (bridgeMode === "lifi" ? "auto-relayer" : bridgeMode),
+      routeProvider: isSuiDestination ? "circle" : (bridgeMode === "lifi" ? "lifi" : "circle"),
       wallet: walletAddress,
+      recipient: isSuiDestination ? suiRecipient.trim() : undefined,
       mainnet: isMainnet,
-      settlementLabel,
+      settlementLabel: isSuiDestination ? "Manual mint (Sui wallet)" : settlementLabel,
       feeLabel: fee?.headline,
     });
   }
@@ -367,7 +390,7 @@ export function BridgePanelBody() {
     if (!review || submitting.current || usePilotStore.getState().isThinking) return;
     const { from, to, amount, token, toToken, speed, settlement, routeProvider, wallet } = review;
     if (wallet.toLowerCase() !== usePilotStore.getState().walletAddress?.toLowerCase() ||
-      review.mainnet !== isMainnet || !CCTP_BRIDGE_CHAINS.includes(from) || !CCTP_BRIDGE_CHAINS.includes(to)) {
+      review.mainnet !== isMainnet || !CCTP_BRIDGE_CHAINS.includes(from) || !DESTINATION_CHAINS.includes(to)) {
       setReview(null);
       setError("Your wallet or network changed. Review the bridge again.");
       return;
@@ -446,6 +469,7 @@ export function BridgePanelBody() {
         bridgeMode: settlement,
         routeProvider,
         transferSpeed: speed,
+        recipient: review.recipient,
         txId,
       });
 
@@ -501,7 +525,7 @@ export function BridgePanelBody() {
               <div className="md:hidden absolute inset-x-0 h-px bg-white/[0.08]" />
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || isSuiDestination}
                 onClick={flipDirection}
                 className="relative z-10 size-10 rounded-xl border border-white/[0.14] bg-[#1e2226] hover:bg-[#282e35] hover:border-accent/50 text-muted-foreground hover:text-accent flex items-center justify-center transition-all shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label="Reverse bridge direction"
@@ -509,10 +533,29 @@ export function BridgePanelBody() {
                 <ArrowLeftRight className="size-4" aria-hidden="true" />
               </button>
             </div>
-            <NetworkSelect label="Destination" name="Destination network" value={to} opposite={from} chains={CCTP_BRIDGE_CHAINS} disabled={busy}
+            <NetworkSelect label="Destination" name="Destination network" value={to} opposite={from} chains={DESTINATION_CHAINS} disabled={busy}
               onChange={chain => { setTo(chain); setError(null); }} />
           </div>
         </div>
+
+        {isSuiDestination && (
+          <label className="money-tool-inset grid gap-2">
+            <span className="money-tool-label">Sui recipient address (32-byte 0x…)</span>
+            <input
+              type="text"
+              aria-label="Sui recipient address"
+              value={suiRecipient}
+              disabled={busy}
+              onChange={(e) => { setSuiRecipient(e.target.value); setError(null); }}
+              placeholder="0x… (66 characters)"
+              spellCheck={false}
+              className="money-tool-control font-mono text-xs"
+            />
+            <span className="money-tool-note">
+              Arc → Sui uses Circle CCTP V2 Manual Mint (connect a Sui wallet at destination mint).
+            </span>
+          </label>
+        )}
 
         <div className="money-tool-inset grid gap-2">
           <label className="money-tool-label" htmlFor={amountId}>Amount</label>
@@ -588,7 +631,7 @@ export function BridgePanelBody() {
           )}
         </div>
 
-        {supportsSettlementChoice && (
+        {supportsSettlementChoice && !isSuiDestination && (
           <fieldset disabled={busy} className="min-w-0">
             <legend className="money-tool-label mb-2">Settlement & Route</legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

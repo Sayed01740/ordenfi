@@ -44,6 +44,8 @@ export type ChainId =
   | "Sei_Testnet"
   | "Solana_Devnet"
   | "Sonic_Testnet"
+  | "Sui"
+  | "Sui_Testnet"
   | "Unichain_Sepolia"
   | "World_Chain_Sepolia"
   | "XDC_Apothem";

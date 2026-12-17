@@ -252,6 +252,13 @@ export function getArcNetworkMeta(chainId?: number | string | null): ArcNetworkM
 }
 
 export function explorerTxUrl(txHash: string, chainOrId?: string | number): string {
+  // Sui Mainnet / Testnet
+  if (chainOrId === "Sui") {
+    return `https://suiscan.xyz/mainnet/tx/${txHash}`;
+  }
+  if (chainOrId === "Sui_Testnet") {
+    return `https://suiscan.xyz/testnet/tx/${txHash}`;
+  }
   // Arc Mainnet
   if (chainOrId === 5042 || chainOrId === "Arc" || chainOrId === "Arc_Mainnet") {
     return `https://explorer.arc.io/tx/${txHash}`;

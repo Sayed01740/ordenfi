@@ -16,7 +16,7 @@ async function assertAgentPolicy(_amount: string, _action: "bridge" | "swap" | "
   return;
 }
 async function screenBridgeRecipientCompliance(recipient?: string, chain?: ChainId): Promise<void> {
-  if (typeof window === "undefined" || !recipient) return;
+  if (typeof window === "undefined" || !recipient || !/^0x[a-fA-F0-9]{40}$/.test(recipient.trim())) return;
   try {
     const chainId = chain === "Arc_Mainnet" || chain === "Arc" ? 5042 : chain === "Base" ? 8453 : 5042002;
     const res = await fetch("/api/circle/compliance/screen", {

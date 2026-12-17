@@ -40,6 +40,8 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
   Sei: { id: "Sei", label: "Sei", short: "Sei", color: "#a3a3a3", explorer: "https://explorer.sei.com", appKitName: "Sei", testnet: false },
   Solana_Devnet: { id: "Solana_Devnet", label: "Solana Devnet", short: "Sola", color: "#a3a3a3", explorer: "https://explorer.solana.com/?cluster=devnet", appKitName: "Solana", testnet: true },
   Sonic: { id: "Sonic", label: "Sonic", short: "Soni", color: "#a3a3a3", explorer: "https://sonicscan.org", appKitName: "Sonic", testnet: false },
+  Sui: { id: "Sui", label: "Sui Mainnet", short: "Sui", color: "#38bdf8", explorer: "https://suiscan.xyz/mainnet", appKitName: "Sui", testnet: false },
+  Sui_Testnet: { id: "Sui_Testnet", label: "Sui Testnet", short: "Sui", color: "#38bdf8", explorer: "https://suiscan.xyz/testnet", appKitName: "Sui_Testnet", testnet: true },
   Unichain: { id: "Unichain", label: "Unichain", short: "Unic", color: "#a3a3a3", explorer: "https://uniscan.xyz", appKitName: "Unichain", testnet: false },
   World_Chain: { id: "World_Chain", label: "World Chain", short: "Worl", color: "#a3a3a3", explorer: "https://worldscan.org", appKitName: "World_Chain", testnet: false },
   XDC: { id: "XDC", label: "XDC", short: "XDC", color: "#a3a3a3", explorer: "https://explorer.xdc.com", appKitName: "XDC", testnet: false },

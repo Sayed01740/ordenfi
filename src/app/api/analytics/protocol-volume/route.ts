@@ -10,7 +10,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
   try {
-    const summary = await getArcMainnetProtocolVolume();
+    const fast = new URL(req.url).searchParams.get("fast") === "1";
+    const summary = await getArcMainnetProtocolVolume({ fast });
     if (!summary) {
       return NextResponse.json({ configured: false, data: null }, { status: 200 });
     }

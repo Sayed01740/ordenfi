@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { TransactionRecord } from "@/types";
-import { filterCompletedUsdcTransactions, isUsdcInputTx } from "./analytics-volume";
+import {
+  computeTxUsdVolume,
+  filterCompletedUsdcTransactions,
+  filterCompletedUsdTransactions,
+  isUsdcInputTx,
+} from "./analytics-volume";
 
 function makeTx(overrides: Partial<TransactionRecord>): TransactionRecord {
   return {
@@ -42,5 +47,20 @@ describe("analytics-volume", () => {
 
     const testnet = filterCompletedUsdcTransactions(txs, "testnet");
     expect(testnet.map((t) => t.id)).toEqual(["testnet_tx", "sepolia_tx"]);
+  });
+
+  it("includes non-USDC swaps in USD volume when amountUsd is explicitly recorded", () => {
+    const txs: TransactionRecord[] = [
+      makeTx({ id: "usdc_send", amount: "10", token: "USDC" }),
+      makeTx({ id: "eurc_swap", type: "swap", amount: "100", amountUsd: 108.5, token: "EURC", tokenOut: "USDC" }),
+      makeTx({ id: "astock_swap", type: "swap", amount: "2000", token: "ASTOCK", tokenOut: "USDC" }),
+    ];
+
+    expect(computeTxUsdVolume(txs[0])).toBe(10);
+    expect(computeTxUsdVolume(txs[1])).toBe(108.5);
+    expect(computeTxUsdVolume(txs[2])).toBe(0);
+
+    const usdTxs = filterCompletedUsdTransactions(txs, "mainnet");
+    expect(usdTxs.map((t) => t.id)).toEqual(["usdc_send", "eurc_swap"]);
   });
 });

@@ -105,6 +105,7 @@ export interface TransactionRecord {
   recipient?: string;
   recipientLabel?: string;
   feeUsd?: number;
+  amountUsd?: number;
   steps: TxStep[];
   txHash?: string;
   explorerUrl?: string;

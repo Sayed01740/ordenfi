@@ -48,6 +48,8 @@ export interface DecodedOrdenFiAction {
   amountIn: bigint;
   tag: string;
   blockNumber?: number;
+  txHash?: string;
+  logIndex?: number;
 }
 
 /**
@@ -66,11 +68,35 @@ export const ARC_MAINNET_ROUTER_BASELINE = {
   usdcEvents: 35,
 } as const;
 
-const CACHE_TTL_MS = 30_000;
+const CACHE_TTL_MS = 15_000;
 const RPC_CHUNK_SIZE = 10_000;
 const RPC_CONCURRENCY = 2;
 const MAX_RPC_CHUNKS_PER_CALL = 200;
 const MAX_SCAN_MS = 6_500;
+
+type VolumeListener = (summary: ProtocolVolumeSummary) => void;
+const volumeListeners = new Set<VolumeListener>();
+
+export function subscribeProtocolVolumeUpdates(listener: VolumeListener): () => void {
+  volumeListeners.add(listener);
+  return () => {
+    volumeListeners.delete(listener);
+  };
+}
+
+function emitProtocolVolumeUpdate(summary: ProtocolVolumeSummary): void {
+  for (const listener of volumeListeners) {
+    try {
+      listener(summary);
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
+
+export function invalidateProtocolVolumeCache(): void {
+  cachedSummary = null;
+}
 
 interface VolumeCheckpoint {
   blockNumber: number;
@@ -86,9 +112,168 @@ interface VolumeCheckpoint {
 let cachedSummary: { expiresAt: number; data: ProtocolVolumeSummary } | null = null;
 let incrementalCheckpoint: VolumeCheckpoint = { ...ARC_MAINNET_ROUTER_BASELINE };
 let checkpointTableReady: Promise<void> | null = null;
+let eventTableReady: Promise<void> | null = null;
+let backgroundRefreshInFlight: Promise<void> | null = null;
 
 function checkpointKey(routerAddress: Address): string {
   return `${routerAddress.toLowerCase()}:5042`;
+}
+
+async function ensureEventTable(): Promise<void> {
+  if (!isDbConfigured()) return;
+  if (!eventTableReady) {
+    eventTableReady = (async () => {
+      const prisma = getPrisma();
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "ProtocolEvent" (
+          "id" TEXT NOT NULL PRIMARY KEY,
+          "routerAddress" TEXT NOT NULL,
+          "chainId" INTEGER NOT NULL,
+          "blockNumber" INTEGER NOT NULL,
+          "txHash" TEXT NOT NULL,
+          "logIndex" INTEGER NOT NULL,
+          "actionType" TEXT NOT NULL,
+          "tokenIn" TEXT NOT NULL,
+          "amountUsdc" DOUBLE PRECISION,
+          "category" TEXT NOT NULL,
+          "tag" TEXT NOT NULL,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await prisma.$executeRawUnsafe(`
+        CREATE UNIQUE INDEX IF NOT EXISTS "ProtocolEvent_txHash_logIndex_key"
+        ON "ProtocolEvent" ("txHash", "logIndex")
+      `);
+      await prisma.$executeRawUnsafe(`
+        CREATE INDEX IF NOT EXISTS "ProtocolEvent_routerAddress_chainId_blockNumber_idx"
+        ON "ProtocolEvent" ("routerAddress", "chainId", "blockNumber")
+      `);
+    })().catch(() => {
+      eventTableReady = null;
+    });
+  }
+  await eventTableReady;
+}
+
+function classifyActionCategory(actionType: string, tag: string): "agent" | "bridge" | "swap" | "send" | "other" {
+  const action = actionType.toLowerCase();
+  const lowerTag = tag.toLowerCase();
+  if (lowerTag.includes("agent")) return "agent";
+  if (action === ACTION_BRIDGE_CCTP || lowerTag.includes("bridge")) return "bridge";
+  if (action === ACTION_SWAP || lowerTag.includes("swap")) return "swap";
+  if (action === ACTION_SEND_NATIVE || action === ACTION_SEND_ERC20 || lowerTag.includes("send")) return "send";
+  return "other";
+}
+
+async function persistProtocolEvents(routerAddress: Address, events: DecodedOrdenFiAction[]): Promise<number> {
+  if (!isDbConfigured() || events.length === 0) return 0;
+  try {
+    await ensureEventTable();
+    const prisma = getPrisma();
+    const routerLower = routerAddress.toLowerCase();
+    let inserted = 0;
+
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      if (!ev.txHash || typeof ev.logIndex !== "number" || typeof ev.blockNumber !== "number") continue;
+      if (ev.blockNumber <= ARC_MAINNET_ROUTER_BASELINE.blockNumber) continue;
+
+      const usdc = parseUsdcAmountForToken(ev.tokenIn, ev.amountIn);
+      const amountUsdc = usdc !== null && Number.isFinite(usdc) ? roundUsdc(usdc) : null;
+      const category = classifyActionCategory(ev.actionType, ev.tag);
+      const txLower = ev.txHash.toLowerCase();
+      const id = `${txLower}:${ev.logIndex}`;
+
+      const rows = await prisma.$executeRawUnsafe(
+        `INSERT INTO "ProtocolEvent" (
+          "id", "routerAddress", "chainId", "blockNumber", "txHash", "logIndex", "actionType", "tokenIn", "amountUsdc", "category", "tag"
+        ) VALUES ($1, $2, 5042, $3, $4, $5, $6, $7, $8, $9, $10)
+        ON CONFLICT ("txHash", "logIndex") DO NOTHING`,
+        id,
+        routerLower,
+        ev.blockNumber,
+        txLower,
+        ev.logIndex,
+        ev.actionType.toLowerCase(),
+        ev.tokenIn.toLowerCase(),
+        amountUsdc,
+        category,
+        ev.tag.slice(0, 200),
+      );
+      inserted += Number(rows) || 0;
+    }
+    return inserted;
+  } catch {
+    return 0;
+  }
+}
+
+async function computeCheckpointFromEvents(routerAddress: Address): Promise<VolumeCheckpoint | null> {
+  if (!isDbConfigured()) return null;
+  try {
+    await ensureEventTable();
+    const prisma = getPrisma();
+    const routerLower = routerAddress.toLowerCase();
+    const rows = await prisma.$queryRawUnsafe<
+      Array<{
+        category: string;
+        totalCount: bigint | number;
+        usdcCount: bigint | number;
+        usdcSum: number | null;
+        maxBlock: number | null;
+      }>
+    >(
+      `SELECT
+        "category",
+        COUNT(*)::bigint AS "totalCount",
+        COUNT("amountUsdc")::bigint AS "usdcCount",
+        COALESCE(SUM("amountUsdc"), 0)::double precision AS "usdcSum",
+        MAX("blockNumber") AS "maxBlock"
+       FROM "ProtocolEvent"
+       WHERE "routerAddress" = $1 AND "chainId" = 5042 AND "blockNumber" > $2
+       GROUP BY "category"`,
+      routerLower,
+      ARC_MAINNET_ROUTER_BASELINE.blockNumber,
+    );
+
+    if (!rows || rows.length === 0) return null;
+
+    let sendUsdc: number = ARC_MAINNET_ROUTER_BASELINE.sendUsdc;
+    let bridgeUsdc: number = ARC_MAINNET_ROUTER_BASELINE.bridgeUsdc;
+    let swapUsdc: number = ARC_MAINNET_ROUTER_BASELINE.swapUsdc;
+    let agentUsdc: number = ARC_MAINNET_ROUTER_BASELINE.agentUsdc;
+    let totalUsdc: number = ARC_MAINNET_ROUTER_BASELINE.totalUsdc;
+    let totalEvents: number = ARC_MAINNET_ROUTER_BASELINE.totalEvents;
+    let usdcEvents: number = ARC_MAINNET_ROUTER_BASELINE.usdcEvents;
+    let maxBlock: number = ARC_MAINNET_ROUTER_BASELINE.blockNumber;
+
+    for (const r of rows) {
+      const sum = Number(r.usdcSum || 0);
+      totalEvents += Number(r.totalCount || 0);
+      usdcEvents += Number(r.usdcCount || 0);
+      totalUsdc += sum;
+      if (r.maxBlock && Number(r.maxBlock) > maxBlock) {
+        maxBlock = Number(r.maxBlock);
+      }
+      if (r.category === "agent") agentUsdc += sum;
+      else if (r.category === "bridge") bridgeUsdc += sum;
+      else if (r.category === "swap") swapUsdc += sum;
+      else if (r.category === "send") sendUsdc += sum;
+    }
+
+    return {
+      blockNumber: maxBlock,
+      totalUsdc: roundUsdc(totalUsdc),
+      sendUsdc: roundUsdc(sendUsdc),
+      bridgeUsdc: roundUsdc(bridgeUsdc),
+      swapUsdc: roundUsdc(swapUsdc),
+      agentUsdc: roundUsdc(agentUsdc),
+      totalEvents,
+      usdcEvents,
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function ensureCheckpointTable(): Promise<void> {
@@ -234,15 +419,14 @@ export function aggregateOrdenFiActions(
     usdcEvents += 1;
     totalUsdc += usdc;
 
-    const action = ev.actionType.toLowerCase();
-    const tag = ev.tag.toLowerCase();
-    if (tag.includes("agent")) {
+    const category = classifyActionCategory(ev.actionType, ev.tag);
+    if (category === "agent") {
       agentUsdc += usdc;
-    } else if (action === ACTION_BRIDGE_CCTP || tag.includes("bridge")) {
+    } else if (category === "bridge") {
       bridgeUsdc += usdc;
-    } else if (action === ACTION_SWAP || tag.includes("swap")) {
+    } else if (category === "swap") {
       swapUsdc += usdc;
-    } else if (action === ACTION_SEND_NATIVE || action === ACTION_SEND_ERC20 || tag.includes("send")) {
+    } else if (category === "send") {
       sendUsdc += usdc;
     }
   }
@@ -260,13 +444,21 @@ export function aggregateOrdenFiActions(
 
 interface ExplorerLogItem {
   block_number?: number;
+  tx_hash?: string;
+  transaction_hash?: string;
+  index?: number;
+  log_index?: number;
   topics?: string[];
   data?: string;
 }
 
-async function fetchLogsFromExplorer(routerAddress: Address): Promise<{ events: DecodedOrdenFiAction[]; latestBlock: number } | null> {
+async function fetchLogsFromExplorer(
+  routerAddress: Address,
+  afterBlock: number,
+): Promise<{ events: DecodedOrdenFiAction[]; latestBlock: number; reachedCheckpoint: boolean } | null> {
   const events: DecodedOrdenFiAction[] = [];
-  let latestBlock = 0;
+  let latestBlock = afterBlock;
+  let reachedCheckpoint = false;
   let nextQuery = "";
 
   for (let page = 0; page < 10; page++) {
@@ -286,8 +478,13 @@ async function fetchLogsFromExplorer(routerAddress: Address): Promise<{ events: 
     };
     const items = json.items || [];
     for (const item of items) {
-      if (typeof item.block_number === "number" && item.block_number > latestBlock) {
-        latestBlock = item.block_number;
+      const blockNum = typeof item.block_number === "number" ? item.block_number : undefined;
+      if (blockNum !== undefined && blockNum > latestBlock) {
+        latestBlock = blockNum;
+      }
+      if (blockNum !== undefined && blockNum <= afterBlock) {
+        reachedCheckpoint = true;
+        continue;
       }
       if (!item.topics || item.topics.length === 0 || !item.data) continue;
       try {
@@ -308,7 +505,9 @@ async function fetchLogsFromExplorer(routerAddress: Address): Promise<{ events: 
             tokenIn: args.tokenIn,
             amountIn: args.amountIn,
             tag: args.tag,
-            blockNumber: item.block_number,
+            blockNumber: blockNum,
+            txHash: item.tx_hash || item.transaction_hash,
+            logIndex: typeof item.index === "number" ? item.index : item.log_index,
           });
         }
       } catch {
@@ -316,7 +515,10 @@ async function fetchLogsFromExplorer(routerAddress: Address): Promise<{ events: 
       }
     }
 
-    if (!json.next_page_params) break;
+    if (reachedCheckpoint || !json.next_page_params) {
+      reachedCheckpoint = true;
+      break;
+    }
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(json.next_page_params)) {
       qs.set(k, String(v));
@@ -324,7 +526,7 @@ async function fetchLogsFromExplorer(routerAddress: Address): Promise<{ events: 
     nextQuery = `?${qs.toString()}`;
   }
 
-  return { events, latestBlock };
+  return { events, latestBlock, reachedCheckpoint };
 }
 
 async function fetchChunkWithRetry(
@@ -400,6 +602,8 @@ async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<Protocol
               amountIn,
               tag: tag ?? "",
               blockNumber: Number(log.blockNumber),
+              txHash: log.transactionHash,
+              logIndex: Number(log.logIndex),
             });
           }
         }
@@ -414,15 +618,27 @@ async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<Protocol
     }
   }
 
-  const nextTotals = aggregateOrdenFiActions(events, baseCheckpoint);
+  await persistProtocolEvents(routerAddress, events);
+  const exactFromDb = await computeCheckpointFromEvents(routerAddress);
+  const nextTotals = exactFromDb
+    ? {
+        totalUsdc: exactFromDb.totalUsdc,
+        sendUsdc: exactFromDb.sendUsdc,
+        bridgeUsdc: exactFromDb.bridgeUsdc,
+        swapUsdc: exactFromDb.swapUsdc,
+        agentUsdc: exactFromDb.agentUsdc,
+        totalEvents: exactFromDb.totalEvents,
+        usdcEvents: exactFromDb.usdcEvents,
+      }
+    : aggregateOrdenFiActions(events, baseCheckpoint);
   const nextCheckpoint: VolumeCheckpoint = {
-    blockNumber: scannedUpTo,
+    blockNumber: Math.max(scannedUpTo, exactFromDb?.blockNumber ?? 0),
     ...nextTotals,
   };
-  if (scannedUpTo > incrementalCheckpoint.blockNumber) {
+  if (nextCheckpoint.blockNumber > incrementalCheckpoint.blockNumber) {
     incrementalCheckpoint = nextCheckpoint;
   }
-  if (scannedUpTo > baseCheckpoint.blockNumber) {
+  if (nextCheckpoint.blockNumber > baseCheckpoint.blockNumber || exactFromDb) {
     await savePersistedCheckpoint(routerAddress, nextCheckpoint);
   }
 
@@ -439,19 +655,168 @@ async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<Protocol
   };
 }
 
-export async function getArcMainnetProtocolVolume(): Promise<ProtocolVolumeSummary | null> {
+function triggerBackgroundRefresh(): void {
+  if (backgroundRefreshInFlight) return;
+  backgroundRefreshInFlight = getArcMainnetProtocolVolume({ forceRefresh: true })
+    .then(() => undefined)
+    .catch(() => undefined)
+    .finally(() => {
+      backgroundRefreshInFlight = null;
+    });
+}
+
+/**
+ * Instant write-through: decode OrdenFiAction logs directly from a newly
+ * confirmed Arc Mainnet transaction receipt, persist idempotently, and push
+ * an immediate update to any connected SSE subscribers.
+ */
+export async function ingestArcTxHash(txHash: string): Promise<ProtocolVolumeSummary | null> {
+  const routerAddress = getOrdenFiRouterAddress(true);
+  if (!routerAddress || !/^0x[a-fA-F0-9]{64}$/.test(txHash)) return null;
+
+  try {
+    const rpcUrl = process.env.NEXT_PUBLIC_ARC_RPC_URL?.trim() || "https://rpc.mainnet.arc.io";
+    const client = createPublicClient({ chain: arcMainnetChain, transport: http(rpcUrl) });
+    const receipt = await client.getTransactionReceipt({ hash: txHash as Hex });
+    const routerLower = routerAddress.toLowerCase();
+    const events: DecodedOrdenFiAction[] = [];
+
+    for (const log of receipt.logs) {
+      if (log.address.toLowerCase() !== routerLower) continue;
+      try {
+        const decoded = decodeEventLog({
+          abi: ORDENFI_ROUTER_ABI,
+          topics: log.topics as [Hex, ...Hex[]],
+          data: log.data,
+        });
+        if (decoded.eventName === "OrdenFiAction") {
+          const args = decoded.args as {
+            actionType: Hex;
+            tokenIn: Address;
+            amountIn: bigint;
+            tag: string;
+          };
+          events.push({
+            actionType: args.actionType,
+            tokenIn: args.tokenIn,
+            amountIn: args.amountIn,
+            tag: args.tag,
+            blockNumber: Number(receipt.blockNumber),
+            txHash: receipt.transactionHash,
+            logIndex: Number(log.logIndex),
+          });
+        }
+      } catch {
+        // Ignore non-OrdenFiAction logs
+      }
+    }
+
+    if (events.length === 0) return null;
+
+    const inserted = await persistProtocolEvents(routerAddress, events);
+    const exactFromDb = await computeCheckpointFromEvents(routerAddress);
+    const baseCheckpoint = await loadBestCheckpoint(routerAddress);
+    const blockNumber = Math.max(
+      baseCheckpoint.blockNumber,
+      exactFromDb?.blockNumber ?? 0,
+      Number(receipt.blockNumber),
+    );
+    const totals = exactFromDb
+      ? {
+          totalUsdc: exactFromDb.totalUsdc,
+          sendUsdc: exactFromDb.sendUsdc,
+          bridgeUsdc: exactFromDb.bridgeUsdc,
+          swapUsdc: exactFromDb.swapUsdc,
+          agentUsdc: exactFromDb.agentUsdc,
+          totalEvents: exactFromDb.totalEvents,
+          usdcEvents: exactFromDb.usdcEvents,
+        }
+      : inserted > 0 || !isDbConfigured()
+        ? aggregateOrdenFiActions(events, baseCheckpoint)
+        : baseCheckpoint;
+
+    const nextCheckpoint: VolumeCheckpoint = { blockNumber, ...totals };
+    if (blockNumber > incrementalCheckpoint.blockNumber) {
+      incrementalCheckpoint = nextCheckpoint;
+    }
+    await savePersistedCheckpoint(routerAddress, nextCheckpoint);
+
+    const summary: ProtocolVolumeSummary = {
+      routerAddress,
+      chainId: 5042,
+      ...totals,
+      lastScannedBlock: blockNumber,
+      latestChainBlock: blockNumber,
+      catchingUp: false,
+      source: "rpc-incremental",
+      updatedAt: new Date().toISOString(),
+    };
+    cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data: summary };
+    emitProtocolVolumeUpdate(summary);
+    return summary;
+  } catch {
+    return null;
+  }
+}
+
+export async function getArcMainnetProtocolVolume(opts?: {
+  fast?: boolean;
+  forceRefresh?: boolean;
+}): Promise<ProtocolVolumeSummary | null> {
   const routerAddress = getOrdenFiRouterAddress(true);
   if (!routerAddress) return null;
 
-  if (cachedSummary && Date.now() < cachedSummary.expiresAt) {
+  if (!opts?.forceRefresh && cachedSummary && Date.now() < cachedSummary.expiresAt) {
     return cachedSummary.data;
   }
 
+  const baseCheckpoint = await loadBestCheckpoint(routerAddress);
+
+  if (opts?.fast) {
+    const exactFromDb = await computeCheckpointFromEvents(routerAddress);
+    const best = exactFromDb && exactFromDb.blockNumber >= baseCheckpoint.blockNumber ? exactFromDb : baseCheckpoint;
+    const fastSummary: ProtocolVolumeSummary = {
+      routerAddress,
+      chainId: 5042,
+      totalUsdc: best.totalUsdc,
+      sendUsdc: best.sendUsdc,
+      bridgeUsdc: best.bridgeUsdc,
+      swapUsdc: best.swapUsdc,
+      agentUsdc: best.agentUsdc,
+      totalEvents: best.totalEvents,
+      usdcEvents: best.usdcEvents,
+      lastScannedBlock: best.blockNumber,
+      catchingUp: false,
+      source: "baseline",
+      updatedAt: new Date().toISOString(),
+    };
+    triggerBackgroundRefresh();
+    return fastSummary;
+  }
+
   try {
-    const explorerResult = await fetchLogsFromExplorer(routerAddress);
-    if (explorerResult && explorerResult.events.length > 0) {
-      const totals = aggregateOrdenFiActions(explorerResult.events);
-      const latestBlock = explorerResult.latestBlock || ARC_MAINNET_ROUTER_BASELINE.blockNumber;
+    const explorerResult = await fetchLogsFromExplorer(routerAddress, baseCheckpoint.blockNumber);
+    if (explorerResult && explorerResult.reachedCheckpoint) {
+      if (explorerResult.events.length > 0) {
+        await persistProtocolEvents(routerAddress, explorerResult.events);
+      }
+      const exactFromDb = await computeCheckpointFromEvents(routerAddress);
+      const totals = exactFromDb
+        ? {
+            totalUsdc: exactFromDb.totalUsdc,
+            sendUsdc: exactFromDb.sendUsdc,
+            bridgeUsdc: exactFromDb.bridgeUsdc,
+            swapUsdc: exactFromDb.swapUsdc,
+            agentUsdc: exactFromDb.agentUsdc,
+            totalEvents: exactFromDb.totalEvents,
+            usdcEvents: exactFromDb.usdcEvents,
+          }
+        : aggregateOrdenFiActions(explorerResult.events, baseCheckpoint);
+      const latestBlock = Math.max(
+        baseCheckpoint.blockNumber,
+        explorerResult.latestBlock,
+        exactFromDb?.blockNumber ?? 0,
+      );
       const data: ProtocolVolumeSummary = {
         routerAddress,
         chainId: 5042,
@@ -463,9 +828,14 @@ export async function getArcMainnetProtocolVolume(): Promise<ProtocolVolumeSumma
         updatedAt: new Date().toISOString(),
       };
       if (latestBlock >= ARC_MAINNET_ROUTER_BASELINE.blockNumber) {
-        await savePersistedCheckpoint(routerAddress, { blockNumber: latestBlock, ...totals });
+        const cp: VolumeCheckpoint = { blockNumber: latestBlock, ...totals };
+        if (latestBlock > incrementalCheckpoint.blockNumber) {
+          incrementalCheckpoint = cp;
+        }
+        await savePersistedCheckpoint(routerAddress, cp);
       }
       cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data };
+      emitProtocolVolumeUpdate(data);
       return data;
     }
   } catch {
@@ -479,14 +849,14 @@ export async function getArcMainnetProtocolVolume(): Promise<ProtocolVolumeSumma
     } else {
       cachedSummary = null;
     }
+    emitProtocolVolumeUpdate(data);
     return data;
   } catch {
-    const best = await loadBestCheckpoint(routerAddress);
     const fallback: ProtocolVolumeSummary = {
       routerAddress,
       chainId: 5042,
-      ...best,
-      lastScannedBlock: best.blockNumber,
+      ...baseCheckpoint,
+      lastScannedBlock: baseCheckpoint.blockNumber,
       source: "baseline",
       updatedAt: new Date().toISOString(),
     };

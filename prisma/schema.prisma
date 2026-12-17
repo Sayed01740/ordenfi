@@ -150,3 +150,21 @@ model ProtocolVolumeCheckpoint {
   usdcEvents  Int
   updatedAt   DateTime @updatedAt
 }
+
+model ProtocolEvent {
+  id            String   @id
+  routerAddress String
+  chainId       Int
+  blockNumber   Int
+  txHash        String
+  logIndex      Int
+  actionType    String
+  tokenIn       String
+  amountUsdc    Float?
+  category      String
+  tag           String
+  createdAt     DateTime @default(now())
+
+  @@unique([txHash, logIndex])
+  @@index([routerAddress, chainId, blockNumber])
+}

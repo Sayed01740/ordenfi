@@ -6,9 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePilotStore } from "@/store/pilot-store";
 import { formatUsd, shortenAddress } from "@/lib/utils";
 import {
-  filterCompletedUsdcTransactions,
+  computeTxUsdVolume,
+  filterCompletedUsdTransactions,
   isSuccessTx,
-  parseTxAmount,
   parseTxDate,
 } from "@/lib/analytics-volume";
 import type { ProtocolVolumeSummary } from "@/lib/protocol-volume";
@@ -69,15 +69,19 @@ export default function AnalyticsPage() {
 
   useEffect(() => {
     let active = true;
-    (async () => {
+    let es: EventSource | null = null;
+
+    const fetchFallback = async () => {
       try {
-        for (let attempt = 0; attempt < 4 && active; attempt++) {
-          const res = await fetch("/api/analytics/protocol-volume", { cache: "no-store" });
+        for (let attempt = 0; attempt < 3 && active; attempt++) {
+          const res = await fetch(`/api/analytics/protocol-volume${attempt === 0 ? "?fast=1" : ""}`, {
+            cache: "no-store",
+          });
           const json = (await res.json()) as { configured?: boolean; data?: ProtocolVolumeSummary | null };
           if (!active || !json?.data) break;
           setProtocolVolume(json.data);
           setProtocolLoading(false);
-          if (!json.data.catchingUp) break;
+          if (attempt > 0 && !json.data.catchingUp) break;
           await new Promise((r) => setTimeout(r, 250));
         }
       } catch {
@@ -85,9 +89,29 @@ export default function AnalyticsPage() {
       } finally {
         if (active) setProtocolLoading(false);
       }
-    })();
+    };
+
+    void fetchFallback();
+
+    if (typeof EventSource !== "undefined") {
+      es = new EventSource("/api/analytics/stream");
+      es.addEventListener("protocol-volume", (ev) => {
+        if (!active) return;
+        try {
+          const summary = JSON.parse((ev as MessageEvent).data) as ProtocolVolumeSummary;
+          if (summary && typeof summary.totalUsdc === "number") {
+            setProtocolVolume(summary);
+            setProtocolLoading(false);
+          }
+        } catch {
+          // Ignore malformed SSE payload
+        }
+      });
+    }
+
     return () => {
       active = false;
+      es?.close();
     };
   }, []);
 
@@ -95,12 +119,12 @@ export default function AnalyticsPage() {
     const success = transactions.filter(isSuccessTx);
     const successRate = transactions.length === 0 ? null : (success.length / transactions.length) * 100;
 
-    const completedUsdc = filterCompletedUsdcTransactions(
+    const completedUsdc = filterCompletedUsdTransactions(
       transactions,
       networkMode === "testnet" ? "testnet" : "mainnet",
     );
 
-    const volumeUsdc = completedUsdc.reduce((sum, t) => sum + parseTxAmount(t.amount), 0);
+    const volumeUsdc = completedUsdc.reduce((sum, t) => sum + computeTxUsdVolume(t), 0);
     const fees = transactions
       .map((t) => t.feeUsd)
       .filter((n): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0);
@@ -118,7 +142,7 @@ export default function AnalyticsPage() {
         return txDate ? txDate.toDateString() === targetDateStr : false;
       });
 
-      const dayVolume = dayTx.reduce((sum, t) => sum + parseTxAmount(t.amount), 0);
+      const dayVolume = dayTx.reduce((sum, t) => sum + computeTxUsdVolume(t), 0);
       days.push({
         day: d.toLocaleDateString(undefined, { weekday: "short" }),
         date: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
@@ -185,9 +209,13 @@ export default function AnalyticsPage() {
           <CardContent className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-medium uppercase tracking-wider text-accent">
                     On-chain Protocol Volume (Arc Mainnet)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    Live
                   </span>
                   {protocolVolume && (
                     <a

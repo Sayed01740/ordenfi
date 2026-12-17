@@ -68,3 +68,32 @@ export function filterCompletedUsdcTransactions(
     return parseTxAmount(t.amount) > 0;
   });
 }
+
+/**
+ * Compute USD volume for a completed transaction.
+ * Prefers explicit `amountUsd` when available (e.g. cross-asset swaps like EURC -> USDC),
+ * falling back to `amount` when the input token is USDC/USDC.e.
+ */
+export function computeTxUsdVolume(t: Pick<TransactionRecord, "amount" | "amountUsd" | "token">): number {
+  if (typeof t.amountUsd === "number" && Number.isFinite(t.amountUsd) && t.amountUsd > 0) {
+    return t.amountUsd;
+  }
+  if (isUsdcInputTx(t)) {
+    return parseTxAmount(t.amount);
+  }
+  return 0;
+}
+
+export function filterCompletedUsdTransactions(
+  transactions: TransactionRecord[],
+  networkMode: "mainnet" | "testnet" = "mainnet",
+): TransactionRecord[] {
+  return transactions.filter((t) => {
+    if (!isSuccessTx(t)) return false;
+    if (isDemoTx(t)) return false;
+    const testnet = isTestnetTx(t);
+    if (networkMode === "mainnet" && testnet) return false;
+    if (networkMode === "testnet" && !testnet) return false;
+    return computeTxUsdVolume(t) > 0;
+  });
+}

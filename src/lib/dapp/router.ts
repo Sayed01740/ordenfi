@@ -1,5 +1,10 @@
-import { encodeFunctionData, isAddress, type Address, type Hex } from "viem";
+import { encodeFunctionData, isAddress, keccak256, toHex, type Address, type Hex } from "viem";
 import { IS_ARC_MAINNET } from "@/lib/arc-chain";
+
+export const ORDENFI_ROUTER_V2_MAINNET =
+  "0x0123735279dbF2E327B7ac1071fB470bd72e9CA5" as Address;
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as Address;
 
 export const ORDENFI_ROUTER_ABI = [
   {
@@ -54,6 +59,31 @@ export const ORDENFI_ROUTER_ABI = [
   },
   {
     type: "function",
+    name: "executeSwapV2",
+    stateMutability: "payable",
+    inputs: [
+      {
+        name: "p",
+        type: "tuple",
+        components: [
+          { name: "target", type: "address" },
+          { name: "tokenIn", type: "address" },
+          { name: "amountIn", type: "uint256" },
+          { name: "tokenOut", type: "address" },
+          { name: "minAmountOut", type: "uint256" },
+          { name: "recipient", type: "address" },
+          { name: "partnerRecipient", type: "address" },
+          { name: "partnerFeeBps", type: "uint16" },
+          { name: "routeHash", type: "bytes32" },
+          { name: "swapCalldata", type: "bytes" },
+          { name: "tag", type: "string" },
+        ],
+      },
+    ],
+    outputs: [{ name: "netOut", type: "uint256" }],
+  },
+  {
+    type: "function",
     name: "bridgeCCTP",
     stateMutability: "nonpayable",
     inputs: [
@@ -91,6 +121,17 @@ export function getOrdenFiRouterAddress(isMainnet: boolean = IS_ARC_MAINNET): Ad
         process.env.NEXT_PUBLIC_ORDENFI_ROUTER_ADDRESS)
     : (process.env.NEXT_PUBLIC_ORDENFI_TESTNET_ROUTER_ADDRESS ||
         process.env.NEXT_PUBLIC_ORDENFI_ROUTER_ADDRESS);
+  const trimmed = raw?.trim();
+  return trimmed && isAddress(trimmed) ? (trimmed as Address) : undefined;
+}
+
+export function getOrdenFiRouterV2Address(
+  isMainnet: boolean = IS_ARC_MAINNET,
+): Address | undefined {
+  if (!isMainnet) return undefined;
+  const raw =
+    process.env.NEXT_PUBLIC_ORDENFI_MAINNET_ROUTER_V2_ADDRESS ||
+    ORDENFI_ROUTER_V2_MAINNET;
   const trimmed = raw?.trim();
   return trimmed && isAddress(trimmed) ? (trimmed as Address) : undefined;
 }
@@ -153,6 +194,41 @@ export function encodeRouterExecuteSwap(params: {
         minAmountOut: params.minAmountOut,
         swapCalldata: params.swapCalldata,
         tag: params.tag ?? "ordenfi.xyz:swap",
+      },
+    ],
+  });
+}
+
+export function encodeRouterExecuteSwapV2(params: {
+  target: Address;
+  tokenIn: Address;
+  amountIn: bigint;
+  tokenOut: Address;
+  minAmountOut: bigint;
+  recipient?: Address;
+  partnerRecipient?: Address;
+  partnerFeeBps?: number;
+  routeHash?: Hex;
+  swapCalldata: Hex;
+  tag?: string;
+}): Hex {
+  const tag = params.tag ?? "ordenfi.xyz:swap:v2";
+  return encodeFunctionData({
+    abi: ORDENFI_ROUTER_ABI,
+    functionName: "executeSwapV2",
+    args: [
+      {
+        target: params.target,
+        tokenIn: params.tokenIn,
+        amountIn: params.amountIn,
+        tokenOut: params.tokenOut,
+        minAmountOut: params.minAmountOut,
+        recipient: params.recipient ?? ZERO_ADDRESS,
+        partnerRecipient: params.partnerRecipient ?? ZERO_ADDRESS,
+        partnerFeeBps: params.partnerFeeBps ?? 0,
+        routeHash: params.routeHash ?? keccak256(toHex(tag)),
+        swapCalldata: params.swapCalldata,
+        tag,
       },
     ],
   });

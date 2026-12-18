@@ -16,7 +16,9 @@ import { estimateGasWithBuffer } from "@/lib/dapp/gas";
 import {
   ORDENFI_ROUTER_ABI,
   encodeRouterExecuteSwap,
+  encodeRouterExecuteSwapV2,
   getOrdenFiRouterAddress,
+  getOrdenFiRouterV2Address,
 } from "@/lib/dapp/router";
 import { getActiveWalletMeta } from "@/sdk/active-wallet";
 import { getInjectedProvider, requestAccounts, switchToChainId, type InjectedProvider } from "@/sdk/wallet-adapter";
@@ -308,9 +310,15 @@ export async function runLifiBridgeOrSwapFlow(params: {
 
   const isArcSameChainSwap =
     src.chainId === dst.chainId && (src.chainId === 5042 || src.chainId === 5042002);
-  const candidateRouter = isArcSameChainSwap
-    ? getOrdenFiRouterAddress(src.chainId === 5042)
+  const v2Router = isArcSameChainSwap
+    ? getOrdenFiRouterV2Address(src.chainId === 5042)
     : undefined;
+  const candidateRouter =
+    v2Router ||
+    (isArcSameChainSwap ? getOrdenFiRouterAddress(src.chainId === 5042) : undefined);
+  const isV2Router = Boolean(
+    v2Router && candidateRouter && v2Router.toLowerCase() === candidateRouter.toLowerCase(),
+  );
 
   say("Fetching best LI.FI route & quote…");
   let quote = await fetchLifiQuote({
@@ -335,7 +343,11 @@ export async function runLifiBridgeOrSwapFlow(params: {
       const approvalAddr = quote.estimate?.approvalAddress;
       const sameApprovalTarget =
         !approvalAddr || approvalAddr.toLowerCase() === targetAddr.toLowerCase();
-      if (val === 0n && sameApprovalTarget && recipient.toLowerCase() === sender.toLowerCase()) {
+      if (
+        val === 0n &&
+        sameApprovalTarget &&
+        (isV2Router || recipient.toLowerCase() === sender.toLowerCase())
+      ) {
         const allowlisted = await arcPublicClient(src.chainId === 5042).readContract({
           address: candidateRouter,
           abi: ORDENFI_ROUTER_ABI,
@@ -421,15 +433,26 @@ export async function runLifiBridgeOrSwapFlow(params: {
       const initialRawVal = initialReq.value ? BigInt(initialReq.value) : 0n;
       const initialTxTo = useOrdenFiRouter ? candidateRouter! : initialReq.to!;
       const initialTxData = useOrdenFiRouter
-        ? encodeRouterExecuteSwap({
-            target: initialReq.to!,
-            tokenIn: src.tokenAddress,
-            amountIn: fromAmountUnits,
-            tokenOut: dst.tokenAddress,
-            minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
-            swapCalldata: initialReq.data!,
-            tag: "ordenfi.xyz:swap:lifi",
-          })
+        ? isV2Router
+          ? encodeRouterExecuteSwapV2({
+              target: initialReq.to!,
+              tokenIn: src.tokenAddress,
+              amountIn: fromAmountUnits,
+              tokenOut: dst.tokenAddress,
+              minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
+              recipient: recipient as Address,
+              swapCalldata: initialReq.data!,
+              tag: "ordenfi.xyz:swap:lifi:v2",
+            })
+          : encodeRouterExecuteSwap({
+              target: initialReq.to!,
+              tokenIn: src.tokenAddress,
+              amountIn: fromAmountUnits,
+              tokenOut: dst.tokenAddress,
+              minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
+              swapCalldata: initialReq.data!,
+              tag: "ordenfi.xyz:swap:lifi",
+            })
         : initialReq.data!;
 
       const batch = await trySendBatchCalls(provider, {
@@ -484,15 +507,26 @@ export async function runLifiBridgeOrSwapFlow(params: {
     const rawVal = txReq.value ? BigInt(txReq.value) : 0n;
     const txTo = useOrdenFiRouter ? candidateRouter! : txReq.to!;
     const txData = useOrdenFiRouter
-      ? encodeRouterExecuteSwap({
-          target: txReq.to!,
-          tokenIn: src.tokenAddress,
-          amountIn: fromAmountUnits,
-          tokenOut: dst.tokenAddress,
-          minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
-          swapCalldata: txReq.data!,
-          tag: "ordenfi.xyz:swap:lifi",
-        })
+      ? isV2Router
+        ? encodeRouterExecuteSwapV2({
+            target: txReq.to!,
+            tokenIn: src.tokenAddress,
+            amountIn: fromAmountUnits,
+            tokenOut: dst.tokenAddress,
+            minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
+            recipient: recipient as Address,
+            swapCalldata: txReq.data!,
+            tag: "ordenfi.xyz:swap:lifi:v2",
+          })
+        : encodeRouterExecuteSwap({
+            target: txReq.to!,
+            tokenIn: src.tokenAddress,
+            amountIn: fromAmountUnits,
+            tokenOut: dst.tokenAddress,
+            minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
+            swapCalldata: txReq.data!,
+            tag: "ordenfi.xyz:swap:lifi",
+          })
       : txReq.data!;
     const txGas = await estimateGasWithBuffer(
       provider,

@@ -1,6 +1,6 @@
 import { createPublicClient, decodeEventLog, formatUnits, http, keccak256, toHex, type Address, type Hex } from "viem";
 import { arcMainnetChain } from "@/lib/arc-chain";
-import { ORDENFI_ROUTER_ABI, getOrdenFiRouterAddress } from "@/lib/dapp/router";
+import { ORDENFI_ROUTER_ABI, getOrdenFiRouterAddress, getOrdenFiRouterV2Address } from "@/lib/dapp/router";
 import { getPrisma, isDbConfigured } from "@/lib/db";
 import { computeTxUsdVolume } from "@/lib/analytics-volume";
 
@@ -789,10 +789,12 @@ export async function ingestArcTxHash(txHash: string): Promise<ProtocolVolumeSum
     const client = createPublicClient({ chain: arcMainnetChain, transport: http(rpcUrl) });
     const receipt = await client.getTransactionReceipt({ hash: txHash as Hex });
     const routerLower = routerAddress.toLowerCase();
+    const routerV2Lower = getOrdenFiRouterV2Address(true)?.toLowerCase();
     const events: DecodedOrdenFiAction[] = [];
 
     for (const log of receipt.logs) {
-      if (log.address.toLowerCase() !== routerLower) continue;
+      const logAddr = log.address.toLowerCase();
+      if (logAddr !== routerLower && logAddr !== routerV2Lower) continue;
       try {
         const decoded = decodeEventLog({
           abi: ORDENFI_ROUTER_ABI,

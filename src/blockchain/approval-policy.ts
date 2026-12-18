@@ -19,6 +19,15 @@ export function getApprovalPolicyMode(): ApprovalPolicyMode {
   return "capped";
 }
 
+export function setApprovalPolicyMode(mode: ApprovalPolicyMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage?.setItem(APPROVAL_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 /**
  * Resolve the ERC-20 approval amount to reduce repeat EOA signatures and gas fees
  * while keeping exposure strictly bounded (never uint256 max).

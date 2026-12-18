@@ -23,6 +23,12 @@ import { getToken, getArcTokens } from "@/lib/dapp/tokens";
 import { useArcBalance, formatBalance } from "@/components/dapp/shared";
 import { ARC_PERMIT2_CONTRACT, buildArcPermit2TypedData } from "@/blockchain/uniswap-permit2";
 import { ARC_MIN_BASE_FEE_WEI, enforceArcMinBaseFee } from "@/blockchain/uniswap-permit2-preflight";
+import {
+  getApprovalPolicyMode,
+  resolveApprovalAmount,
+  setApprovalPolicyMode,
+  type ApprovalPolicyMode,
+} from "@/blockchain/approval-policy";
 import { uid } from "@/lib/utils";
 import type { AssistantSwapPlan } from "@/lib/assistant-plan";
 import { quoteHasExpired } from "@/lib/assistant-tools";
@@ -255,6 +261,11 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   const [swapBusy, setSwapBusy] = useState(false);
   const [needsTokenApproval, setNeedsTokenApproval] = useState(false);
   const [approvalMode, setApprovalMode] = useState<"exact" | "unlimited">("exact");
+  const [policyMode, setPolicyMode] = useState<ApprovalPolicyMode>("capped");
+
+  useEffect(() => {
+    setPolicyMode(getApprovalPolicyMode());
+  }, []);
   const [flowStep, setFlowStep] = useState<SwapFlowStep>("idle");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -720,10 +731,16 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       setFlowStep("approving");
       setNotice(`Step 1/3: Approve ${tokenIn} for Permit2 in your wallet…`);
       const tokenMeta = getToken(tokenIn, true);
+      const requiredUnits = parseUnits(amount.trim(), tokenMeta.decimals);
       const approveAmount =
         approvalMode === "unlimited"
           ? maxUint256
-          : parseUnits(amount.trim(), tokenMeta.decimals);
+          : resolveApprovalAmount({
+              requiredAmount: requiredUnits,
+              decimals: tokenMeta.decimals,
+              tokenSymbol: tokenIn,
+              mode: policyMode,
+            });
       const approveData = encodeFunctionData({
         abi: ERC20_APPROVE_ABI,
         functionName: "approve",
@@ -1234,13 +1251,45 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           </div>
         </div>
 
-        {/* Bottom Bar: Slippage on Left, Big Lime Button on Right */}
+        {/* Bottom Bar: Slippage + Approval Mode on Left, Big Lime Button on Right */}
         <div className="pt-5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-4">
-          <SlippagePicker
-            slippage={slippage}
-            disabled={quoteBusy || swapBusy}
-            onChange={updateSlippage}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <SlippagePicker
+              slippage={slippage}
+              disabled={quoteBusy || swapBusy}
+              onChange={updateSlippage}
+            />
+            <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-[#111315] p-0.5 text-[11px]">
+              <button
+                type="button"
+                disabled={quoteBusy || swapBusy}
+                onClick={() => {
+                  setPolicyMode("capped");
+                  setApprovalPolicyMode("capped");
+                }}
+                className={`rounded-lg px-2 py-1 font-medium transition-colors ${
+                  policyMode === "capped" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
+                }`}
+                title="Reuse a safe 1,000-unit stablecoin approval to skip repeat approval signatures"
+              >
+                1-Sign Cap
+              </button>
+              <button
+                type="button"
+                disabled={quoteBusy || swapBusy}
+                onClick={() => {
+                  setPolicyMode("exact");
+                  setApprovalPolicyMode("exact");
+                }}
+                className={`rounded-lg px-2 py-1 font-medium transition-colors ${
+                  policyMode === "exact" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
+                }`}
+                title="Approve exact swap amount every time"
+              >
+                Exact
+              </button>
+            </div>
+          </div>
 
           {!walletAddress ? (
             <Button

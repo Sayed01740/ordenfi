@@ -22,6 +22,7 @@ import { attachBridgeProviderDiagnostics, recordBridgeDebug } from "@/lib/bridge
 import { encodeFunctionData, decodeFunctionResult, formatUnits, getAddress, pad } from "viem";
 import { verifyReceiptOnChain } from "@/lib/tx-verify";
 import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
+import { resolveApprovalAmount } from "@/blockchain/approval-policy";
 import { executeSuiMintWithWallet, normalizeSuiAddress } from "@/blockchain/sui-cctp-service";
 import {
   updateBridgeState,
@@ -558,7 +559,12 @@ async function runBridgeKitFlowInternal(
   let burnTx: string | undefined;
 
   if (allowance < totalAmount) {
-    const approveData = encodeFunctionData({ abi: APPROVE_ABI, functionName: "approve", args: [spenderTarget, totalAmount] });
+    const approvalAmount = resolveApprovalAmount({
+      requiredAmount: totalAmount,
+      decimals: 6,
+      tokenSymbol: "USDC",
+    });
+    const approveData = encodeFunctionData({ abi: APPROVE_ABI, functionName: "approve", args: [spenderTarget, approvalAmount] });
     const sourceChainHex = `0x${source.chainId.toString(16)}`;
     const batch = await trySendBatchCalls(provider, {
       chainIdHex: sourceChainHex,

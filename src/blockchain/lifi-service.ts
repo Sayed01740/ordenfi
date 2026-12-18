@@ -22,6 +22,7 @@ import { getActiveWalletMeta } from "@/sdk/active-wallet";
 import { getInjectedProvider, requestAccounts, switchToChainId, type InjectedProvider } from "@/sdk/wallet-adapter";
 import { uid } from "@/lib/utils";
 import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
+import { resolveApprovalAmount } from "@/blockchain/approval-policy";
 
 const ERC20_ABI = [
   {
@@ -406,10 +407,15 @@ export async function runLifiBridgeOrSwapFlow(params: {
     }
 
     if (currentAllowance < fromAmountUnits) {
+      const approvalAmount = resolveApprovalAmount({
+        requiredAmount: fromAmountUnits,
+        decimals: src.decimals,
+        tokenSymbol: fromToken,
+      });
       const approveData = encodeFunctionData({
         abi: ERC20_ABI,
         functionName: "approve",
-        args: [approvalSpender, fromAmountUnits],
+        args: [approvalSpender, approvalAmount],
       });
       const initialReq = quote.transactionRequest!;
       const initialRawVal = initialReq.value ? BigInt(initialReq.value) : 0n;

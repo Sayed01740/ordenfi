@@ -22,6 +22,7 @@ import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
 import { getToken, getArcTokens } from "@/lib/dapp/tokens";
 import { useArcBalance, formatBalance } from "@/components/dapp/shared";
 import { ARC_PERMIT2_CONTRACT, buildArcPermit2TypedData } from "@/blockchain/uniswap-permit2";
+import { ARC_MIN_BASE_FEE_WEI, enforceArcMinBaseFee } from "@/blockchain/uniswap-permit2-preflight";
 import { uid } from "@/lib/utils";
 import type { AssistantSwapPlan } from "@/lib/assistant-plan";
 import { quoteHasExpired } from "@/lib/assistant-tools";
@@ -559,6 +560,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               to: pendingApproval.to,
               data: pendingApproval.data,
               value: "0x0",
+              maxFeePerGas: `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`,
             },
           ],
         }),
@@ -613,6 +615,16 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         value: valueHex,
       };
       if (gasHex) txParams.gas = gasHex;
+      const rawFee = prepared.transaction.maxFeePerGas || prepared.transaction.gasPrice;
+      if (rawFee) {
+        try {
+          txParams.maxFeePerGas = `0x${enforceArcMinBaseFee(BigInt(rawFee)).toString(16)}`;
+        } catch {
+          txParams.maxFeePerGas = `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`;
+        }
+      } else {
+        txParams.maxFeePerGas = `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`;
+      }
       if (!canUseQuote()) return;
 
       const txHash = String(
@@ -713,7 +725,14 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       const approveTxHash = String(
         await provider.request({
           method: "eth_sendTransaction",
-          params: [{ chainId: meta.chainIdHex, from: account, to: tokenMeta.address, data: approveData, value: "0x0" }],
+          params: [{
+            chainId: meta.chainIdHex,
+            from: account,
+            to: tokenMeta.address,
+            data: approveData,
+            value: "0x0",
+            maxFeePerGas: `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`,
+          }],
         }),
       );
       setNotice(`Waiting for ${tokenIn} approval confirmation (${approveTxHash.slice(0, 10)}…)…`);
@@ -839,6 +858,16 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       value: valueHex,
     };
     if (gasHex) txParams.gas = gasHex;
+    const rawFee = txObj.maxFeePerGas || txObj.gasPrice;
+    if (rawFee) {
+      try {
+        txParams.maxFeePerGas = `0x${enforceArcMinBaseFee(BigInt(rawFee)).toString(16)}`;
+      } catch {
+        txParams.maxFeePerGas = `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`;
+      }
+    } else {
+      txParams.maxFeePerGas = `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`;
+    }
     if (!canUseQuote(activeQuote)) return;
 
     const txHash = String(
@@ -1246,6 +1275,9 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         </div>
       </div>
 
+      {notice && <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/10 px-3 py-2.5 text-xs leading-relaxed text-cyan-200">{notice}</div>}
+      {error && <div className="rounded-xl border border-red-400/15 bg-red-400/[0.04] px-3 py-2.5 text-xs leading-relaxed text-red-200 whitespace-pre-wrap">{error}</div>}
+
       {quote && !quoteExpired && (
         <SwapQuoteSummaryCard
           quote={quote}
@@ -1276,9 +1308,6 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           onExecute={() => void executePreparedMainnetSwap()}
         />
       )}
-
-      {notice && <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/10 px-3 py-2.5 text-xs leading-relaxed text-cyan-200">{notice}</div>}
-      {error && <div className="rounded-xl border border-red-400/15 bg-red-400/[0.04] px-3 py-2.5 text-xs leading-relaxed text-red-200 whitespace-pre-wrap">{error}</div>}
 
       {quoteExpired && (
         <div className="space-y-2">

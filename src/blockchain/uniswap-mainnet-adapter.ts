@@ -195,15 +195,20 @@ export function validateArcMainnetSwapTransaction(transaction: UniswapSwapTransa
   const maxAllowedOutput = isUniswapTagged
     ? (expected.quotedAmountOut * 1010n) / 1000n
     : expected.quotedAmountOut;
+  const isUsdcOutput = tokenOut === "0x3600000000000000000000000000000000000000";
   if (toRouter) {
     if (sweepIndexes.length !== 1 || sweepIndexes[0] !== parsed.commands.length - 1) fail("router-held output requires one final SWEEP command");
     const sweep = parsed.commands[sweepIndexes[0]];
-    if (normalizeAddress(getParam(sweep, "token"), "sweep token") !== tokenOut) fail("sweep token does not match quote output");
+    const sweepToken = normalizeAddress(getParam(sweep, "token"), "sweep token");
+    if (sweepToken !== tokenOut && !(isUsdcOutput && sweepToken === "0x0000000000000000000000000000000000000000")) {
+      fail("sweep token does not match quote output");
+    }
     if (normalizeAddress(getParam(sweep, "recipient"), "sweep recipient") !== account) fail("sweep recipient does not match quoted wallet");
     const sweepMinimum = toUnsignedBigInt(getParam(sweep, "amountMin"), "sweep minimum output");
     if (sweepMinimum < minAllowedOutput || sweepMinimum > maxAllowedOutput) fail("sweep minimum output is outside the user-confirmed quote bounds");
   } else {
-    if (sweepIndexes.length > 1 || (sweepIndexes.length === 1 && (!isNativeUsdcValue || sweepIndexes[0] !== parsed.commands.length - 1))) {
+    const allowTrailingSweep = (isNativeUsdcValue || isUsdcOutput) && sweepIndexes.length === 1 && sweepIndexes[0] === parsed.commands.length - 1;
+    if (sweepIndexes.length > 1 || (sweepIndexes.length === 1 && !allowTrailingSweep)) {
       fail("unexpected sweep after direct-to-wallet swap");
     }
     if (sweepIndexes.length === 1) {

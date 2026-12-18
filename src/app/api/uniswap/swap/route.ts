@@ -191,8 +191,16 @@ export async function POST(req: Request) {
     });
     const payload: unknown = await upstream.json().catch(() => null);
     if (!upstream.ok || !isRecord(payload) || !isRecord(payload.swap)) {
-      console.warn("[OrdenFi] Uniswap swap preparation failed", { status: upstream.status });
-      return NextResponse.json({ error: "uniswap_swap_preparation_unavailable" }, { status: upstream.status === 429 ? 429 : 502 });
+      const detail = isRecord(payload) && typeof payload.detail === "string"
+        ? payload.detail
+        : isRecord(payload) && typeof payload.errorCode === "string"
+          ? payload.errorCode
+          : undefined;
+      console.warn("[OrdenFi] Uniswap swap preparation failed", { status: upstream.status, detail });
+      return NextResponse.json(
+        { error: "uniswap_swap_preparation_unavailable", ...(detail ? { detail } : {}) },
+        { status: upstream.status === 429 ? 429 : 502 },
+      );
     }
 
     const swap = payload.swap;

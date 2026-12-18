@@ -2,6 +2,7 @@ import { createPublicClient, decodeEventLog, formatUnits, http, keccak256, toHex
 import { arcMainnetChain } from "@/lib/arc-chain";
 import { ORDENFI_ROUTER_ABI, getOrdenFiRouterAddress, getOrdenFiRouterV2Address } from "@/lib/dapp/router";
 import { getPrisma, isDbConfigured } from "@/lib/db";
+import { isD1TxStoreConfigured, listTransactionsFromD1 } from "@/lib/d1-tx-store";
 import { computeTxUsdVolume } from "@/lib/analytics-volume";
 
 const ORDENFI_ACTION_EVENT = {
@@ -674,39 +675,95 @@ const LIVE_TX_CUTOFF = new Date("2026-12-18T00:00:00.000Z");
  * 100% of live OrdenFi activity without double-counting ProtocolEvent rows.
  */
 async function mergeRecordedLiveTxVolume(summary: ProtocolVolumeSummary): Promise<ProtocolVolumeSummary> {
-  if (!isDbConfigured()) return summary;
+  const hasPg = isDbConfigured();
+  const hasSecondaryStore = isD1TxStoreConfigured();
+  if (!hasPg && !hasSecondaryStore) return summary;
+
   try {
-    const prisma = getPrisma();
-    const txs = await prisma.transaction.findMany({
-      where: {
-        executionMode: "live",
-        status: { in: ["success", "completed", "confirmed"] },
-        createdAt: { gte: LIVE_TX_CUTOFF },
-        txHash: { not: null },
-      },
-      select: {
-        type: true,
-        amount: true,
-        token: true,
-        tokenOut: true,
-        fromChain: true,
-        toChain: true,
-        message: true,
-        stepsJson: true,
-        txHash: true,
-      },
-      take: 1000,
-    });
-    if (!txs.length) return summary;
+    type LiveTxRow = {
+      type: string;
+      status?: string;
+      amount: string;
+      token: string;
+      tokenOut?: string | null;
+      fromChain?: string | null;
+      toChain?: string | null;
+      message?: string | null;
+      stepsJson?: string | null;
+      txHash?: string | null;
+      executionMode?: string;
+      createdAt?: Date | string;
+    };
+
+    const collected: LiveTxRow[] = [];
+
+    if (hasPg) {
+      const prisma = getPrisma();
+      const pgTxs = await prisma.transaction.findMany({
+        where: {
+          executionMode: "live",
+          status: { in: ["success", "completed", "confirmed"] },
+          createdAt: { gte: LIVE_TX_CUTOFF },
+          txHash: { not: null },
+        },
+        select: {
+          type: true,
+          status: true,
+          amount: true,
+          token: true,
+          tokenOut: true,
+          fromChain: true,
+          toChain: true,
+          message: true,
+          stepsJson: true,
+          txHash: true,
+          executionMode: true,
+          createdAt: true,
+        },
+        take: 1000,
+      });
+      collected.push(...pgTxs);
+    }
+
+    if (hasSecondaryStore) {
+      const storeTxs = await listTransactionsFromD1({ limit: 1000 });
+      for (const t of storeTxs) {
+        const st = String(t.status || "").toLowerCase();
+        if (t.executionMode !== "live") continue;
+        if (st !== "success" && st !== "completed" && st !== "confirmed") continue;
+        if (!t.txHash) continue;
+        const createdMs = new Date(t.createdAt).getTime();
+        if (!Number.isFinite(createdMs) || createdMs < LIVE_TX_CUTOFF.getTime()) continue;
+        collected.push({
+          type: t.type,
+          status: t.status,
+          amount: t.amount,
+          token: t.token,
+          tokenOut: t.tokenOut,
+          fromChain: t.fromChain,
+          toChain: t.toChain,
+          message: t.message,
+          stepsJson: t.steps ? JSON.stringify(t.steps) : null,
+          txHash: t.txHash,
+          executionMode: t.executionMode,
+          createdAt: t.createdAt,
+        });
+      }
+    }
+
+    if (!collected.length) return summary;
 
     let knownHashes = new Set<string>();
-    try {
-      const rows = await prisma.$queryRawUnsafe<Array<{ txHash: string }>>(
-        `SELECT LOWER("txHash") AS "txHash" FROM "ProtocolEvent" WHERE "chainId" = 5042`,
-      );
-      knownHashes = new Set(rows.map((r) => r.txHash));
-    } catch {
-      // ProtocolEvent may not exist yet; proceed with txHash dedup only
+    if (hasPg) {
+      try {
+        const prisma = getPrisma();
+        const rows = await prisma.$queryRawUnsafe<Array<{ txHash: string }>>(
+          `SELECT LOWER("txHash") AS "txHash" FROM "ProtocolEvent" WHERE "chainId" = 5042`,
+        );
+        knownHashes = new Set(rows.map((r) => r.txHash));
+      } catch {
+        // ProtocolEvent may not exist yet; proceed with txHash dedup only
+      }
     }
 
     const seenHashes = new Set<string>();
@@ -717,7 +774,7 @@ async function mergeRecordedLiveTxVolume(summary: ProtocolVolumeSummary): Promis
     let eventsAdd = 0;
     let usdcEventsAdd = 0;
 
-    for (const tx of txs) {
+    for (const tx of collected) {
       const from = String(tx.fromChain || "");
       const to = String(tx.toChain || "");
       if (/testnet|sepolia|amoy|fuji|devnet/i.test(from) || /testnet|sepolia|amoy|fuji|devnet/i.test(to)) {

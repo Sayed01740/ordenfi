@@ -184,6 +184,9 @@ export async function POST(req: Request) {
         },
         walletAddress,
       );
+      if (d.txHash && (d.executionMode || "live") === "live") {
+        void notifyLiveTransactionRecorded(d.txHash);
+      }
       return NextResponse.json({ ok: true, saved, source: "cloudflare_d1" });
     }
     return NextResponse.json({ ok: true, saved: false, source: "client_storage" });

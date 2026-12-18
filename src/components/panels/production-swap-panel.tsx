@@ -659,12 +659,20 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       }
 
       const txId = uid("swap");
+      const outUsd =
+        tokenIn === "USDC"
+          ? Number(amount)
+          : tokenOut === "USDC" && quote?.amountOut
+            ? Number(quote.amountOut)
+            : undefined;
       addTransaction({
         id: txId,
         type: "swap",
         status: "success",
         amount,
-        token: `${tokenIn} → ${tokenOut}`,
+        token: tokenIn,
+        tokenOut,
+        ...(outUsd && Number.isFinite(outUsd) && outUsd > 0 ? { amountUsd: outUsd } : {}),
         fromChain: "Arc",
         toChain: "Arc",
         recipient: account,
@@ -908,6 +916,12 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     }
 
     const txId = uid("tx");
+    const outUsd =
+      tokenIn === "USDC"
+        ? Number(amount)
+        : tokenOut === "USDC" && activeQuote.amountOut
+          ? Number(activeQuote.amountOut)
+          : undefined;
     addTransaction({
       id: txId,
       type: "swap",
@@ -915,6 +929,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       amount,
       token: tokenIn,
       tokenOut,
+      ...(outUsd && Number.isFinite(outUsd) && outUsd > 0 ? { amountUsd: outUsd } : {}),
       fromChain: "Arc_Mainnet",
       toChain: "Arc_Mainnet",
       feeUsd: Number(activeQuote.estimatedGasUsd || 0.01),
@@ -979,7 +994,18 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           toTokenDecimals: outMeta?.decimals,
           onStatus: (m) => setNotice(m),
         });
-        addTransaction(tx);
+        const outUsd =
+          tokenIn === "USDC"
+            ? Number(amount)
+            : tokenOut === "USDC" && quote?.amountOut
+              ? Number(quote.amountOut)
+              : undefined;
+        addTransaction({
+          ...tx,
+          ...(tx.amountUsd == null && outUsd && Number.isFinite(outUsd) && outUsd > 0
+            ? { amountUsd: outUsd }
+            : {}),
+        });
         if (tx.txHash || tx.status === "success") onDraftSubmitted?.();
         setActiveTx(tx.id);
         setAmount("0");

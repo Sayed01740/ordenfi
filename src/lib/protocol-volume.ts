@@ -2,6 +2,7 @@ import { createPublicClient, decodeEventLog, formatUnits, http, keccak256, toHex
 import { arcMainnetChain } from "@/lib/arc-chain";
 import { ORDENFI_ROUTER_ABI, getOrdenFiRouterAddress } from "@/lib/dapp/router";
 import { getPrisma, isDbConfigured } from "@/lib/db";
+import { computeTxUsdVolume } from "@/lib/analytics-volume";
 
 const ORDENFI_ACTION_EVENT = {
   type: "event",
@@ -665,6 +666,115 @@ function triggerBackgroundRefresh(): void {
     });
 }
 
+const LIVE_TX_CUTOFF = new Date("2026-12-18T00:00:00.000Z");
+
+/**
+ * Merge confirmed live mainnet transactions (Uniswap V3, LI.FI, CCTP v2, Sui,
+ * Auto-Pilot) that bypass OrdenFiRouter so real-time protocol volume reflects
+ * 100% of live OrdenFi activity without double-counting ProtocolEvent rows.
+ */
+async function mergeRecordedLiveTxVolume(summary: ProtocolVolumeSummary): Promise<ProtocolVolumeSummary> {
+  if (!isDbConfigured()) return summary;
+  try {
+    const prisma = getPrisma();
+    const txs = await prisma.transaction.findMany({
+      where: {
+        executionMode: "live",
+        status: { in: ["success", "completed", "confirmed"] },
+        createdAt: { gte: LIVE_TX_CUTOFF },
+        txHash: { not: null },
+      },
+      select: {
+        type: true,
+        amount: true,
+        token: true,
+        tokenOut: true,
+        fromChain: true,
+        toChain: true,
+        message: true,
+        stepsJson: true,
+        txHash: true,
+      },
+      take: 1000,
+    });
+    if (!txs.length) return summary;
+
+    let knownHashes = new Set<string>();
+    try {
+      const rows = await prisma.$queryRawUnsafe<Array<{ txHash: string }>>(
+        `SELECT LOWER("txHash") AS "txHash" FROM "ProtocolEvent" WHERE "chainId" = 5042`,
+      );
+      knownHashes = new Set(rows.map((r) => r.txHash));
+    } catch {
+      // ProtocolEvent may not exist yet; proceed with txHash dedup only
+    }
+
+    const seenHashes = new Set<string>();
+    let sendAdd = 0;
+    let bridgeAdd = 0;
+    let swapAdd = 0;
+    let agentAdd = 0;
+    let eventsAdd = 0;
+    let usdcEventsAdd = 0;
+
+    for (const tx of txs) {
+      const from = String(tx.fromChain || "");
+      const to = String(tx.toChain || "");
+      if (/testnet|sepolia|amoy|fuji|devnet/i.test(from) || /testnet|sepolia|amoy|fuji|devnet/i.test(to)) {
+        continue;
+      }
+      const hash = String(tx.txHash || "").trim().toLowerCase();
+      if (!/^0x[a-f0-9]{64}$/.test(hash)) continue;
+      if (knownHashes.has(hash) || seenHashes.has(hash)) continue;
+      seenHashes.add(hash);
+
+      const usdc = computeTxUsdVolume({
+        amount: tx.amount,
+        token: tx.token,
+        tokenOut: tx.tokenOut ?? undefined,
+        message: tx.message ?? undefined,
+      });
+      eventsAdd += 1;
+      if (!(usdc > 0)) continue;
+      usdcEventsAdd += 1;
+
+      const isAgent =
+        String(tx.message || "").toLowerCase().includes("auto-pilot") ||
+        String(tx.stepsJson || "").toLowerCase().includes("auto-pilot") ||
+        tx.type === "unified_spend";
+      if (isAgent) agentAdd += usdc;
+      else if (tx.type === "bridge") bridgeAdd += usdc;
+      else if (tx.type === "swap") swapAdd += usdc;
+      else sendAdd += usdc;
+    }
+
+    if (eventsAdd === 0) return summary;
+
+    return {
+      ...summary,
+      totalUsdc: roundUsdc(summary.totalUsdc + sendAdd + bridgeAdd + swapAdd + agentAdd),
+      sendUsdc: roundUsdc(summary.sendUsdc + sendAdd),
+      bridgeUsdc: roundUsdc(summary.bridgeUsdc + bridgeAdd),
+      swapUsdc: roundUsdc(summary.swapUsdc + swapAdd),
+      agentUsdc: roundUsdc(summary.agentUsdc + agentAdd),
+      totalEvents: summary.totalEvents + eventsAdd,
+      usdcEvents: summary.usdcEvents + usdcEventsAdd,
+    };
+  } catch {
+    return summary;
+  }
+}
+
+export async function notifyLiveTransactionRecorded(txHash?: string | null): Promise<void> {
+  invalidateProtocolVolumeCache();
+  if (txHash) {
+    const ingested = await ingestArcTxHash(txHash);
+    if (ingested) return;
+  }
+  const fresh = await getArcMainnetProtocolVolume({ fast: true });
+  if (fresh) emitProtocolVolumeUpdate(fresh);
+}
+
 /**
  * Instant write-through: decode OrdenFiAction logs directly from a newly
  * confirmed Arc Mainnet transaction receipt, persist idempotently, and push
@@ -741,7 +851,7 @@ export async function ingestArcTxHash(txHash: string): Promise<ProtocolVolumeSum
     }
     await savePersistedCheckpoint(routerAddress, nextCheckpoint);
 
-    const summary: ProtocolVolumeSummary = {
+    const summary = await mergeRecordedLiveTxVolume({
       routerAddress,
       chainId: 5042,
       ...totals,
@@ -750,7 +860,7 @@ export async function ingestArcTxHash(txHash: string): Promise<ProtocolVolumeSum
       catchingUp: false,
       source: "rpc-incremental",
       updatedAt: new Date().toISOString(),
-    };
+    });
     cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data: summary };
     emitProtocolVolumeUpdate(summary);
     return summary;
@@ -773,7 +883,7 @@ export async function getArcMainnetProtocolVolume(opts?: {
   const baseCheckpoint = await loadBestCheckpoint(routerAddress);
 
   if (opts?.fast) {
-    const fastSummary: ProtocolVolumeSummary = {
+    const fastSummary = await mergeRecordedLiveTxVolume({
       routerAddress,
       chainId: 5042,
       totalUsdc: baseCheckpoint.totalUsdc,
@@ -787,7 +897,7 @@ export async function getArcMainnetProtocolVolume(opts?: {
       catchingUp: false,
       source: "baseline",
       updatedAt: new Date().toISOString(),
-    };
+    });
     triggerBackgroundRefresh();
     return fastSummary;
   }
@@ -815,7 +925,7 @@ export async function getArcMainnetProtocolVolume(opts?: {
         explorerResult.latestBlock,
         exactFromDb?.blockNumber ?? 0,
       );
-      const data: ProtocolVolumeSummary = {
+      const data = await mergeRecordedLiveTxVolume({
         routerAddress,
         chainId: 5042,
         ...totals,
@@ -824,7 +934,7 @@ export async function getArcMainnetProtocolVolume(opts?: {
         catchingUp: false,
         source: "explorer",
         updatedAt: new Date().toISOString(),
-      };
+      });
       if (latestBlock >= ARC_MAINNET_ROUTER_BASELINE.blockNumber) {
         const cp: VolumeCheckpoint = { blockNumber: latestBlock, ...totals };
         if (latestBlock > incrementalCheckpoint.blockNumber) {
@@ -841,7 +951,8 @@ export async function getArcMainnetProtocolVolume(opts?: {
   }
 
   try {
-    const data = await fetchIncrementalRpcLogs(routerAddress);
+    const raw = await fetchIncrementalRpcLogs(routerAddress);
+    const data = await mergeRecordedLiveTxVolume(raw);
     if (!data.catchingUp) {
       cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data };
     } else {

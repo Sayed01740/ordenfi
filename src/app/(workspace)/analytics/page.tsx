@@ -87,24 +87,29 @@ export default function AnalyticsPage() {
 
     void fetchFastSnapshot();
 
+    let streamTimer: ReturnType<typeof setTimeout> | null = null;
     if (typeof EventSource !== "undefined") {
-      es = new EventSource("/api/analytics/stream");
-      es.addEventListener("protocol-volume", (ev) => {
+      streamTimer = setTimeout(() => {
         if (!active) return;
-        try {
-          const summary = JSON.parse((ev as MessageEvent).data) as ProtocolVolumeSummary;
-          if (summary && typeof summary.totalUsdc === "number") {
-            setProtocolVolume(summary);
-            setProtocolLoading(false);
+        es = new EventSource("/api/analytics/stream");
+        es.addEventListener("protocol-volume", (ev) => {
+          if (!active) return;
+          try {
+            const summary = JSON.parse((ev as MessageEvent).data) as ProtocolVolumeSummary;
+            if (summary && typeof summary.totalUsdc === "number") {
+              setProtocolVolume(summary);
+              setProtocolLoading(false);
+            }
+          } catch {
+            // Ignore malformed SSE payload
           }
-        } catch {
-          // Ignore malformed SSE payload
-        }
-      });
+        });
+      }, 300);
     }
 
     return () => {
       active = false;
+      if (streamTimer) clearTimeout(streamTimer);
       es?.close();
     };
   }, []);

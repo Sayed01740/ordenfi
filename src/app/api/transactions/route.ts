@@ -6,7 +6,7 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isDbConfigured } from "@/lib/db";
 import { isD1TxStoreConfigured, listTransactionsFromD1, persistTransactionToD1 } from "@/lib/d1-tx-store";
 import { redactTransactionForClient } from "@/lib/public-api";
-import { ingestArcTxHash } from "@/lib/protocol-volume";
+import { notifyLiveTransactionRecorded } from "@/lib/protocol-volume";
 import type { TransactionRecord } from "@/types";
 import { z } from "zod";
 import { readLimitedJson } from "@/lib/read-limited-json";
@@ -217,12 +217,8 @@ export async function POST(req: Request) {
     walletAddress,
   });
 
-  if (
-    d.txHash &&
-    (d.executionMode || "live") === "live" &&
-    (d.fromChain === "Arc_Mainnet" || d.fromChain === "Arc" || d.toChain === "Arc_Mainnet" || d.toChain === "Arc")
-  ) {
-    void ingestArcTxHash(d.txHash);
+  if (d.txHash && (d.executionMode || "live") === "live") {
+    void notifyLiveTransactionRecorded(d.txHash);
   }
 
   return NextResponse.json({ ok: true, saved: Boolean(id) });

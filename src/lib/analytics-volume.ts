@@ -74,12 +74,22 @@ export function filterCompletedUsdcTransactions(
  * Prefers explicit `amountUsd` when available (e.g. cross-asset swaps like EURC -> USDC),
  * falling back to `amount` when the input token is USDC/USDC.e.
  */
-export function computeTxUsdVolume(t: Pick<TransactionRecord, "amount" | "amountUsd" | "token">): number {
+export function computeTxUsdVolume(
+  t: Pick<TransactionRecord, "amount" | "amountUsd" | "token" | "tokenOut" | "message">,
+): number {
   if (typeof t.amountUsd === "number" && Number.isFinite(t.amountUsd) && t.amountUsd > 0) {
     return t.amountUsd;
   }
   if (isUsdcInputTx(t)) {
     return parseTxAmount(t.amount);
+  }
+  const out = String(t.tokenOut || "").trim().toUpperCase();
+  if ((out === "USDC" || out.startsWith("USDC.")) && t.message) {
+    const m = t.message.match(/(?:→|->|for\s+~?)\s*([\d,]+(?:\.\d+)?)\s*USDC/i);
+    if (m?.[1]) {
+      const parsed = parseTxAmount(m[1]);
+      if (parsed > 0) return parsed;
+    }
   }
   return 0;
 }

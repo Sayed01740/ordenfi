@@ -5,8 +5,8 @@ import { isCoreAsset } from "../../helpers/prices";
 
 // Verified OrdenFiRouter v1 on Arc Mainnet: https://explorer.arc.io/address/0x11A77a75f468E57Fa8C009F54764E389B4f3fE32?tab=contract
 const ORDENFI_ROUTER_V1 = "0x11A77a75f468E57Fa8C009F54764E389B4f3fE32";
-// Replace with deployed & verified OrdenFiRouterV2 address on Arc Mainnet before submitting PR to DefiLlama/dimension-adapters
-const ORDENFI_ROUTER_V2 = "<DEPLOYED_ORDENFI_ROUTER_V2_ADDRESS>";
+// Verified OrdenFiRouterV2 on Arc Mainnet: https://explorer.arc.io/address/0x0123735279dbF2E327B7ac1071fB470bd72e9CA5?tab=contract
+const ORDENFI_ROUTER_V2 = "0x0123735279dbF2E327B7ac1071fB470bd72e9CA5";
 
 const ACTION_SWAP = "0x497a7733c30c446bed91d579fce5ede8c3e0fbcdbe90a491d0a07e91d5b88b71"; // keccak256("SWAP")
 const NATIVE = ADDRESSES.null;

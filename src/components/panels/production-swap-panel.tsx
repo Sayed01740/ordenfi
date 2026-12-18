@@ -30,6 +30,7 @@ import {
   type ApprovalPolicyMode,
 } from "@/blockchain/approval-policy";
 import { uid } from "@/lib/utils";
+import { formatErrorMessage } from "@/lib/format-error";
 import type { AssistantSwapPlan } from "@/lib/assistant-plan";
 import { quoteHasExpired } from "@/lib/assistant-tools";
 import { useAssistantWorkspace } from "@/components/workspace/assistant-workspace-context";
@@ -523,7 +524,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       }
     } catch (e) {
       setQuote(null);
-      setError(e instanceof Error ? e.message : "Unable to obtain a live Arc swap quote.");
+      setError(formatErrorMessage(e, "Unable to obtain a live Arc swap quote."));
     } finally {
       setQuoteBusy(false);
     }
@@ -587,7 +588,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       setQuote(refreshedQuote);
       setNotice("Permit2 approval confirmed ✓ Fresh quote loaded — click 'Confirm & Swap' to finish.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Permit2 approval failed.");
+      setError(formatErrorMessage(e, "Permit2 approval failed."));
     } finally {
       setSwapBusy(false);
       setThinking(false);
@@ -704,7 +705,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       setQuote(null);
       setNotice(`Swap confirmed on Arc Mainnet! Tx: ${txHash.slice(0, 14)}…`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Mainnet swap execution failed.");
+      setError(formatErrorMessage(e, "Mainnet swap execution failed."));
     } finally {
       setSwapBusy(false);
       setThinking(false);
@@ -1052,7 +1053,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         setError(tx.message || "Swap failed.");
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Swap failed.");
+      setError(formatErrorMessage(e, "Swap failed."));
     } finally {
       setFlowStep("idle");
       setSwapBusy(false);

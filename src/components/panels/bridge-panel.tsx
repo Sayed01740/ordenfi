@@ -356,7 +356,7 @@ export function BridgePanelBody() {
       try {
         validateUsdcAmount(amount);
       } catch (error) {
-        setError(error instanceof Error ? error.message : "Enter a valid USDC amount.");
+        setError(formatErrorMessage(error, "Enter a valid USDC amount."));
         return;
       }
     }

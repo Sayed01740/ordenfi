@@ -5,6 +5,7 @@ import { Check, Copy, Eye, EyeOff, KeyRound, Loader2, Shield, Sparkles, Upload }
 import type { SmartAccount } from "viem/account-abstraction";
 import { Button } from "@/components/ui/button";
 import { usePilotStore } from "@/store/pilot-store";
+import { formatErrorMessage } from "@/lib/format-error";
 import { getStoredAgentVault, importAgentVaultKey } from "@/sdk/agent-autopilot";
 import {
   clearModularCredential,
@@ -90,7 +91,7 @@ export function ModularVaultCard({
       setEoaStatus(`Restored vault ${shortenAddress(imported.address)}.`);
       onVaultUpdated?.();
     } catch (e) {
-      setEoaStatus(e instanceof Error ? e.message : "Invalid private key.");
+      setEoaStatus(formatErrorMessage(e, "Invalid private key."));
     }
   }
 
@@ -112,7 +113,7 @@ export function ModularVaultCard({
       await refreshModularBalance(acc);
       setModularStatus({ type: "ok", text: "Passkey registered. Smart Account ready." });
     } catch (e) {
-      setModularStatus({ type: "err", text: e instanceof Error ? e.message : "Passkey registration failed." });
+      setModularStatus({ type: "err", text: formatErrorMessage(e, "Passkey registration failed.") });
     } finally {
       setBusy(false);
     }
@@ -127,7 +128,7 @@ export function ModularVaultCard({
       await refreshModularBalance(acc);
       setModularStatus({ type: "ok", text: "Signed in with Passkey." });
     } catch (e) {
-      setModularStatus({ type: "err", text: e instanceof Error ? e.message : "Passkey login failed." });
+      setModularStatus({ type: "err", text: formatErrorMessage(e, "Passkey login failed.") });
     } finally {
       setBusy(false);
     }
@@ -145,7 +146,7 @@ export function ModularVaultCard({
         text: "Recovery phrase registered on-chain. Save these 12 words offline — shown once.",
       });
     } catch (e) {
-      setModularStatus({ type: "err", text: e instanceof Error ? e.message : "Recovery setup failed." });
+      setModularStatus({ type: "err", text: formatErrorMessage(e, "Recovery setup failed.") });
     } finally {
       setBusy(false);
     }
@@ -166,7 +167,7 @@ export function ModularVaultCard({
       await refreshModularBalance(acc);
       setModularStatus({ type: "ok", text: "Account recovered with new Passkey!" });
     } catch (e) {
-      setModularStatus({ type: "err", text: e instanceof Error ? e.message : "Recovery failed." });
+      setModularStatus({ type: "err", text: formatErrorMessage(e, "Recovery failed.") });
     } finally {
       setBusy(false);
     }
@@ -190,7 +191,7 @@ export function ModularVaultCard({
         text: `Sent gasless USDC! Tx: ${res.txHash.slice(0, 12)}…`,
       });
     } catch (e) {
-      setModularStatus({ type: "err", text: e instanceof Error ? e.message : "Transfer failed." });
+      setModularStatus({ type: "err", text: formatErrorMessage(e, "Transfer failed.") });
     } finally {
       setBusy(false);
     }

@@ -18,6 +18,7 @@ import { type Address } from "viem";
 import { Button } from "@/components/ui/button";
 import { TokenMark } from "@/components/brand/token-mark";
 import { usePilotStore } from "@/store/pilot-store";
+import { formatErrorMessage } from "@/lib/format-error";
 import { useWallet } from "@/providers/wallet-provider";
 import {
   fetchAgentVaultBalance,
@@ -117,7 +118,7 @@ export function AutopilotFundPanel() {
       }
       setStatusMsg({
         type: "error",
-        text: err instanceof Error ? err.message : "Could not load Auto-Pilot Vault.",
+        text: formatErrorMessage(err, "Could not load Auto-Pilot Vault."),
       });
     } finally {
       setRefreshing(false);
@@ -189,7 +190,7 @@ export function AutopilotFundPanel() {
     } catch (e) {
       setStatusMsg({
         type: "error",
-        text: e instanceof Error ? e.message : "Deposit failed or cancelled.",
+        text: formatErrorMessage(e, "Deposit failed or cancelled."),
       });
     } finally {
       setBusy(false);
@@ -237,7 +238,7 @@ export function AutopilotFundPanel() {
     } catch (e) {
       setStatusMsg({
         type: "error",
-        text: e instanceof Error ? e.message : "Withdrawal failed.",
+        text: formatErrorMessage(e, "Withdrawal failed."),
       });
     } finally {
       setBusy(false);
@@ -269,7 +270,7 @@ export function AutopilotFundPanel() {
     } catch (e) {
       setStatusMsg({
         type: "error",
-        text: e instanceof Error ? e.message : "Invalid private key.",
+        text: formatErrorMessage(e, "Invalid private key."),
       });
     }
   }

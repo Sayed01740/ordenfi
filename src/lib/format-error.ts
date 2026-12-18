@@ -23,11 +23,16 @@ export function formatErrorMessage(
     seen.add(value);
 
     const obj = value as Record<string, unknown>;
-    const candidateKeys = ["shortMessage", "reason", "message", "details", "error_description"];
+    const candidateKeys = ["reason", "detail", "details", "shortMessage", "message", "error_description"];
+    const genericMessages = new Set([
+      "An unknown RPC error occurred.",
+      "Internal JSON-RPC error.",
+      "Transaction failed.",
+    ]);
     for (const key of candidateKeys) {
       if (key in obj) {
         const found = extract(obj[key], depth + 1);
-        if (found) return found;
+        if (found && !genericMessages.has(found)) return found;
       }
     }
 

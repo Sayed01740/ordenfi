@@ -1,5 +1,10 @@
-﻿{
+{
     "contracts":  {
+                      "OrdenFiRouterV2":  {
+                                                "address":  "0x0123735279dbF2E327B7ac1071fB470bd72e9CA5",
+                                                "path":  "src/OrdenFiRouterV2.sol:OrdenFiRouterV2",
+                                                "deployedAt":  "2026-12-18T20:48:00+06:00"
+                                            },
                       "OrdenFiRegistry":  {
                                               "address":  "0x06B16942e9bcE49b38281704eDBeE4CAE28FD884",
                                               "txHash":  "0xb864ca803b70a7de7be681d97506d6f35eb6c879f7e51a6c5d5c044163e212d4",

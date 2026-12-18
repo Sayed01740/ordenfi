@@ -183,6 +183,14 @@ export default function DocsPage() {
                   </td>
                 </tr>
                 <tr>
+                  <th scope="row" className="py-2 pr-3 font-medium text-foreground">OrdenFiRouterV2</th>
+                  <td className="py-2 font-mono text-xs break-all">
+                    <a href="https://explorer.arc.io/address/0x0123735279dbF2E327B7ac1071fB470bd72e9CA5" target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">
+                      0x0123735279dbF2E327B7ac1071fB470bd72e9CA5
+                    </a>
+                  </td>
+                </tr>
+                <tr>
                   <th scope="row" className="py-2 pr-3 font-medium text-foreground">OrdenFiRegistry</th>
                   <td className="py-2 font-mono text-xs break-all">
                     <a href="https://explorer.arc.io/address/0x06B16942e9bcE49b38281704eDBeE4CAE28FD884" target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">

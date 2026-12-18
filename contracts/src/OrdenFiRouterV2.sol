@@ -37,6 +37,14 @@ contract OrdenFiRouterV2 is OrdenFiRouter {
 
     error FeeTooHigh(uint256 bps);
 
+    struct SettlementResult {
+        address recipient;
+        uint256 grossOut;
+        uint256 netOut;
+        uint256 protocolFee;
+        uint256 partnerFee;
+    }
+
     struct SwapV2Params {
         address target;
         address tokenIn;
@@ -82,7 +90,8 @@ contract OrdenFiRouterV2 is OrdenFiRouter {
         if (p.tokenIn == address(0) && msg.value == 0) revert ZeroAmount();
         if (p.tokenIn != address(0) && p.amountIn == 0) revert ZeroAmount();
 
-        address recipient = p.recipient == address(0) ? msg.sender : p.recipient;
+        SettlementResult memory s;
+        s.recipient = p.recipient == address(0) ? msg.sender : p.recipient;
         uint256 preOutBalance = p.tokenOut == address(0)
             ? address(this).balance - msg.value
             : IRouterERC20(p.tokenOut).balanceOf(address(this));
@@ -98,33 +107,38 @@ contract OrdenFiRouterV2 is OrdenFiRouter {
             _resetAndRefundLeftover(p.tokenIn, p.target);
         }
 
-        uint256 grossOut = p.tokenOut == address(0)
+        s.grossOut = p.tokenOut == address(0)
             ? address(this).balance - preOutBalance
             : IRouterERC20(p.tokenOut).balanceOf(address(this)) - preOutBalance;
 
-        uint256 pFee = (grossOut * protocolFeeBps) / 10_000;
-        uint256 partnerFee = p.partnerFeeBps > 0 ? (grossOut * p.partnerFeeBps) / 10_000 : 0;
-        netOut = grossOut - pFee - partnerFee;
+        s.protocolFee = (s.grossOut * protocolFeeBps) / 10_000;
+        s.partnerFee = p.partnerFeeBps > 0 ? (s.grossOut * p.partnerFeeBps) / 10_000 : 0;
+        s.netOut = s.grossOut - s.protocolFee - s.partnerFee;
 
-        if (netOut < p.minAmountOut) revert SlippageExceeded(netOut, p.minAmountOut);
+        if (s.netOut < p.minAmountOut) revert SlippageExceeded(s.netOut, p.minAmountOut);
 
-        _payout(p.tokenOut, treasury, pFee);
-        _payout(p.tokenOut, p.partnerRecipient, partnerFee);
-        _payout(p.tokenOut, recipient, netOut);
+        _payout(p.tokenOut, treasury, s.protocolFee);
+        _payout(p.tokenOut, p.partnerRecipient, s.partnerFee);
+        _payout(p.tokenOut, s.recipient, s.netOut);
 
+        _emitSwapV2(p, s);
+        return s.netOut;
+    }
+
+    function _emitSwapV2(SwapV2Params calldata p, SettlementResult memory s) private {
         uint256 effectiveIn = p.tokenIn == address(0) ? msg.value : p.amountIn;
-        emit OrdenFiAction(msg.sender, ACTION_SWAP, p.tokenIn, recipient, effectiveIn, p.tag);
+        emit OrdenFiAction(msg.sender, ACTION_SWAP, p.tokenIn, s.recipient, effectiveIn, p.tag);
         emit SwapExecutedV2(
             msg.sender,
-            recipient,
+            s.recipient,
             p.tokenOut,
             p.tokenIn,
             effectiveIn,
-            grossOut,
-            netOut,
-            pFee,
+            s.grossOut,
+            s.netOut,
+            s.protocolFee,
             p.partnerRecipient,
-            partnerFee,
+            s.partnerFee,
             p.routeHash
         );
     }

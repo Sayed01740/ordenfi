@@ -103,6 +103,30 @@ const fetch = async (options: FetchOptions) => {
   };
 };
 
+const PROTOCOL_SWAP_FEES = "Protocol Swap Fees";
+const PARTNER_FEES = "Partner Fees";
+
+const breakdownMethodology = {
+  Fees: {
+    [PROTOCOL_SWAP_FEES]:
+      "Optional protocol fee deducted from swap output on OrdenFiRouterV2 and sent to the OrdenFi treasury.",
+    [PARTNER_FEES]:
+      "Optional Developer API partner integrator fee (0-100 bps) deducted from swap output and paid directly to partner recipients.",
+  },
+  Revenue: {
+    [PROTOCOL_SWAP_FEES]:
+      "Protocol swap fees retained by the OrdenFi treasury.",
+  },
+  ProtocolRevenue: {
+    [PROTOCOL_SWAP_FEES]:
+      "Protocol swap fees retained by the OrdenFi treasury.",
+  },
+  SupplySideRevenue: {
+    [PARTNER_FEES]:
+      "Integrator fees paid directly on-chain to Developer API partner recipients.",
+  },
+};
+
 const adapter: SimpleAdapter = {
   version: 2,
   pullHourly: true,
@@ -122,6 +146,7 @@ const adapter: SimpleAdapter = {
     SupplySideRevenue:
       "Optional integrator fees paid directly to Developer API partner recipients.",
   },
+  breakdownMethodology,
 };
 
 export default adapter;

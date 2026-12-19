@@ -611,6 +611,38 @@ export const EVM_CHAIN_PARAMS: Record<
     explorers: ["https://testnet.sonicscan.org"],
     nativeCurrency: { name: "Sonic", symbol: "S", decimals: 18 },
   },
+  HyperEVM: {
+    chainId: 999,
+    chainIdHex: "0x3e7",
+    chainName: "HyperEVM Mainnet",
+    rpcUrls: ["https://rpc.hyperliquid.xyz/evm"],
+    explorers: ["https://hyperevmscan.io"],
+    nativeCurrency: { name: "Hype", symbol: "HYPE", decimals: 18 },
+  },
+  HyperEVM_Testnet: {
+    chainId: 998,
+    chainIdHex: "0x3e6",
+    chainName: "HyperEVM Testnet",
+    rpcUrls: ["https://rpc.hyperliquid-testnet.xyz/evm"],
+    explorers: ["https://app.hyperliquid-testnet.xyz/explorer"],
+    nativeCurrency: { name: "Hype", symbol: "HYPE", decimals: 18 },
+  },
+  World_Chain: {
+    chainId: 480,
+    chainIdHex: "0x1e0",
+    chainName: "World Chain",
+    rpcUrls: ["https://worldchain-mainnet.g.alchemy.com/public"],
+    explorers: ["https://worldscan.org"],
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  },
+  World_Chain_Sepolia: {
+    chainId: 4801,
+    chainIdHex: "0x12c1",
+    chainName: "World Chain Sepolia",
+    rpcUrls: ["https://worldchain-sepolia.drpc.org", "https://worldchain-sepolia.g.alchemy.com/public"],
+    explorers: ["https://sepolia.worldscan.org"],
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  },
 };
 
 /**

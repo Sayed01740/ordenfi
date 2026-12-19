@@ -268,6 +268,54 @@ export const CCTP_CHAIN_CONFIG: Record<string, CctpChainConfig> = {
     rpcProxyKey: "linea_mainnet",
     explorerUrl: "https://lineascan.build",
   },
+  HyperEVM: {
+    chainId: 999,
+    appKitName: "HyperEVM",
+    circleBlockchain: null,
+    domain: 19,
+    usdc: "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+    tokenMessenger: CCTP_V2_TOKEN_MESSENGER_MAINNET,
+    messageTransmitter: CCTP_V2_MSG_TRANSMITTER_MAINNET,
+    confirmations: 1,
+    rpcProxyKey: "hyperevm_mainnet",
+    explorerUrl: "https://hyperevmscan.io",
+  },
+  HyperEVM_Testnet: {
+    chainId: 998,
+    appKitName: "HyperEVM_Testnet",
+    circleBlockchain: null,
+    domain: 19,
+    usdc: "0x2B3370eE501B4a559b57D449569354196457D8Ab",
+    tokenMessenger: CCTP_V2_TOKEN_MESSENGER,
+    messageTransmitter: CCTP_V2_MSG_TRANSMITTER,
+    confirmations: 1,
+    rpcProxyKey: "hyperevm_testnet",
+    explorerUrl: "https://app.hyperliquid-testnet.xyz/explorer",
+  },
+  World_Chain: {
+    chainId: 480,
+    appKitName: "World_Chain",
+    circleBlockchain: null,
+    domain: 14,
+    usdc: "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+    tokenMessenger: CCTP_V2_TOKEN_MESSENGER_MAINNET,
+    messageTransmitter: CCTP_V2_MSG_TRANSMITTER_MAINNET,
+    confirmations: 65,
+    rpcProxyKey: "worldchain_mainnet",
+    explorerUrl: "https://worldscan.org",
+  },
+  World_Chain_Sepolia: {
+    chainId: 4801,
+    appKitName: "World_Chain_Sepolia",
+    circleBlockchain: null,
+    domain: 14,
+    usdc: "0x66145f38cBAC35Ca6F1Dfb4914dF98F1614aeA88",
+    tokenMessenger: CCTP_V2_TOKEN_MESSENGER,
+    messageTransmitter: CCTP_V2_MSG_TRANSMITTER,
+    confirmations: 65,
+    rpcProxyKey: "worldchain_testnet",
+    explorerUrl: "https://sepolia.worldscan.org",
+  },
   Sui: {
     chainId: 0,
     appKitName: "Sui",
@@ -306,6 +354,8 @@ export const EVM_TESTNET_BRIDGE_CHAINS: ChainId[] = [
   "Avalanche_Fuji",
   "Unichain_Sepolia",
   "Linea_Sepolia",
+  "HyperEVM_Testnet",
+  "World_Chain_Sepolia",
 ];
 
 export const EVM_MAINNET_BRIDGE_CHAINS: ChainId[] = [
@@ -318,6 +368,8 @@ export const EVM_MAINNET_BRIDGE_CHAINS: ChainId[] = [
   "Avalanche",
   "Unichain",
   "Linea",
+  "HyperEVM",
+  "World_Chain",
 ];
 
 export function getEvmBridgeChains(isMainnet: boolean = IS_ARC_MAINNET): ChainId[] {
@@ -330,8 +382,8 @@ export function getCctpDestinationChains(isMainnet: boolean = IS_ARC_MAINNET): C
 
 export function getCircleBridgeChains(isMainnet: boolean = IS_ARC_MAINNET): ChainId[] {
   return isMainnet
-    ? ["Arc_Mainnet", "Base", "Ethereum", "Arbitrum", "Optimism", "Polygon", "Avalanche"]
-    : ["Arc_Testnet", "Base_Sepolia", "Ethereum_Sepolia", "Arbitrum_Sepolia", "Optimism_Sepolia"];
+    ? ["Arc_Mainnet", "Base", "Ethereum", "Arbitrum", "Optimism", "Polygon", "Avalanche", "HyperEVM", "World_Chain"]
+    : ["Arc_Testnet", "Base_Sepolia", "Ethereum_Sepolia", "Arbitrum_Sepolia", "Optimism_Sepolia", "HyperEVM_Testnet", "World_Chain_Sepolia"];
 }
 
 export const EVM_BRIDGE_CHAINS: ChainId[] = IS_ARC_MAINNET
@@ -340,8 +392,8 @@ export const EVM_BRIDGE_CHAINS: ChainId[] = IS_ARC_MAINNET
 
 /** IS_ARC_MAINNET-aware bridge chain list for the UI */
 export const CIRCLE_BRIDGE_CHAINS: ChainId[] = IS_ARC_MAINNET
-  ? ["Arc_Mainnet", "Base", "Ethereum", "Arbitrum", "Optimism", "Polygon", "Avalanche"]
-  : ["Arc_Testnet", "Base_Sepolia", "Ethereum_Sepolia", "Arbitrum_Sepolia", "Optimism_Sepolia"];
+  ? ["Arc_Mainnet", "Base", "Ethereum", "Arbitrum", "Optimism", "Polygon", "Avalanche", "HyperEVM", "World_Chain"]
+  : ["Arc_Testnet", "Base_Sepolia", "Ethereum_Sepolia", "Arbitrum_Sepolia", "Optimism_Sepolia", "HyperEVM_Testnet", "World_Chain_Sepolia"];
 
 export function getCctpConfig(appKitName: string): CctpChainConfig | null {
   return CCTP_CHAIN_CONFIG[appKitName] ?? null;

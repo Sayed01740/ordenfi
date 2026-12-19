@@ -32,6 +32,10 @@ export const EXPECTED_CHAIN_IDS: Record<string, string> = {
   unichain_mainnet: "0x82",
   linea: "0xe705",
   linea_mainnet: "0xe708",
+  hyperevm_mainnet: "0x3e7",
+  hyperevm_testnet: "0x3e6",
+  worldchain_mainnet: "0x1e0",
+  worldchain_testnet: "0x12c1",
 };
 
 /** Ordered upstreams per chain key. First healthy provider wins. */
@@ -138,6 +142,20 @@ export const RPC_UPSTREAMS: Record<string, string[]> = {
     "https://rpc.linea.build",
     "https://linea-rpc.publicnode.com",
     "https://59144.rpc.thirdweb.com",
+  ],
+  hyperevm_mainnet: [
+    "https://rpc.hyperliquid.xyz/evm",
+  ],
+  hyperevm_testnet: [
+    "https://rpc.hyperliquid-testnet.xyz/evm",
+  ],
+  worldchain_mainnet: [
+    "https://worldchain-mainnet.g.alchemy.com/public",
+    "https://480.rpc.thirdweb.com",
+  ],
+  worldchain_testnet: [
+    "https://worldchain-sepolia.drpc.org",
+    "https://worldchain-sepolia.g.alchemy.com/public",
   ],
 };
 

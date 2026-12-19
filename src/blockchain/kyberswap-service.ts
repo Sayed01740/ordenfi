@@ -75,7 +75,7 @@ export async function runKyberSwapFlow(params: {
 }): Promise<TransactionRecord> {
   const say = params.onStatus ?? (() => {});
   const provider = await getInjectedProvider();
-  await switchToChainId(provider, "0x13b2");
+  await switchToChainId(provider, "Arc_Mainnet");
   const accounts = await requestAccounts(provider);
   const sender = accounts[0] as Address | undefined;
   if (!sender) throw new Error("Connect an Arc Mainnet wallet first.");

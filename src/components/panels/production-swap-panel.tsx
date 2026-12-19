@@ -9,6 +9,7 @@ import {
   runLifiBridgeOrSwapFlow,
   type LifiTokenOption,
 } from "@/blockchain/lifi-service";
+import { fetchKyberQuote, runKyberSwapFlow } from "@/blockchain/kyberswap-service";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -207,7 +208,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         : 5042002;
   const meta = getArcNetworkMeta(effectiveChainId);
 
-  const [swapEngine, setSwapEngine] = useState<"native" | "lifi">("lifi");
+  const [swapEngine, setSwapEngine] = useState<"native" | "lifi" | "kyberswap">("lifi");
   const [lifiTokens, setLifiTokens] = useState<LifiTokenOption[]>([]);
   const [tokenIn, setTokenIn] = useState<string>(initialPlan?.tokenIn ?? "USDC");
   const [tokenOut, setTokenOut] = useState<string>(initialPlan?.tokenOut ?? "EURC");
@@ -506,6 +507,28 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           minimumAmountOut: minStr,
           route: `LI.FI (${lq.toolDetails?.name || lq.tool || "Aggregator"})`,
           network: meta.isMainnet ? "mainnet" : "testnet",
+        });
+        return;
+      }
+      if (swapEngine === "kyberswap") {
+        setNeedsTokenApproval(false);
+        const inTok = resolveBalanceToken(tokenIn) || getToken(tokenIn, true);
+        const outTok = resolveBalanceToken(tokenOut) || getToken(tokenOut, true);
+        const amountInUnits = parseUnits(amount.trim(), inTok.decimals).toString();
+        const kq = await fetchKyberQuote({
+          tokenInAddress: inTok.address,
+          tokenOutAddress: outTok.address,
+          amountInBaseUnits: amountInUnits,
+        });
+        const rawOut = BigInt(kq.routeSummary.amountOut || "0");
+        const minOut = (rawOut * BigInt(10_000 - slippageBps)) / 10_000n;
+        const dexName = kq.routeSummary.route?.[0]?.[0]?.exchange || "Aggregator";
+        setQuote({
+          amountOut: formatUnits(rawOut, outTok.decimals),
+          minimumAmountOut: formatUnits(minOut, outTok.decimals),
+          route: `KyberSwap (${dexName})`,
+          network: "mainnet",
+          estimatedGasUsd: kq.routeSummary.gasUsd || null,
         });
         return;
       }
@@ -1033,6 +1056,30 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         void outBal.refresh();
         return;
       }
+      if (swapEngine === "kyberswap") {
+        const inTok = resolveBalanceToken(tokenIn) || getToken(tokenIn, true);
+        const outTok = resolveBalanceToken(tokenOut) || getToken(tokenOut, true);
+        const tx = await runKyberSwapFlow({
+          amount,
+          tokenIn,
+          tokenOut,
+          tokenInAddress: inTok.address as Address,
+          tokenInDecimals: inTok.decimals,
+          tokenOutAddress: outTok.address as Address,
+          tokenOutDecimals: outTok.decimals,
+          slippageBps,
+          onStatus: (m) => setNotice(m),
+        });
+        addTransaction(tx);
+        if (tx.txHash || tx.status === "success") onDraftSubmitted?.();
+        setActiveTx(tx.id);
+        setAmount("0");
+        setQuote(null);
+        setNotice(tx.message || "KyberSwap trade confirmed on-chain!");
+        void inBal.refresh();
+        void outBal.refresh();
+        return;
+      }
       if (meta.isMainnet) {
         await executeGuidedMainnetSwap();
         return;
@@ -1126,6 +1173,36 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             >
               {meta.isMainnet ? "Uniswap V3" : "ApexiSwap"}
             </button>
+            {meta.isMainnet && (
+              <button
+                type="button"
+                disabled={quoteBusy || swapBusy}
+                onClick={() => {
+                  setSwapEngine("kyberswap");
+                  const nextIn = ARC_SWAP_TOKENS.includes(tokenIn as ArcSwapToken) ? tokenIn : "USDC";
+                  const nextOut = ARC_SWAP_TOKENS.includes(tokenOut as ArcSwapToken) ? tokenOut : "EURC";
+                  if (nextIn === nextOut) {
+                    setTokenIn("USDC");
+                    setTokenOut(nextIn === "USDC" ? "EURC" : "USDC");
+                  } else {
+                    setTokenIn(nextIn);
+                    setTokenOut(nextOut);
+                  }
+                  setQuote(null);
+                  setPrepared(null);
+                  setPendingApproval(null);
+                  setNeedsTokenApproval(false);
+                  setFlowStep("idle");
+                  setError(null);
+                  setNotice(null);
+                }}
+                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                  swapEngine === "kyberswap" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
+                }`}
+              >
+                KyberSwap
+              </button>
+            )}
           </div>
         </div>
         {/* Top 2-Column Grid */}

@@ -16,6 +16,7 @@ import { executeBridge } from "@/lib/client-actions";
 import { getEvmBridgeChains, getCircleBridgeChains, getCctpDestinationChains, getCctpConfig } from "@/lib/cctp-chains";
 import { isSuiAddress } from "@/blockchain/sui-cctp-service";
 import { fetchLifiTokensForChains, type LifiTokenOption } from "@/blockchain/lifi-service";
+import { quoteCctpxBridge } from "@/blockchain/appkit-service";
 import {
   bridgeStateToSteps,
   loadBridgeState,
@@ -240,6 +241,7 @@ export function BridgePanelBody() {
   const [bridgeMode, setBridgeMode] = useState<"fast-direct" | "auto-relayer" | "lifi">("auto-relayer");
   const isSuiDestination = to === "Sui" || to === "Sui_Testnet";
   const [busy, setBusy] = useState(false);
+  const [quoting, setQuoting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<BridgeReview | null>(null);
   const amountId = useId();
@@ -343,7 +345,7 @@ export function BridgePanelBody() {
     setError(null);
   }
 
-  function openReview() {
+  async function openReview() {
     if (!walletAddress) {
       openConnectModal();
       return;
@@ -369,6 +371,31 @@ export function BridgePanelBody() {
       return;
     }
     setError(null);
+
+    const resolvedRouteProvider = isSuiDestination ? "circle" : (bridgeMode === "lifi" ? "lifi" : "circle");
+    let resolvedFeeLabel = fee?.headline;
+    if (
+      resolvedRouteProvider === "circle" &&
+      (bridgeToken === "EURC" || bridgeToken === "cirBTC" || bridgeToken === "wETH")
+    ) {
+      setQuoting(true);
+      try {
+        const quoted = await quoteCctpxBridge({
+          amount,
+          token: bridgeToken,
+          fromChain: from,
+          toChain: to,
+          transferSpeed,
+        });
+        resolvedFeeLabel = quoted.feeLabel;
+      } catch (err) {
+        setError(formatErrorMessage(err, `Unable to quote ${bridgeToken} CCTPx route.`));
+        return;
+      } finally {
+        setQuoting(false);
+      }
+    }
+
     setReview({
       from,
       to,
@@ -377,12 +404,12 @@ export function BridgePanelBody() {
       toToken: bridgeMode === "lifi" ? lifiToToken : bridgeToken,
       speed: transferSpeed,
       settlement: isSuiDestination ? "fast-direct" : (bridgeMode === "lifi" ? "auto-relayer" : bridgeMode),
-      routeProvider: isSuiDestination ? "circle" : (bridgeMode === "lifi" ? "lifi" : "circle"),
+      routeProvider: resolvedRouteProvider,
       wallet: walletAddress,
       recipient: isSuiDestination ? suiRecipient.trim() : undefined,
       mainnet: isMainnet,
       settlementLabel: isSuiDestination ? "Manual mint (Sui wallet)" : settlementLabel,
-      feeLabel: fee?.headline,
+      feeLabel: resolvedFeeLabel,
     });
   }
 
@@ -513,7 +540,7 @@ export function BridgePanelBody() {
 
   return (
     <>
-      <form aria-label="Bridge funds" className="money-tool-flow" noValidate onSubmit={event => { event.preventDefault(); openReview(); }}>
+      <form aria-label="Bridge funds" className="money-tool-flow" noValidate onSubmit={event => { event.preventDefault(); void openReview(); }}>
         <div className="grid gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium">Network route</span>
@@ -680,8 +707,8 @@ export function BridgePanelBody() {
         {error && <p role="alert" className="wrap-anywhere rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>}
 
         <div className="grid gap-2">
-          <Button type="submit" disabled={busy || isThinking} className="money-tool-primary">
-            {busy ? "Bridge in progress…" : walletAddress ? <>Review bridge <ArrowRight className="size-4" aria-hidden="true" /></> : <><Wallet className="size-4" aria-hidden="true" /> Connect wallet</>}
+          <Button type="submit" disabled={busy || quoting || isThinking} className="money-tool-primary">
+            {busy ? "Bridge in progress…" : quoting ? "Quoting CCTPx route…" : walletAddress ? <>Review bridge <ArrowRight className="size-4" aria-hidden="true" /></> : <><Wallet className="size-4" aria-hidden="true" /> Connect wallet</>}
           </Button>
           <p className="money-tool-note text-center">Review your route before approving in your wallet.</p>
         </div>

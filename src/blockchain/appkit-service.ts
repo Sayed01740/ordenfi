@@ -1074,6 +1074,82 @@ export async function runUnifiedGetBalances(
   return { totalUsdc, chains };
 }
 
+export async function quoteCctpxBridge(params: {
+  amount: string;
+  token: "EURC" | "cirBTC" | "wETH";
+  fromChain: ChainId;
+  toChain: ChainId;
+  recipient?: string;
+  transferSpeed?: "FAST" | "SLOW";
+}): Promise<{
+  feeLabel: string;
+  fees: Array<{ type?: string; amount?: string; token?: string }>;
+  quote?: unknown;
+}> {
+  if (typeof window === "undefined") {
+    throw new Error("CCTPx quote must run in the browser.");
+  }
+  if (
+    (params.fromChain as string) === "Solana" ||
+    (params.toChain as string) === "Solana"
+  ) {
+    throw new Error(`${params.token} CCTPx bridging supports EVM-to-EVM routes only. Use USDC for Solana.`);
+  }
+
+  const { installCircleApiProxy } = await import("@/lib/circle-proxy");
+  installCircleApiProxy();
+  const { formatKitError } = await import("@/lib/kit-key");
+
+  const kit = await getAppKit();
+  const srcConfig = getCctpConfig(params.fromChain);
+  const wired = await createAppKitAdapterFromBrowser({
+    requireArc: false,
+    ...(srcConfig?.chainId ? { targetChainId: srcConfig.chainId } : {}),
+  });
+  if (!kit || !wired) {
+    throw new Error("Connect an EVM wallet to quote CCTPx routes.");
+  }
+
+  const fromSdkChain = params.fromChain === "Arc_Mainnet" ? "Arc" : params.fromChain;
+  const toSdkChain = params.toChain === "Arc_Mainnet" ? "Arc" : params.toChain;
+  const speed = params.transferSpeed || "FAST";
+  const bridgeParams = {
+    token: params.token,
+    amount: String(params.amount),
+    from: { adapter: wired.adapter, chain: fromSdkChain },
+    to: {
+      adapter: wired.adapter,
+      chain: toSdkChain,
+      ...(params.recipient ? { recipientAddress: params.recipient } : {}),
+    },
+    config: { transferSpeed: speed },
+  };
+
+  try {
+    const est = (await kit.estimateBridge(bridgeParams)) as {
+      fees?: Array<{ type?: string; amount?: string; token?: string }>;
+      quote?: unknown;
+    };
+    const fees = Array.isArray(est?.fees) ? est.fees : [];
+    const feeLabel =
+      fees.length > 0
+        ? fees
+            .filter((f) => f?.amount && f?.token)
+            .map((f) => `${f.amount} ${f.token}${f.type ? ` (${f.type})` : ""}`)
+            .join(" + ")
+        : "Relayer fee in source native gas";
+    return { feeLabel, fees, quote: est?.quote };
+  } catch (e) {
+    const formatted = formatKitError(e);
+    if (/INPUT_UNSUPPORTED_ROUTE|unsupported route/i.test(formatted)) {
+      throw new Error(
+        `${params.token} is not listed on both ${fromSdkChain} and ${toSdkChain} in Circle's CCTPx registry. Try LI.FI or Swap instead.`,
+      );
+    }
+    throw new Error(formatted);
+  }
+}
+
 export async function runCctpxBridgeFlow(params: {
   amount: string;
   token: "EURC" | "cirBTC" | "wETH";
@@ -1101,7 +1177,11 @@ export async function runCctpxBridgeFlow(params: {
   const { formatKitError } = await import("@/lib/kit-key");
 
   const kit = await getAppKit();
-  const wired = await createAppKitAdapterFromBrowser({ requireArc: false });
+  const srcConfig = getCctpConfig(params.fromChain);
+  const wired = await createAppKitAdapterFromBrowser({
+    requireArc: false,
+    ...(srcConfig?.chainId ? { targetChainId: srcConfig.chainId } : {}),
+  });
   if (!kit || !wired) {
     throw new Error("Connect an EVM wallet before bridging CCTPx tokens.");
   }
@@ -1122,14 +1202,26 @@ export async function runCctpxBridgeFlow(params: {
   };
 
   try {
-    // Per bridge-tokens SKILL.md: quote first with estimateBridge() before executing kit.bridge()
-    await kit.estimateBridge(bridgeParams).catch(() => undefined);
-    const result = (await kit.bridge(bridgeParams)) as BridgeSdkResult & {
+    // Per bridge-tokens SKILL.md: quote first with estimateBridge(), reuse quote when available
+    const est = (await kit.estimateBridge(bridgeParams).catch(() => undefined)) as
+      | { quote?: unknown }
+      | undefined;
+    const result = (await kit.bridge({
+      ...bridgeParams,
+      ...(est?.quote ? { quote: est.quote } : {}),
+    })) as BridgeSdkResult & {
       txHash?: string;
       explorerUrl?: string;
+      warnings?: Array<{ code?: string; message?: string }>;
     };
 
     const destHash = findDestinationHash(result?.steps) || result?.txHash;
+    const srcHash = result?.steps?.find((s) => s.txHash)?.txHash;
+    const txHash = destHash || srcHash;
+    const warningNote =
+      Array.isArray(result?.warnings) && result.warnings.length > 0
+        ? ` (${result.warnings.map((w) => w.code).filter(Boolean).join(", ")})`
+        : "";
     return {
       id: uid("tx"),
       type: "bridge",
@@ -1145,14 +1237,24 @@ export async function runCctpxBridgeFlow(params: {
         state: (s.state as TxStep["state"]) || "success",
         txHash: s.txHash,
       })),
-      txHash: destHash,
-      explorerUrl: destHash ? explorerTxUrl(destHash) : result?.explorerUrl,
+      txHash,
+      explorerUrl: destHash
+        ? explorerTxUrl(destHash, params.toChain)
+        : srcHash
+          ? explorerTxUrl(srcHash, params.fromChain)
+          : result?.explorerUrl,
       createdAt: new Date().toISOString(),
-      message: `CCTPx ${speed} bridge ${params.amount} ${params.token}: ${fromSdkChain} → ${toSdkChain}`,
+      message: `CCTPx ${speed} bridge ${params.amount} ${params.token}: ${fromSdkChain} → ${toSdkChain}${warningNote}`,
       executionMode: "live",
     };
   } catch (e) {
-    throw new Error(formatKitError(e));
+    const formatted = formatKitError(e);
+    if (/INPUT_UNSUPPORTED_ROUTE|unsupported route/i.test(formatted)) {
+      throw new Error(
+        `${params.token} is not listed on both ${fromSdkChain} and ${toSdkChain} in Circle's CCTPx registry. Try LI.FI or Swap instead.`,
+      );
+    }
+    throw new Error(formatted);
   }
 }
 

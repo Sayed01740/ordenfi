@@ -98,6 +98,15 @@ function emitProtocolVolumeUpdate(summary: ProtocolVolumeSummary): void {
 
 export function invalidateProtocolVolumeCache(): void {
   cachedSummary = null;
+  fastCachedSummary = null;
+}
+
+function getTrackedRouterAddresses(primaryRouter: Address): Address[] {
+  const v2 = getOrdenFiRouterV2Address(true);
+  if (v2 && v2.toLowerCase() !== primaryRouter.toLowerCase()) {
+    return [primaryRouter, v2];
+  }
+  return [primaryRouter];
 }
 
 interface VolumeCheckpoint {
@@ -112,6 +121,8 @@ interface VolumeCheckpoint {
 }
 
 let cachedSummary: { expiresAt: number; data: ProtocolVolumeSummary } | null = null;
+let fastCachedSummary: { expiresAt: number; data: ProtocolVolumeSummary } | null = null;
+let inFlightFullRefresh: Promise<ProtocolVolumeSummary | null> | null = null;
 let incrementalCheckpoint: VolumeCheckpoint = { ...ARC_MAINNET_ROUTER_BASELINE };
 let checkpointTableReady: Promise<void> | null = null;
 let eventTableReady: Promise<void> | null = null;
@@ -454,8 +465,8 @@ interface ExplorerLogItem {
   data?: string;
 }
 
-async function fetchLogsFromExplorer(
-  routerAddress: Address,
+async function fetchLogsForSingleAddress(
+  targetAddress: Address,
   afterBlock: number,
 ): Promise<{ events: DecodedOrdenFiAction[]; latestBlock: number; reachedCheckpoint: boolean } | null> {
   const events: DecodedOrdenFiAction[] = [];
@@ -464,7 +475,7 @@ async function fetchLogsFromExplorer(
   let nextQuery = "";
 
   for (let page = 0; page < 4; page++) {
-    const url = `https://explorer.arc.io/api/v2/addresses/${routerAddress}/logs${nextQuery}`;
+    const url = `https://explorer.arc.io/api/v2/addresses/${targetAddress}/logs${nextQuery}`;
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(2000),
@@ -531,15 +542,47 @@ async function fetchLogsFromExplorer(
   return { events, latestBlock, reachedCheckpoint };
 }
 
+async function fetchLogsFromExplorer(
+  routerAddress: Address,
+  afterBlock: number,
+): Promise<{ events: DecodedOrdenFiAction[]; latestBlock: number; reachedCheckpoint: boolean } | null> {
+  const addresses = getTrackedRouterAddresses(routerAddress);
+  const results = await Promise.all(
+    addresses.map((addr) => fetchLogsForSingleAddress(addr, afterBlock)),
+  );
+  if (results.some((r) => r === null)) return null;
+
+  const seen = new Set<string>();
+  const events: DecodedOrdenFiAction[] = [];
+  let latestBlock = afterBlock;
+  let reachedCheckpoint = true;
+
+  for (const res of results) {
+    if (!res) continue;
+    if (res.latestBlock > latestBlock) latestBlock = res.latestBlock;
+    if (!res.reachedCheckpoint) reachedCheckpoint = false;
+    for (const ev of res.events) {
+      const key = `${(ev.txHash || "").toLowerCase()}:${ev.logIndex ?? ""}`;
+      if (ev.txHash && typeof ev.logIndex === "number") {
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      events.push(ev);
+    }
+  }
+
+  return { events, latestBlock, reachedCheckpoint };
+}
+
 async function fetchChunkWithRetry(
   client: ReturnType<typeof createPublicClient>,
-  routerAddress: Address,
+  routerAddresses: Address | Address[],
   from: number,
   to: number,
 ) {
   try {
     return await client.getLogs({
-      address: routerAddress,
+      address: routerAddresses,
       event: ORDENFI_ACTION_EVENT,
       fromBlock: BigInt(from),
       toBlock: BigInt(to),
@@ -547,7 +590,7 @@ async function fetchChunkWithRetry(
   } catch {
     await new Promise((r) => setTimeout(r, 450));
     return await client.getLogs({
-      address: routerAddress,
+      address: routerAddresses,
       event: ORDENFI_ACTION_EVENT,
       fromBlock: BigInt(from),
       toBlock: BigInt(to),
@@ -589,10 +632,11 @@ async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<Protocol
     if (i > 0 && Date.now() - startedAt >= MAX_SCAN_MS) {
       break;
     }
+    const trackedAddresses = getTrackedRouterAddresses(routerAddress);
     const batch = ranges.slice(i, i + RPC_CONCURRENCY);
     try {
       const batchLogs = await Promise.all(
-        batch.map(([from, to]) => fetchChunkWithRetry(client, routerAddress, from, to)),
+        batch.map(([from, to]) => fetchChunkWithRetry(client, trackedAddresses, from, to)),
       );
       for (const rawLogs of batchLogs) {
         for (const log of rawLogs) {
@@ -942,6 +986,10 @@ export async function getArcMainnetProtocolVolume(opts?: {
   const baseCheckpoint = await loadBestCheckpoint(routerAddress);
 
   if (opts?.fast) {
+    if (fastCachedSummary && Date.now() < fastCachedSummary.expiresAt) {
+      triggerBackgroundRefresh();
+      return fastCachedSummary.data;
+    }
     const fastSummary = await mergeRecordedLiveTxVolume({
       routerAddress,
       chainId: 5042,
@@ -957,77 +1005,90 @@ export async function getArcMainnetProtocolVolume(opts?: {
       source: "baseline",
       updatedAt: new Date().toISOString(),
     });
+    fastCachedSummary = { expiresAt: Date.now() + 10_000, data: fastSummary };
     triggerBackgroundRefresh();
     return fastSummary;
   }
 
-  try {
-    const explorerResult = await fetchLogsFromExplorer(routerAddress, baseCheckpoint.blockNumber);
-    if (explorerResult && explorerResult.reachedCheckpoint) {
-      if (explorerResult.events.length > 0) {
-        await persistProtocolEvents(routerAddress, explorerResult.events);
-      }
-      const exactFromDb = await computeCheckpointFromEvents(routerAddress);
-      const totals = exactFromDb
-        ? {
-            totalUsdc: exactFromDb.totalUsdc,
-            sendUsdc: exactFromDb.sendUsdc,
-            bridgeUsdc: exactFromDb.bridgeUsdc,
-            swapUsdc: exactFromDb.swapUsdc,
-            agentUsdc: exactFromDb.agentUsdc,
-            totalEvents: exactFromDb.totalEvents,
-            usdcEvents: exactFromDb.usdcEvents,
-          }
-        : aggregateOrdenFiActions(explorerResult.events, baseCheckpoint);
-      const latestBlock = Math.max(
-        baseCheckpoint.blockNumber,
-        explorerResult.latestBlock,
-        exactFromDb?.blockNumber ?? 0,
-      );
-      const data = await mergeRecordedLiveTxVolume({
-        routerAddress,
-        chainId: 5042,
-        ...totals,
-        lastScannedBlock: latestBlock,
-        latestChainBlock: latestBlock,
-        catchingUp: false,
-        source: "explorer",
-        updatedAt: new Date().toISOString(),
-      });
-      if (latestBlock >= ARC_MAINNET_ROUTER_BASELINE.blockNumber) {
-        const cp: VolumeCheckpoint = { blockNumber: latestBlock, ...totals };
-        if (latestBlock > incrementalCheckpoint.blockNumber) {
-          incrementalCheckpoint = cp;
-        }
-        await savePersistedCheckpoint(routerAddress, cp);
-      }
-      cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data };
-      emitProtocolVolumeUpdate(data);
-      return data;
-    }
-  } catch {
-    // Fall back to incremental RPC scan
+  if (inFlightFullRefresh) {
+    return inFlightFullRefresh;
   }
 
-  try {
-    const raw = await fetchIncrementalRpcLogs(routerAddress);
-    const data = await mergeRecordedLiveTxVolume(raw);
-    if (!data.catchingUp) {
-      cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data };
-    } else {
-      cachedSummary = null;
+  inFlightFullRefresh = (async () => {
+    try {
+      const explorerResult = await fetchLogsFromExplorer(routerAddress, baseCheckpoint.blockNumber);
+      if (explorerResult && explorerResult.reachedCheckpoint) {
+        if (explorerResult.events.length > 0) {
+          await persistProtocolEvents(routerAddress, explorerResult.events);
+        }
+        const exactFromDb = await computeCheckpointFromEvents(routerAddress);
+        const totals = exactFromDb
+          ? {
+              totalUsdc: exactFromDb.totalUsdc,
+              sendUsdc: exactFromDb.sendUsdc,
+              bridgeUsdc: exactFromDb.bridgeUsdc,
+              swapUsdc: exactFromDb.swapUsdc,
+              agentUsdc: exactFromDb.agentUsdc,
+              totalEvents: exactFromDb.totalEvents,
+              usdcEvents: exactFromDb.usdcEvents,
+            }
+          : aggregateOrdenFiActions(explorerResult.events, baseCheckpoint);
+        const latestBlock = Math.max(
+          baseCheckpoint.blockNumber,
+          explorerResult.latestBlock,
+          exactFromDb?.blockNumber ?? 0,
+        );
+        const data = await mergeRecordedLiveTxVolume({
+          routerAddress,
+          chainId: 5042,
+          ...totals,
+          lastScannedBlock: latestBlock,
+          latestChainBlock: latestBlock,
+          catchingUp: false,
+          source: "explorer",
+          updatedAt: new Date().toISOString(),
+        });
+        if (latestBlock >= ARC_MAINNET_ROUTER_BASELINE.blockNumber) {
+          const cp: VolumeCheckpoint = { blockNumber: latestBlock, ...totals };
+          if (latestBlock > incrementalCheckpoint.blockNumber) {
+            incrementalCheckpoint = cp;
+          }
+          await savePersistedCheckpoint(routerAddress, cp);
+        }
+        cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data };
+        fastCachedSummary = { expiresAt: Date.now() + 10_000, data };
+        emitProtocolVolumeUpdate(data);
+        return data;
+      }
+    } catch {
+      // Fall back to incremental RPC scan
     }
-    emitProtocolVolumeUpdate(data);
-    return data;
-  } catch {
-    const fallback: ProtocolVolumeSummary = {
-      routerAddress,
-      chainId: 5042,
-      ...baseCheckpoint,
-      lastScannedBlock: baseCheckpoint.blockNumber,
-      source: "baseline",
-      updatedAt: new Date().toISOString(),
-    };
-    return fallback;
-  }
+
+    try {
+      const raw = await fetchIncrementalRpcLogs(routerAddress);
+      const data = await mergeRecordedLiveTxVolume(raw);
+      if (!data.catchingUp) {
+        cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data };
+        fastCachedSummary = { expiresAt: Date.now() + 10_000, data };
+      } else {
+        cachedSummary = null;
+      }
+      emitProtocolVolumeUpdate(data);
+      return data;
+    } catch {
+      const fallback: ProtocolVolumeSummary = {
+        routerAddress,
+        chainId: 5042,
+        ...baseCheckpoint,
+        lastScannedBlock: baseCheckpoint.blockNumber,
+        source: "baseline",
+        updatedAt: new Date().toISOString(),
+      };
+      return fallback;
+    }
+  })().finally(() => {
+    inFlightFullRefresh = null;
+  });
+
+  return inFlightFullRefresh;
 }

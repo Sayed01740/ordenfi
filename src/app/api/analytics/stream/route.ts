@@ -54,7 +54,7 @@ export async function GET(req: Request) {
         } catch {
           // Ignore transient RPC errors
         }
-      }, 15_000);
+      }, 30_000);
 
       const pingTimer = setInterval(() => {
         if (closed) return;

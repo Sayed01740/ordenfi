@@ -14,6 +14,11 @@ import { getInjectedProvider, requestAccounts, switchToChainId } from "@/sdk/wal
 import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
 import { resolveApprovalAmount } from "@/blockchain/approval-policy";
 import { ARC_MIN_BASE_FEE_WEI, enforceArcMinBaseFee } from "@/blockchain/uniswap-permit2-preflight";
+import {
+  assertWalletMatches,
+  buildSafeApproveTxParams,
+  simulateTxPreflight,
+} from "@/blockchain/tx-preflight";
 import { uid } from "@/lib/utils";
 
 const ERC20_APPROVE_ABI = [
@@ -71,14 +76,14 @@ export async function runKyberSwapFlow(params: {
   tokenOutAddress: Address;
   tokenOutDecimals: number;
   slippageBps: number;
+  expectedWalletAddress?: string | null;
   onStatus?: (msg: string) => void;
 }): Promise<TransactionRecord> {
   const say = params.onStatus ?? (() => {});
   const provider = await getInjectedProvider();
   await switchToChainId(provider, "Arc_Mainnet");
   const accounts = await requestAccounts(provider);
-  const sender = accounts[0] as Address | undefined;
-  if (!sender) throw new Error("Connect an Arc Mainnet wallet first.");
+  const sender = assertWalletMatches(accounts[0], params.expectedWalletAddress);
 
   const amountUnits = parseUnits(params.amount.trim(), params.tokenInDecimals);
   if (amountUnits <= 0n) throw new Error("Enter a valid swap amount.");
@@ -180,19 +185,18 @@ export async function runKyberSwapFlow(params: {
       say("Approval & KyberSwap route batched in 1 signature ✓");
     } else {
       say(`Approve ${params.tokenIn} for KyberSwap in wallet…`);
+      const approveTx = await buildSafeApproveTxParams({
+        provider,
+        chainIdHex: "0x13b2",
+        from: sender,
+        tokenAddress: params.tokenInAddress,
+        approveData,
+        isArcChain: true,
+      });
       const approveHash = String(
         await provider.request({
           method: "eth_sendTransaction",
-          params: [
-            {
-              chainId: "0x13b2",
-              from: sender,
-              to: params.tokenInAddress,
-              data: approveData,
-              value: "0x0",
-              maxFeePerGas: `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`,
-            },
-          ],
+          params: [approveTx],
         }),
       );
       const appReceipt = await arcPublicClient(true).waitForTransactionReceipt({
@@ -210,6 +214,12 @@ export async function runKyberSwapFlow(params: {
   if (batchedTxHash) {
     txHash = batchedTxHash;
   } else {
+    say("Running pre-flight simulation…");
+    await simulateTxPreflight(
+      provider,
+      { from: sender, to: execTo, data: execData, value: "0x0" },
+      "KyberSwap",
+    );
     say("Confirm KyberSwap trade in your wallet…");
     const gas = await estimateGasWithBuffer(
       provider,

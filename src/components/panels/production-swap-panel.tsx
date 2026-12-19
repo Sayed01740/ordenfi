@@ -1033,6 +1033,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           fromTokenDecimals: inMeta?.decimals,
           toTokenAddress: outMeta?.address,
           toTokenDecimals: outMeta?.decimals,
+          expectedWalletAddress: walletAddress,
           onStatus: (m) => setNotice(m),
         });
         const outUsd =
@@ -1068,6 +1069,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           tokenOutAddress: outTok.address as Address,
           tokenOutDecimals: outTok.decimals,
           slippageBps,
+          expectedWalletAddress: walletAddress,
           onStatus: (m) => setNotice(m),
         });
         addTransaction(tx);

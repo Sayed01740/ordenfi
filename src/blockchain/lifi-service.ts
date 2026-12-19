@@ -25,6 +25,11 @@ import { getInjectedProvider, requestAccounts, switchToChainId, type InjectedPro
 import { uid } from "@/lib/utils";
 import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
 import { resolveApprovalAmount } from "@/blockchain/approval-policy";
+import {
+  assertWalletMatches,
+  buildSafeApproveTxParams,
+  simulateTxPreflight,
+} from "@/blockchain/tx-preflight";
 
 const ERC20_ABI = [
   {
@@ -282,6 +287,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
   toTokenAddress?: Address;
   toTokenDecimals?: number;
   recipient?: string;
+  expectedWalletAddress?: string | null;
   txId?: string;
   onStatus?: (message: string) => void;
 }): Promise<TransactionRecord> {
@@ -293,10 +299,10 @@ export async function runLifiBridgeOrSwapFlow(params: {
   const provider = await getInjectedProvider();
   const accounts = await requestAccounts(provider).catch(() => []);
   const meta = getActiveWalletMeta();
-  const sender = (accounts[0] || meta?.address) as Address | undefined;
-  if (!sender) {
-    throw new Error("Connect your wallet first to execute a LI.FI route.");
-  }
+  const sender = assertWalletMatches(
+    accounts[0] || meta?.address,
+    params.expectedWalletAddress,
+  );
 
   const recipient = (params.recipient || sender) as Address;
   const src = await resolveTokenWithLifiFallback(params.fromChain, fromToken, {
@@ -470,9 +476,17 @@ export async function runLifiBridgeOrSwapFlow(params: {
         say("Approval & route batched in 1 signature ✓");
       } else {
         say(`Approve ${fromToken} spending in wallet…`);
+        const approveTxParams = await buildSafeApproveTxParams({
+          provider,
+          chainIdHex: srcChainHex,
+          from: sender,
+          tokenAddress: src.tokenAddress,
+          approveData,
+          isArcChain: src.chainId === 5042 || src.chainId === 5042002,
+        });
         const approveTx = (await provider.request({
           method: "eth_sendTransaction",
-          params: [{ chainId: srcChainHex, from: sender, to: src.tokenAddress, data: approveData, value: "0x0" }],
+          params: [approveTxParams],
         })) as string;
         say(`Waiting for ${fromToken} approval confirmation…`);
         const appReceipt = await waitReceipt(provider, approveTx, src.chainId);
@@ -528,6 +542,17 @@ export async function runLifiBridgeOrSwapFlow(params: {
             tag: "ordenfi.xyz:swap:lifi",
           })
       : txReq.data!;
+    say("Running pre-flight simulation…");
+    await simulateTxPreflight(
+      provider,
+      {
+        from: sender,
+        to: txTo,
+        data: txData,
+        value: `0x${rawVal.toString(16)}`,
+      },
+      `LI.FI (${toolName})`,
+    );
     const txGas = await estimateGasWithBuffer(
       provider,
       {

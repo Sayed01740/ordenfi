@@ -10,13 +10,15 @@
  * or sent without the user approving it in their wallet.
  */
 
-import { encodeFunctionData, maxUint256, parseUnits, type Address } from "viem";
+import { encodeFunctionData, parseUnits, type Address } from "viem";
 import type { TransactionRecord } from "@/types";
 import { normalizeSlippageBps } from "@/blockchain/production-swap";
 import { ARC_PERMIT2_CONTRACT, buildArcPermit2TypedData } from "@/blockchain/uniswap-permit2";
 import { assertArcMainnetWalletState } from "@/blockchain/uniswap-mainnet-adapter";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { enforceArcMinBaseFee } from "@/blockchain/uniswap-permit2-preflight";
+import { resolveApprovalAmount } from "@/blockchain/approval-policy";
+import { buildSafeApproveTxParams } from "@/blockchain/tx-preflight";
 import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
 import { getToken } from "@/lib/dapp/tokens";
 import { getChainId, getInjectedProvider } from "@/sdk/wallet-adapter";
@@ -144,16 +146,29 @@ export async function runMainnetUniswapSwap(params: MainnetSwapParams): Promise<
     }
     if (needsApproval) {
       say(`Step 1/3 · Approve ${tokenIn} for Permit2 in your wallet…`);
-      const approveAmount = params.approvalMode === "unlimited" ? maxUint256 : requiredUnits;
+      const approveAmount = resolveApprovalAmount({
+        requiredAmount: requiredUnits,
+        decimals: tokenMeta.decimals,
+        tokenSymbol: tokenIn,
+        mode: params.approvalMode === "exact" ? "exact" : "capped",
+      });
       const approveData = encodeFunctionData({
         abi: ERC20_APPROVE_ABI,
         functionName: "approve",
         args: [ARC_PERMIT2_CONTRACT as Address, approveAmount],
       });
+      const approveTxParams = await buildSafeApproveTxParams({
+        provider,
+        chainIdHex: "0x13b2",
+        from,
+        tokenAddress: tokenMeta.address,
+        approveData,
+        isArcChain: true,
+      });
       const approveHash = String(
         await provider.request({
           method: "eth_sendTransaction",
-          params: [{ from, to: tokenMeta.address, data: approveData, value: "0x0" }],
+          params: [approveTxParams],
         }),
       );
       say(`Waiting for ${tokenIn} approval confirmation (${approveHash.slice(0, 10)}…)…`);

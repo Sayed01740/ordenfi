@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 const topics = [
   { id: "overview", label: "Get started" },
   { id: "core-engine", label: "Swap, send and bridge" },
+  { id: "stocks", label: "Tokenized stocks" },
   { id: "receive", label: "Receive USDC" },
   { id: "batch-payroll", label: "Batch payments" },
   { id: "kona", label: "Use Kona" },
@@ -96,7 +97,7 @@ export default function DocsPage() {
             <div className="space-y-5">
               <div id="swap" className="scroll-mt-0">
                 <h3 className={actionHeading}>Swap tokens</h3>
-                <p>Open <strong>Swap</strong>, choose the token pair and enter the amount you want to pay. Review the quoted amount, minimum received and slippage before signing. Some tokens require a separate approval. On Mainnet, select <strong>Refresh quote</strong> if the quote has expired, then review the new rate.</p>
+                <p>Open <strong>Swap</strong>, choose the token pair (filterable by <strong>All</strong>, <strong>Stable</strong>, <strong>Stocks</strong>, and <strong>Crypto</strong>) and enter the amount you want to pay. On Arc Mainnet, all three engines — <strong>Uniswap V3</strong>, <strong>KyberSwap</strong>, and <strong>LI.FI</strong> — route through <code>OrdenFiRouterV3</code> with gasless <strong>EIP-2612 <code>permit()</code></strong> approvals on <strong>USDC</strong> and <strong>EURC</strong> and <strong>EIP-5792</strong> single-signature batching on compatible smart wallets. Review the quoted amount, minimum received and slippage before signing.</p>
               </div>
               <div id="send" className="scroll-mt-0">
                 <h3 className={actionHeading}>Send &amp; Cross-Asset Payments on Arc</h3>
@@ -107,6 +108,53 @@ export default function DocsPage() {
                 <p>Open <strong>Bridge</strong>, choose the source and destination networks, and review the route and fees. <strong>Fast Direct</strong> uses your wallet to complete the destination step. <strong>Auto-Relayer</strong> uses a relayer for that step when available. Follow the bridge progress through destination confirmation.</p>
               </div>
             </div>
+          </DocsSection>
+
+          <DocsSection id="stocks" title="Tokenized stocks & RWA">
+            <p>OrdenFi provides non-custodial access to <strong>13 verified tokenized equities and RWA assets</strong> on <strong>Arc Mainnet (5042)</strong> under the Swap <strong>Stocks</strong> tab. All swaps route through <code>OrdenFiRouterV3</code> across Uniswap V3/V4, KyberSwap, and LI.FI liquidity pools with self-hosted brand icons and dynamic contract import for future listings.</p>
+            <p className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs leading-relaxed"><strong>Disclosure:</strong> OrdenFi is a non-custodial routing interface and does not issue, custody, redeem, or endorse any tokenized equity. Availability, liquidity depth, tracking accuracy, and jurisdictional eligibility depend on the respective issuers and decentralized pools. Unverified clone contracts sharing identical tickers are excluded.</p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <caption className="mb-2 text-left font-semibold text-foreground">Verified Arc Mainnet (5042) Stock &amp; RWA tokens</caption>
+                <thead>
+                  <tr className="border-b border-border text-foreground">
+                    <th scope="col" className="py-2 pr-3 font-medium">Ticker</th>
+                    <th scope="col" className="py-2 pr-3 font-medium">Asset</th>
+                    <th scope="col" className="py-2 pr-3 font-medium">Routes</th>
+                    <th scope="col" className="py-2 font-medium">Contract</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {[
+                    ["CRCL", "Circle Internet Group • Arc Token", "Uni / Kyber / LI.FI", "0x2ba0f44BDfC17FbA30edA9cdBeCB908cA45B043B"],
+                    ["CRCLon", "Circle Internet Group (Ondo Tokenized)", "Kyber V4 / LI.FI", "0x543f1e0fca332eb3a5f668207a2f54934c1e2296"],
+                    ["NVDA", "NVIDIA • Arc Token", "Uni / Kyber / LI.FI", "0x6505506540dc99f7366316b10e9cf1a584cbd42a"],
+                    ["TSLA", "Tesla • Arc Token", "Uni / Kyber / LI.FI", "0x4d1efa7f5629f89fbdd7950b5ef73403a350ad59"],
+                    ["AAPL", "Apple • Arc Token", "Uni / Kyber / LI.FI", "0xac7896a01a4efd2a647fb1c94a6f1ffef8901488"],
+                    ["SPY", "SPDR S&P 500 ETF Trust • Arc Token", "Uni / Kyber / LI.FI", "0x0c3282e55885bb1e8341f8c36da7b16e4f559993"],
+                    ["SPCX", "Space Exploration Technologies • Arc Token", "Uni / Kyber / LI.FI", "0xe0e0f32b188198dd6bc49f7091fe6b52aef9f20f"],
+                    ["HIMS", "Hims & Hers Health • Arc Token", "Uni / Kyber / LI.FI", "0x3b26421eb41f42119b021eadfbe3ff687ff7ebd8"],
+                    ["GME", "GameStop • Arc Token", "Uni / Kyber / LI.FI", "0x41b386e03928c70d635606c210717c19dcfc984d"],
+                    ["AMC", "AMC Entertainment • Arc Token", "Uni / Kyber / LI.FI", "0x0056ed10ea5a504a2cc9bec93aa5fa8258bba0c7"],
+                    ["SNAP", "Snap • Arc Token", "Uni / Kyber / LI.FI", "0x58e3e461d32ef2ea48270bd8d9ac80c3062428f5"],
+                    ["ASTOCK", "ArcStocks", "Uni / Kyber V4 / LI.FI", "0x4C9b47Dbd5933aa4574B2c27F82419E4DBBD0222"],
+                    ["ASPAD", "ArcStockpad", "Kyber V4 / LI.FI", "0x3dd6db0f20d747e1274839cdd6724cc5df1fb813"],
+                  ].map(([sym, name, routes, addr]) => (
+                    <tr key={sym}>
+                      <th scope="row" className="py-2 pr-3 font-medium text-foreground whitespace-nowrap">{sym}</th>
+                      <td className="py-2 pr-3">{name}</td>
+                      <td className="py-2 pr-3 text-xs whitespace-nowrap">{routes}</td>
+                      <td className="py-2 font-mono text-xs whitespace-nowrap">
+                        <a href={`https://explorer.arc.io/address/${addr}`} target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">
+                          {addr.slice(0, 6)}…{addr.slice(-4)}
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs">Full technical specification and live liquidity notes are maintained in <code>docs/TOKENIZED-EQUITIES.md</code> in the repository.</p>
           </DocsSection>
 
           <DocsSection id="receive" title="Receive USDC">
@@ -187,6 +235,14 @@ export default function DocsPage() {
                   <td className="py-2 font-mono text-xs break-all">
                     <a href="https://explorer.arc.io/address/0x0123735279dbF2E327B7ac1071fB470bd72e9CA5" target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">
                       0x0123735279dbF2E327B7ac1071fB470bd72e9CA5
+                    </a>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row" className="py-2 pr-3 font-medium text-foreground">OrdenFiRouterV3</th>
+                  <td className="py-2 font-mono text-xs break-all">
+                    <a href="https://explorer.arc.io/address/0xa207bb7c8550311a5d255eb6f78207935f2e7523" target="_blank" rel="noreferrer" className="text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">
+                      0xa207bb7c8550311a5d255eb6f78207935f2e7523
                     </a>
                   </td>
                 </tr>

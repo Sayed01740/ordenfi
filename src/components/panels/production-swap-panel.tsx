@@ -572,6 +572,41 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         return;
       }
       if (meta.isMainnet) {
+        const inTok = resolveBalanceToken(tokenIn) || getToken(tokenIn, true);
+        const outTok = resolveBalanceToken(tokenOut) || getToken(tokenOut, true);
+        const amountInUnits = parseUnits(amount.trim(), inTok.decimals).toString();
+        let routerV3Quote: Awaited<ReturnType<typeof fetchKyberQuote>> | null = null;
+        try {
+          routerV3Quote = await fetchKyberQuote({
+            tokenInAddress: inTok.address,
+            tokenOutAddress: outTok.address,
+            amountInBaseUnits: amountInUnits,
+            includedSources: "unitflow-v3",
+          });
+        } catch {
+          try {
+            routerV3Quote = await fetchKyberQuote({
+              tokenInAddress: inTok.address,
+              tokenOutAddress: outTok.address,
+              amountInBaseUnits: amountInUnits,
+            });
+          } catch {
+            routerV3Quote = null;
+          }
+        }
+        if (routerV3Quote) {
+          setNeedsTokenApproval(false);
+          const rawOut = BigInt(routerV3Quote.routeSummary.amountOut || "0");
+          const minOut = (rawOut * BigInt(10_000 - slippageBps)) / 10_000n;
+          setQuote({
+            amountOut: formatUnits(rawOut, outTok.decimals),
+            minimumAmountOut: formatUnits(minOut, outTok.decimals),
+            route: "Uniswap V3 (OrdenFiRouterV3)",
+            network: "mainnet",
+            estimatedGasUsd: routerV3Quote.routeSummary.gasUsd || null,
+          });
+          return;
+        }
         const { account } = await getVerifiedMainnetProvider(walletAddress);
         const [nextQuote, requiresApprove] = await Promise.all([
           fetchMainnetQuotePayload(account),
@@ -1140,6 +1175,33 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         return;
       }
       if (meta.isMainnet) {
+        if (!quote.quoteSession) {
+          const inTok = resolveBalanceToken(tokenIn) || getToken(tokenIn, true);
+          const outTok = resolveBalanceToken(tokenOut) || getToken(tokenOut, true);
+          const tx = await runKyberSwapFlow({
+            amount,
+            tokenIn,
+            tokenOut,
+            tokenInAddress: inTok.address as Address,
+            tokenInDecimals: inTok.decimals,
+            tokenOutAddress: outTok.address as Address,
+            tokenOutDecimals: outTok.decimals,
+            slippageBps,
+            expectedWalletAddress: walletAddress,
+            includedSources: "unitflow-v3",
+            routeLabel: "Uniswap V3",
+            onStatus: (m) => setNotice(m),
+          });
+          addTransaction(tx);
+          if (tx.txHash || tx.status === "success") onDraftSubmitted?.();
+          setActiveTx(tx.id);
+          setAmount("0");
+          setQuote(null);
+          setNotice(tx.message || "Uniswap V3 trade confirmed via OrdenFiRouterV3!");
+          void inBal.refresh();
+          void outBal.refresh();
+          return;
+        }
         await executeGuidedMainnetSwap();
         return;
       }

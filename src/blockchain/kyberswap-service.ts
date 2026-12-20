@@ -53,12 +53,16 @@ export async function fetchKyberQuote(params: {
   tokenInAddress: string;
   tokenOutAddress: string;
   amountInBaseUnits: string;
+  includedSources?: string;
 }): Promise<KyberRouteResponse> {
   const qs = new URLSearchParams({
     tokenIn: params.tokenInAddress,
     tokenOut: params.tokenOutAddress,
     amountIn: params.amountInBaseUnits,
   });
+  if (params.includedSources) {
+    qs.set("includedSources", params.includedSources);
+  }
   const res = await fetch(`/api/kyberswap/route?${qs.toString()}`, { cache: "no-store" });
   const json = (await res.json().catch(() => null)) as {
     code?: number;
@@ -81,9 +85,12 @@ export async function runKyberSwapFlow(params: {
   tokenOutDecimals: number;
   slippageBps: number;
   expectedWalletAddress?: string | null;
+  includedSources?: string;
+  routeLabel?: string;
   onStatus?: (msg: string) => void;
 }): Promise<TransactionRecord> {
   const say = params.onStatus ?? (() => {});
+  const label = params.routeLabel || "KyberSwap";
   const provider = await getInjectedProvider();
   await switchToChainId(provider, "Arc_Mainnet");
   const accounts = await requestAccounts(provider);
@@ -92,12 +99,23 @@ export async function runKyberSwapFlow(params: {
   const amountUnits = parseUnits(params.amount.trim(), params.tokenInDecimals);
   if (amountUnits <= 0n) throw new Error("Enter a valid swap amount.");
 
-  say("Fetching best KyberSwap route on Arc Mainnet…");
-  const routeData = await fetchKyberQuote({
-    tokenInAddress: params.tokenInAddress,
-    tokenOutAddress: params.tokenOutAddress,
-    amountInBaseUnits: amountUnits.toString(),
-  });
+  say(`Fetching best ${label} route on Arc Mainnet…`);
+  let routeData: KyberRouteResponse;
+  try {
+    routeData = await fetchKyberQuote({
+      tokenInAddress: params.tokenInAddress,
+      tokenOutAddress: params.tokenOutAddress,
+      amountInBaseUnits: amountUnits.toString(),
+      ...(params.includedSources ? { includedSources: params.includedSources } : {}),
+    });
+  } catch (err) {
+    if (!params.includedSources) throw err;
+    routeData = await fetchKyberQuote({
+      tokenInAddress: params.tokenInAddress,
+      tokenOutAddress: params.tokenOutAddress,
+      amountInBaseUnits: amountUnits.toString(),
+    });
+  }
 
   const kyberRouter = routeData.routerAddress as Address;
   const v3Router = getOrdenFiRouterV3Address(true);
@@ -312,9 +330,9 @@ export async function runKyberSwapFlow(params: {
     timeout: 90_000,
   });
   if (receipt.status !== "success") {
-    throw new Error(`KyberSwap transaction reverted (${txHash}).`);
+    throw new Error(`${label} transaction reverted (${txHash}).`);
   }
-  steps.push({ name: "KyberSwap Execution", state: "success", txHash });
+  steps.push({ name: `${label} Execution`, state: "success", txHash });
 
   const outStr = formatUnits(quotedOut, params.tokenOutDecimals);
   const outUsd =
@@ -340,7 +358,7 @@ export async function runKyberSwapFlow(params: {
     explorerUrl: explorerTxUrl(txHash, 5042),
     steps,
     createdAt: new Date().toISOString(),
-    message: `Swapped ${params.amount} ${params.tokenIn} → ${Number(outStr).toFixed(6).replace(/\.?0+$/, "")} ${params.tokenOut} via KyberSwap`,
+    message: `Swapped ${params.amount} ${params.tokenIn} → ${Number(outStr).toFixed(6).replace(/\.?0+$/, "")} ${params.tokenOut} via ${label}`,
     executionMode: "live",
   };
 }

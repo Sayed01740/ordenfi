@@ -48,6 +48,7 @@ export async function GET(req: Request) {
   const tokenIn = (url.searchParams.get("tokenIn") || "").trim();
   const tokenOut = (url.searchParams.get("tokenOut") || "").trim();
   const amountIn = (url.searchParams.get("amountIn") || "").trim();
+  const includedSources = (url.searchParams.get("includedSources") || "").trim();
 
   if (!isAddress(tokenIn) || !isAddress(tokenOut) || tokenIn.toLowerCase() === tokenOut.toLowerCase()) {
     return NextResponse.json({ error: "invalid_token_pair" }, { status: 400 });
@@ -58,6 +59,9 @@ export async function GET(req: Request) {
 
   const { base, headers } = kyberBaseUrl();
   const qs = new URLSearchParams({ tokenIn, tokenOut, amountIn });
+  if (includedSources && /^[a-z0-9,-]{1,120}$/i.test(includedSources)) {
+    qs.set("includedSources", includedSources);
+  }
 
   try {
     const res = await fetch(`${base}/routes?${qs.toString()}`, {

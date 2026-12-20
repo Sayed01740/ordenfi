@@ -25,6 +25,7 @@ import { getToken, getArcTokens } from "@/lib/dapp/tokens";
 import { useArcBalance, formatBalance } from "@/components/dapp/shared";
 import { ARC_PERMIT2_CONTRACT, buildArcPermit2TypedData } from "@/blockchain/uniswap-permit2";
 import { ARC_MIN_BASE_FEE_WEI, enforceArcMinBaseFee } from "@/blockchain/uniswap-permit2-preflight";
+import { buildSafeApproveTxParams } from "@/blockchain/tx-preflight";
 import {
   getApprovalPolicyMode,
   resolveApprovalAmount,
@@ -623,19 +624,18 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         throw new Error("Approval transaction does not match connected Arc Mainnet wallet.");
       }
       if (!canUseQuote()) return;
+      const approveTxParams = await buildSafeApproveTxParams({
+        provider,
+        chainIdHex: meta.chainIdHex,
+        from: account,
+        tokenAddress: pendingApproval.to,
+        approveData: pendingApproval.data,
+        isArcChain: true,
+      });
       const approveTxHash = String(
         await provider.request({
           method: "eth_sendTransaction",
-          params: [
-            {
-              chainId: meta.chainIdHex,
-              from: account,
-              to: pendingApproval.to,
-              data: pendingApproval.data,
-              value: "0x0",
-              maxFeePerGas: `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`,
-            },
-          ],
+          params: [approveTxParams],
         }),
       );
       setNotice(`Waiting for Permit2 approval confirmation (${approveTxHash.slice(0, 10)}…)…`);
@@ -809,17 +809,18 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         args: [ARC_PERMIT2_CONTRACT as Address, approveAmount],
       });
       if (!canUseQuote(activeQuote)) return;
+      const approveTxParams = await buildSafeApproveTxParams({
+        provider,
+        chainIdHex: meta.chainIdHex,
+        from: account,
+        tokenAddress: tokenMeta.address,
+        approveData,
+        isArcChain: true,
+      });
       const approveTxHash = String(
         await provider.request({
           method: "eth_sendTransaction",
-          params: [{
-            chainId: meta.chainIdHex,
-            from: account,
-            to: tokenMeta.address,
-            data: approveData,
-            value: "0x0",
-            maxFeePerGas: `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`,
-          }],
+          params: [approveTxParams],
         }),
       );
       setNotice(`Waiting for ${tokenIn} approval confirmation (${approveTxHash.slice(0, 10)}…)…`);

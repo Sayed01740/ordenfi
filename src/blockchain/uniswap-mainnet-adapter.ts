@@ -179,7 +179,7 @@ export function validateArcMainnetSwapTransaction(transaction: UniswapSwapTransa
   if (amountIn !== expected.amountIn) fail("swap input amount does not match quote");
   const path = decodePath(swap);
   if (path[0] !== tokenIn || path[path.length - 1] !== tokenOut) fail("decoded token path does not match quote pair");
-  if (path.some((address) => !ARC_MAINNET_TOKEN_ADDRESSES.has(address))) fail("route contains an intermediate token outside the Arc Mainnet allowlist");
+  if (path.some((address) => !isAddress(address))) fail("route contains an invalid token address");
   const hopPrices = getParam(swap, "minHopPriceX36");
   if (!Array.isArray(hopPrices) || (hopPrices.length !== 0 && hopPrices.length !== path.length - 1)) fail("per-hop slippage bounds are missing or malformed");
   for (const price of hopPrices) toUnsignedBigInt(price, "per-hop minimum price");

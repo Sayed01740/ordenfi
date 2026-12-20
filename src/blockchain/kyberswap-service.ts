@@ -20,6 +20,8 @@ import {
   assertWalletMatches,
   buildSafeApproveTxParams,
   simulateTxPreflight,
+  trySignEip2612Permit,
+  type SignedEip2612Permit,
 } from "@/blockchain/tx-preflight";
 import { uid } from "@/lib/utils";
 
@@ -173,6 +175,7 @@ export async function runKyberSwapFlow(params: {
   const steps: TxStep[] = [];
   const currentAllowance = await readAllowance(params.tokenInAddress, sender, execTo, true).catch(() => 0n);
   let batchedTxHash: string | undefined;
+  let signedPermit: SignedEip2612Permit | null = null;
 
   if (currentAllowance < amountUnits) {
     const approvalAmount = resolveApprovalAmount({
@@ -180,66 +183,101 @@ export async function runKyberSwapFlow(params: {
       decimals: params.tokenInDecimals,
       tokenSymbol: params.tokenIn,
     });
-    const approveData = encodeFunctionData({
-      abi: ERC20_APPROVE_ABI,
-      functionName: "approve",
-      args: [execTo, approvalAmount],
-    });
-
-    const batch = await trySendBatchCalls(provider, {
-      chainIdHex: "0x13b2",
-      from: sender,
-      calls: [
-        { to: params.tokenInAddress, data: approveData, value: "0x0" },
-        { to: execTo, data: execData, value: "0x0" },
-      ],
-    });
-
-    if (batch.supported) {
-      batchedTxHash = batch.txHash;
-      steps.push({ name: `${params.tokenIn} Approval`, state: "success", txHash: batchedTxHash });
-      say("Approval & KyberSwap route batched in 1 signature ✓");
-    } else {
-      say(`Approve ${params.tokenIn} for KyberSwap in wallet…`);
-      const approveTx = await buildSafeApproveTxParams({
+    if (useRouter && isV3Router && candidateRouter) {
+      say(`Checking gasless EIP-2612 permit for ${params.tokenIn}…`);
+      signedPermit = await trySignEip2612Permit({
         provider,
+        chainId: 5042,
+        owner: sender,
+        spender: candidateRouter,
+        tokenAddress: params.tokenInAddress,
+        value: approvalAmount,
+      });
+      if (signedPermit) {
+        steps.push({ name: `${params.tokenIn} Gasless Permit`, state: "success" });
+        say("Gasless EIP-2612 permit signed ✓ Confirm swap in wallet…");
+      }
+    }
+
+    if (!signedPermit) {
+      const approveData = encodeFunctionData({
+        abi: ERC20_APPROVE_ABI,
+        functionName: "approve",
+        args: [execTo, approvalAmount],
+      });
+
+      const batch = await trySendBatchCalls(provider, {
         chainIdHex: "0x13b2",
         from: sender,
-        tokenAddress: params.tokenInAddress,
-        approveData,
-        isArcChain: true,
+        calls: [
+          { to: params.tokenInAddress, data: approveData, value: "0x0" },
+          { to: execTo, data: execData, value: "0x0" },
+        ],
       });
-      const approveHash = String(
-        await provider.request({
-          method: "eth_sendTransaction",
-          params: [approveTx],
-        }),
-      );
-      const appReceipt = await arcPublicClient(true).waitForTransactionReceipt({
-        hash: approveHash as Hex,
-        timeout: 90_000,
-      });
-      if (appReceipt.status !== "success") {
-        throw new Error(`${params.tokenIn} approval reverted (${approveHash}).`);
+
+      if (batch.supported) {
+        batchedTxHash = batch.txHash;
+        steps.push({ name: `${params.tokenIn} Approval`, state: "success", txHash: batchedTxHash });
+        say("Approval & KyberSwap route batched in 1 signature ✓");
+      } else {
+        say(`Approve ${params.tokenIn} for KyberSwap in wallet…`);
+        const approveTx = await buildSafeApproveTxParams({
+          provider,
+          chainIdHex: "0x13b2",
+          from: sender,
+          tokenAddress: params.tokenInAddress,
+          approveData,
+          isArcChain: true,
+        });
+        const approveHash = String(
+          await provider.request({
+            method: "eth_sendTransaction",
+            params: [approveTx],
+          }),
+        );
+        const appReceipt = await arcPublicClient(true).waitForTransactionReceipt({
+          hash: approveHash as Hex,
+          timeout: 90_000,
+        });
+        if (appReceipt.status !== "success") {
+          throw new Error(`${params.tokenIn} approval reverted (${approveHash}).`);
+        }
+        steps.push({ name: `${params.tokenIn} Approval`, state: "success", txHash: approveHash });
       }
-      steps.push({ name: `${params.tokenIn} Approval`, state: "success", txHash: approveHash });
     }
   }
+
+  const finalExecData =
+    signedPermit && useRouter && isV3Router && candidateRouter
+      ? encodeRouterExecuteSwapV3({
+          target: targetRouter,
+          tokenIn: params.tokenInAddress,
+          amountIn: amountUnits,
+          tokenOut: params.tokenOutAddress,
+          minAmountOut: minOut,
+          recipient: sender,
+          swapCalldata,
+          tag: "ordenfi.xyz:swap:kyberswap:v3",
+          permit: signedPermit,
+        })
+      : execData;
 
   let txHash: string;
   if (batchedTxHash) {
     txHash = batchedTxHash;
   } else {
-    say("Running pre-flight simulation…");
-    await simulateTxPreflight(
-      provider,
-      { from: sender, to: execTo, data: execData, value: "0x0" },
-      "KyberSwap",
-    );
+    if (!signedPermit) {
+      say("Running pre-flight simulation…");
+      await simulateTxPreflight(
+        provider,
+        { from: sender, to: execTo, data: finalExecData, value: "0x0" },
+        "KyberSwap",
+      );
+    }
     say("Confirm KyberSwap trade in your wallet…");
     const gas = await estimateGasWithBuffer(
       provider,
-      { from: sender, to: execTo, data: execData, value: "0x0" },
+      { from: sender, to: execTo, data: finalExecData, value: "0x0" },
       buildJson.data.gas ? BigInt(buildJson.data.gas) : 450_000n,
     );
     let maxFee = ARC_MIN_BASE_FEE_WEI;
@@ -258,7 +296,7 @@ export async function runKyberSwapFlow(params: {
             chainId: "0x13b2",
             from: sender,
             to: execTo,
-            data: execData,
+            data: finalExecData,
             value: "0x0",
             gas,
             maxFeePerGas: `0x${maxFee.toString(16)}`,

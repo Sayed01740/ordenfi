@@ -1,8 +1,9 @@
 "use client";
 
-import type { Address } from "viem";
+import type { Address, Hex } from "viem";
 import { estimateGasWithBuffer } from "@/lib/dapp/gas";
 import { ARC_MIN_BASE_FEE_WEI } from "@/blockchain/uniswap-permit2-preflight";
+import { arcPublicClient } from "@/lib/dapp/erc20";
 import { formatErrorMessage } from "@/lib/format-error";
 
 export type RpcRequestProvider = {
@@ -99,5 +100,110 @@ export async function simulateTxPreflight(
     if (/revert|insufficient|slippage|expired|targetnotallowed|execution reverted/i.test(msg)) {
       throw new Error(`${actionLabel} pre-flight simulation failed: ${msg}. Refresh quote and retry.`);
     }
+  }
+}
+
+export interface SignedEip2612Permit {
+  value: bigint;
+  deadline: bigint;
+  v: number;
+  r: Hex;
+  s: Hex;
+}
+
+const EIP2612_ABI = [
+  { type: "function", name: "DOMAIN_SEPARATOR", stateMutability: "view", inputs: [], outputs: [{ type: "bytes32" }] },
+  { type: "function", name: "nonces", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "name", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] },
+  { type: "function", name: "version", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] },
+] as const;
+
+/**
+ * Attempts a gasless EIP-2612 `permit` signature for `OrdenFiRouterV3.executeSwapV3`
+ * so EOA wallets skip the separate on-chain `approve` transaction and its gas fee.
+ * Returns `null` if the token doesn't support EIP-2612; re-throws on explicit user rejection.
+ */
+export async function trySignEip2612Permit(params: {
+  provider: RpcRequestProvider;
+  chainId: number;
+  owner: Address;
+  spender: Address;
+  tokenAddress: Address;
+  value: bigint;
+}): Promise<SignedEip2612Permit | null> {
+  if (params.tokenAddress.toLowerCase() === "0x0000000000000000000000000000000000000000") {
+    return null;
+  }
+  const client = arcPublicClient(params.chainId === 5042);
+  let nonce: bigint;
+  let tokenName: string;
+  let tokenVersion = "1";
+  try {
+    const [, n, nm, ver] = await Promise.all([
+      client.readContract({ address: params.tokenAddress, abi: EIP2612_ABI, functionName: "DOMAIN_SEPARATOR" }),
+      client.readContract({ address: params.tokenAddress, abi: EIP2612_ABI, functionName: "nonces", args: [params.owner] }),
+      client.readContract({ address: params.tokenAddress, abi: EIP2612_ABI, functionName: "name" }),
+      client.readContract({ address: params.tokenAddress, abi: EIP2612_ABI, functionName: "version" }).catch(() => "1"),
+    ]);
+    nonce = BigInt(n);
+    tokenName = String(nm || "");
+    if (ver) tokenVersion = String(ver);
+    if (!tokenName) return null;
+  } catch {
+    return null;
+  }
+
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + 1200);
+  const typedData = {
+    types: {
+      EIP712Domain: [
+        { name: "name", type: "string" },
+        { name: "version", type: "string" },
+        { name: "chainId", type: "uint256" },
+        { name: "verifyingContract", type: "address" },
+      ],
+      Permit: [
+        { name: "owner", type: "address" },
+        { name: "spender", type: "address" },
+        { name: "value", type: "uint256" },
+        { name: "nonce", type: "uint256" },
+        { name: "deadline", type: "uint256" },
+      ],
+    },
+    primaryType: "Permit",
+    domain: {
+      name: tokenName,
+      version: tokenVersion,
+      chainId: params.chainId,
+      verifyingContract: params.tokenAddress,
+    },
+    message: {
+      owner: params.owner,
+      spender: params.spender,
+      value: params.value.toString(),
+      nonce: nonce.toString(),
+      deadline: deadline.toString(),
+    },
+  };
+
+  try {
+    const rawSig = await params.provider.request({
+      method: "eth_signTypedData_v4",
+      params: [params.owner, JSON.stringify(typedData)],
+    });
+    if (typeof rawSig !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(rawSig)) {
+      return null;
+    }
+    const r = `0x${rawSig.slice(2, 66)}` as Hex;
+    const s = `0x${rawSig.slice(66, 130)}` as Hex;
+    let v = parseInt(rawSig.slice(130, 132), 16);
+    if (v < 27) v += 27;
+    return { value: params.value, deadline, v, r, s };
+  } catch (err) {
+    const msg = formatErrorMessage(err, "");
+    if (/4001|user rejected|user denied|cancel/i.test(msg)) {
+      throw new Error("Permit signature rejected in wallet.");
+    }
+    return null;
   }
 }

@@ -88,7 +88,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#00D395",
     category: "stock",
-    logoURI: "/tokens/crcl.jpg",
+    logoURI: "/tokens/crcl.jpg?v=2",
   },
   ASTOCK: {
     symbol: "ASTOCK",
@@ -160,7 +160,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#14B8A6",
     category: "stock",
-    logoURI: "/tokens/crcl.jpg",
+    logoURI: "/tokens/crcl.jpg?v=2",
   },
   HIMS: {
     symbol: "HIMS",

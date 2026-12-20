@@ -21,6 +21,7 @@ export function TokenDropdownPortal({
   logoMap,
   align = "left",
   onSelect,
+  onImportAddress,
   onClose,
 }: {
   open: boolean;
@@ -30,15 +31,19 @@ export function TokenDropdownPortal({
   logoMap?: Record<string, string>;
   align?: "left" | "right";
   onSelect: (token: string) => void;
+  onImportAddress?: (address: string) => Promise<void> | void;
   onClose: () => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const [rect, setRect] = useState<AnchorRect | null>(null);
 
   useEffect(() => {
     if (!open || !anchorEl) {
       setQuery("");
+      setImportError(null);
       return;
     }
 
@@ -75,6 +80,9 @@ export function TokenDropdownPortal({
     return tokens.filter((t) => t.toLowerCase().includes(q));
   }, [tokens, query]);
 
+  const trimmedQuery = query.trim();
+  const isAddressQuery = /^0x[a-fA-F0-9]{40}$/.test(trimmedQuery);
+
   if (!open || !rect || typeof document === "undefined") return null;
 
   const menuWidth = 224;
@@ -100,15 +108,43 @@ export function TokenDropdownPortal({
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search token…"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setImportError(null);
+            }}
+            placeholder={onImportAddress ? "Search or paste 0x address…" : "Search token…"}
             autoFocus
             className="w-full rounded-lg border border-white/[0.1] bg-black/30 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-muted-foreground focus:border-accent/60 focus:outline-none"
           />
         </div>
       )}
       <div className="overflow-y-auto overscroll-contain space-y-0.5 pr-0.5">
-        {filtered.length === 0 ? (
+        {isAddressQuery && onImportAddress ? (
+          <div className="space-y-1 p-1">
+            <button
+              type="button"
+              disabled={importing}
+              onClick={async () => {
+                setImporting(true);
+                setImportError(null);
+                try {
+                  await onImportAddress(trimmedQuery);
+                  onClose();
+                } catch (err) {
+                  setImportError(err instanceof Error ? err.message : "Unable to load token.");
+                } finally {
+                  setImporting(false);
+                }
+              }}
+              className="w-full rounded-lg border border-accent/40 bg-accent/15 px-2.5 py-2 text-left text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-50"
+            >
+              {importing
+                ? "Loading on-chain token…"
+                : `Import ${trimmedQuery.slice(0, 6)}…${trimmedQuery.slice(-4)}`}
+            </button>
+            {importError && <p className="px-1 text-[11px] text-danger">{importError}</p>}
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="px-2.5 py-3 text-center text-xs text-muted-foreground">No token found</div>
         ) : (
           filtered.map((t) => (

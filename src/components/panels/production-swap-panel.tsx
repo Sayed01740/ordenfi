@@ -70,12 +70,14 @@ function TokenPicker({
   logoMap,
   disabled,
   onChange,
+  onImportAddress,
 }: {
   token: string;
   tokens: string[];
   logoMap?: Record<string, string>;
   disabled?: boolean;
   onChange: (t: string) => void;
+  onImportAddress?: (address: string) => Promise<void> | void;
 }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -103,6 +105,7 @@ function TokenPicker({
         logoMap={logoMap}
         align="left"
         onSelect={onChange}
+        onImportAddress={onImportAddress}
         onClose={() => setOpen(false)}
       />
     </div>
@@ -372,6 +375,51 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     setPendingApproval(null);
     setError(null);
     setNotice(null);
+  }
+
+  async function importCustomToken(rawAddress: string, targetSide: "in" | "out") {
+    const addr = rawAddress.trim() as Address;
+    const existing = lifiTokens.find((t) => t.address.toLowerCase() === addr.toLowerCase());
+    let sym = existing?.symbol;
+    if (!existing) {
+      const client = arcPublicClient(meta.isMainnet);
+      const erc20MetaAbi = [
+        { type: "function", name: "symbol", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] },
+        { type: "function", name: "name", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] },
+        { type: "function", name: "decimals", stateMutability: "view", inputs: [], outputs: [{ type: "uint8" }] },
+      ] as const;
+      const [onchainSym, onchainName, onchainDec] = await Promise.all([
+        client.readContract({ address: addr, abi: erc20MetaAbi, functionName: "symbol" }),
+        client.readContract({ address: addr, abi: erc20MetaAbi, functionName: "name" }).catch(() => ""),
+        client.readContract({ address: addr, abi: erc20MetaAbi, functionName: "decimals" }),
+      ]);
+      sym = String(onchainSym || "").trim();
+      const dec = Number(onchainDec);
+      if (!sym || !Number.isInteger(dec) || dec < 0 || dec > 18) {
+        throw new Error("Address is not a valid ERC-20 token on Arc.");
+      }
+      setLifiTokens((prev) => [
+        ...prev,
+        {
+          address: addr,
+          symbol: sym!,
+          name: String(onchainName || sym),
+          decimals: dec,
+        },
+      ]);
+    }
+    if (!sym) return;
+    if (targetSide === "in") {
+      if (sym === tokenOut) setTokenOut(tokenIn);
+      setTokenIn(sym);
+    } else {
+      if (sym === tokenIn) setTokenIn(tokenOut);
+      setTokenOut(sym);
+    }
+    setQuote(null);
+    setPrepared(null);
+    setError(null);
+    setNotice(`Loaded ${sym} (${addr.slice(0, 6)}…${addr.slice(-4)})`);
   }
 
   function flip() {
@@ -1251,6 +1299,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 tokens={availableSwapTokens}
                 logoMap={lifiTokens.length > 0 ? lifiLogoMap : undefined}
                 disabled={quoteBusy || swapBusy}
+                onImportAddress={(addr) => importCustomToken(addr, "in")}
                 onChange={(t) => {
                   if (t === tokenOut) setTokenOut(tokenIn);
                   setTokenIn(t);
@@ -1306,6 +1355,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 tokens={availableSwapTokens}
                 logoMap={lifiTokens.length > 0 ? lifiLogoMap : undefined}
                 disabled={quoteBusy || swapBusy}
+                onImportAddress={(addr) => importCustomToken(addr, "out")}
                 onChange={(t) => {
                   if (t === tokenIn) setTokenIn(tokenOut);
                   setTokenOut(t);

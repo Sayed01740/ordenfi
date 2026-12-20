@@ -93,6 +93,68 @@ export async function GET(req: NextRequest) {
           }
         }
       }
+
+      // Also merge active Arc Mainnet pool tokens from GeckoTerminal (best-effort)
+      const knownAddrs = new Set(
+        arcTokens
+          .map((t) => (typeof t.address === "string" ? t.address.toLowerCase() : ""))
+          .filter(Boolean),
+      );
+      const poolEndpoints = [
+        "https://api.geckoterminal.com/api/v2/networks/arc/trending_pools?include=base_token,quote_token",
+        "https://api.geckoterminal.com/api/v2/networks/arc/pools?include=base_token,quote_token&page=1",
+      ];
+      await Promise.all(
+        poolEndpoints.map(async (ep) => {
+          try {
+            const pRes = await fetch(ep, {
+              headers: { Accept: "application/json" },
+              signal: AbortSignal.timeout(3_000),
+            });
+            if (!pRes.ok) return;
+            const pJson = (await pRes.json().catch(() => null)) as {
+              included?: Array<{
+                type?: string;
+                attributes?: {
+                  address?: string;
+                  name?: string;
+                  symbol?: string;
+                  decimals?: number;
+                  image_url?: string | null;
+                };
+              }>;
+            } | null;
+            for (const inc of pJson?.included ?? []) {
+              if (inc.type !== "token" || !inc.attributes) continue;
+              const addr = inc.attributes.address?.trim();
+              const symbol = inc.attributes.symbol?.trim();
+              const decimals = inc.attributes.decimals;
+              if (
+                !addr ||
+                !symbol ||
+                !/^0x[a-fA-F0-9]{40}$/.test(addr) ||
+                addr === "0x0000000000000000000000000000000000000000" ||
+                knownAddrs.has(addr.toLowerCase()) ||
+                typeof decimals !== "number"
+              ) {
+                continue;
+              }
+              knownAddrs.add(addr.toLowerCase());
+              const img = inc.attributes.image_url;
+              arcTokens.push({
+                chainId: 5042,
+                address: addr,
+                symbol,
+                name: inc.attributes.name || symbol,
+                decimals,
+                ...(img && !img.includes("missing.png") ? { logoURI: img } : {}),
+              });
+            }
+          } catch {
+            // Non-blocking enrichment
+          }
+        }),
+      );
     }
 
     return NextResponse.json(data, {

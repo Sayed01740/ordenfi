@@ -69,6 +69,7 @@ function TokenPicker({
   token,
   tokens,
   logoMap,
+  categoryMap,
   disabled,
   onChange,
   onImportAddress,
@@ -76,6 +77,7 @@ function TokenPicker({
   token: string;
   tokens: string[];
   logoMap?: Record<string, string>;
+  categoryMap?: Record<string, "stablecoin" | "stock" | "crypto">;
   disabled?: boolean;
   onChange: (t: string) => void;
   onImportAddress?: (address: string) => Promise<void> | void;
@@ -104,6 +106,7 @@ function TokenPicker({
         value={token}
         tokens={tokens}
         logoMap={logoMap}
+        categoryMap={categoryMap}
         align="left"
         onSelect={onChange}
         onImportAddress={onImportAddress}
@@ -213,16 +216,43 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     };
   }, [meta.isMainnet, swapEngine, effectiveChainId]);
 
+  const activeTokens = useMemo(() => getArcTokens(meta.isMainnet), [meta.isMainnet]);
+
   const lifiLogoMap = useMemo(() => {
     const map: Record<string, string> = {};
+    for (const tok of Object.values(activeTokens)) {
+      if (tok.logoURI) map[tok.symbol.toUpperCase()] = tok.logoURI;
+    }
     for (const t of lifiTokens) {
       if (t.logoURI) map[t.symbol.toUpperCase()] = t.logoURI;
     }
     return map;
-  }, [lifiTokens]);
+  }, [activeTokens, lifiTokens]);
+
+  const tokenCategoryMap = useMemo(() => {
+    const map: Record<string, "stablecoin" | "stock" | "crypto"> = {};
+    for (const tok of Object.values(activeTokens)) {
+      if (tok.category) map[tok.symbol.toUpperCase()] = tok.category;
+    }
+    for (const t of lifiTokens) {
+      const sym = t.symbol.toUpperCase();
+      if (map[sym]) continue;
+      if (/^(USDC|EURC|USYC|USDT|DAI|EURCV|GTUSDCB)$/i.test(sym)) {
+        map[sym] = "stablecoin";
+      } else if (
+        /^(CRCL|ASTOCK|ASPAD|NVDA)$/i.test(sym) ||
+        /arc token|xstock|stock/i.test(t.name || "")
+      ) {
+        map[sym] = "stock";
+      } else {
+        map[sym] = "crypto";
+      }
+    }
+    return map;
+  }, [activeTokens, lifiTokens]);
 
   const availableSwapTokens = useMemo(() => {
-    if ((!meta.isMainnet && swapEngine !== "lifi") || lifiTokens.length === 0) {
+    if (!meta.isMainnet && swapEngine !== "lifi") {
       return ARC_SWAP_TOKENS as string[];
     }
     const seen = new Set<string>();
@@ -231,6 +261,12 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       seen.add(base.toUpperCase());
       out.push(base);
     }
+    for (const tok of Object.values(activeTokens)) {
+      const k = tok.symbol.toUpperCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(tok.symbol);
+    }
     for (const t of lifiTokens) {
       const k = t.symbol.toUpperCase();
       if (seen.has(k)) continue;
@@ -238,7 +274,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       out.push(t.symbol);
     }
     return out;
-  }, [meta.isMainnet, swapEngine, lifiTokens]);
+  }, [meta.isMainnet, swapEngine, activeTokens, lifiTokens]);
 
   useEffect(() => {
     setActiveSwapDraft({ amount, tokenIn, tokenOut });
@@ -263,7 +299,6 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   const [notice, setNotice] = useState<string | null>(null);
   const { setQuoteExpired } = useAssistantWorkspace() ?? {};
   const quoteExpired = quote !== null && expiredQuote === quote;
-  const activeTokens = useMemo(() => getArcTokens(meta.isMainnet), [meta.isMainnet]);
   const resolveBalanceToken = (sym: string): import("@/lib/dapp/tokens").ArcToken | null => {
     const known = activeTokens[sym as ArcSwapToken];
     if (known) return known;
@@ -1378,7 +1413,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               <TokenPicker
                 token={tokenIn}
                 tokens={availableSwapTokens}
-                logoMap={lifiTokens.length > 0 ? lifiLogoMap : undefined}
+                logoMap={Object.keys(lifiLogoMap).length > 0 ? lifiLogoMap : undefined}
+                categoryMap={meta.isMainnet ? tokenCategoryMap : undefined}
                 disabled={quoteBusy || swapBusy}
                 onImportAddress={(addr) => importCustomToken(addr, "in")}
                 onChange={(t) => {
@@ -1434,7 +1470,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               <TokenPicker
                 token={tokenOut}
                 tokens={availableSwapTokens}
-                logoMap={lifiTokens.length > 0 ? lifiLogoMap : undefined}
+                logoMap={Object.keys(lifiLogoMap).length > 0 ? lifiLogoMap : undefined}
+                categoryMap={meta.isMainnet ? tokenCategoryMap : undefined}
                 disabled={quoteBusy || swapBusy}
                 onImportAddress={(addr) => importCustomToken(addr, "out")}
                 onChange={(t) => {

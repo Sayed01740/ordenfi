@@ -13,12 +13,15 @@ interface AnchorRect {
   right: number;
 }
 
+export type TokenCategoryFilter = "all" | "stablecoin" | "stock" | "crypto";
+
 export function TokenDropdownPortal({
   open,
   anchorEl,
   value,
   tokens,
   logoMap,
+  categoryMap,
   align = "left",
   onSelect,
   onImportAddress,
@@ -29,6 +32,7 @@ export function TokenDropdownPortal({
   value: string;
   tokens: string[];
   logoMap?: Record<string, string>;
+  categoryMap?: Record<string, "stablecoin" | "stock" | "crypto">;
   align?: "left" | "right";
   onSelect: (token: string) => void;
   onImportAddress?: (address: string) => Promise<void> | void;
@@ -36,6 +40,7 @@ export function TokenDropdownPortal({
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
+  const [activeCat, setActiveCat] = useState<TokenCategoryFilter>("all");
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [rect, setRect] = useState<AnchorRect | null>(null);
@@ -43,6 +48,7 @@ export function TokenDropdownPortal({
   useEffect(() => {
     if (!open || !anchorEl) {
       setQuery("");
+      setActiveCat("all");
       setImportError(null);
       return;
     }
@@ -76,17 +82,23 @@ export function TokenDropdownPortal({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return tokens;
-    return tokens.filter((t) => t.toLowerCase().includes(q));
-  }, [tokens, query]);
+    return tokens.filter((t) => {
+      if (q && !t.toLowerCase().includes(q)) return false;
+      if (categoryMap && activeCat !== "all") {
+        const cat = categoryMap[t.toUpperCase()] || "crypto";
+        if (cat !== activeCat) return false;
+      }
+      return true;
+    });
+  }, [tokens, query, categoryMap, activeCat]);
 
   const trimmedQuery = query.trim();
   const isAddressQuery = /^0x[a-fA-F0-9]{40}$/.test(trimmedQuery);
 
   if (!open || !rect || typeof document === "undefined") return null;
 
-  const menuWidth = 224;
-  const maxMenuHeight = 288;
+  const menuWidth = categoryMap ? 252 : 224;
+  const maxMenuHeight = categoryMap ? 320 : 288;
   const spaceBelow = window.innerHeight - rect.bottom - 12;
   const openUpward = spaceBelow < 200 && rect.top > spaceBelow;
   const top = openUpward
@@ -116,6 +128,32 @@ export function TokenDropdownPortal({
             autoFocus
             className="w-full rounded-lg border border-white/[0.1] bg-black/30 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-muted-foreground focus:border-accent/60 focus:outline-none"
           />
+        </div>
+      )}
+      {categoryMap && tokens.length > 4 && (
+        <div className="mb-1.5 grid grid-cols-4 gap-1 shrink-0">
+          {(
+            [
+              ["all", "All"],
+              ["stablecoin", "Stable"],
+              ["stock", "Stocks"],
+              ["crypto", "Crypto"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveCat(id)}
+              className={cn(
+                "rounded-md py-1 text-[10px] font-semibold transition-colors",
+                activeCat === id
+                  ? "bg-accent text-accent-foreground"
+                  : "bg-white/[0.04] text-muted-foreground hover:text-white hover:bg-white/[0.08]",
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       )}
       <div className="overflow-y-auto overscroll-contain space-y-0.5 pr-0.5">
@@ -168,7 +206,14 @@ export function TokenDropdownPortal({
                 <TokenMark token={t} logoURI={logoMap?.[t.toUpperCase()]} size={18} />
                 <span className="truncate">{t}</span>
               </span>
-              {t === value && <Check className="size-3.5 shrink-0 text-accent" />}
+              <span className="flex items-center gap-1.5 shrink-0">
+                {categoryMap?.[t.toUpperCase()] === "stock" && (
+                  <span className="rounded border border-emerald-400/25 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-300">
+                    Stock
+                  </span>
+                )}
+                {t === value && <Check className="size-3.5 shrink-0 text-accent" />}
+              </span>
             </button>
           ))
         )}

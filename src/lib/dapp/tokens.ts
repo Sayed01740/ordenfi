@@ -6,6 +6,8 @@
 import type { Address } from "viem";
 import { IS_ARC_MAINNET } from "@/lib/arc-chain";
 
+export type ArcTokenCategory = "stablecoin" | "stock" | "crypto";
+
 export type ArcToken = {
   symbol: string;
   name: string;
@@ -15,6 +17,10 @@ export type ArcToken = {
   accent: string;
   /** True for the Arc native/gas asset (USDC). */
   native?: boolean;
+  /** Asset category for Swap UI filtering & badges. */
+  category?: ArcTokenCategory;
+  /** Optional verified logo URL. */
+  logoURI?: string;
 };
 
 /** Canonical Arc USDC ERC-20 interface (6 decimals) on both Mainnet and Testnet. */
@@ -56,6 +62,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 6,
     accent: "#2775CA",
     native: true,
+    category: "stablecoin",
   },
   EURC: {
     symbol: "EURC",
@@ -63,6 +70,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     address: "0xbEf5f6d51CB62b58e6A8f77868681825C6fe21c1" as Address,
     decimals: 6,
     accent: "#1A4FDA",
+    category: "stablecoin",
   },
   cirBTC: {
     symbol: "cirBTC",
@@ -70,6 +78,43 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     address: "0x171A4217b86A807A64eB94757Db6849fb4bDbAA0" as Address,
     decimals: 8,
     accent: "#F7931A",
+    category: "crypto",
+    logoURI: "https://storage.googleapis.com/ks-setting-1d682dca/0ec4d0f8-8eee-4c73-a496-9582ee163b4f1789469942218.png",
+  },
+  CRCL: {
+    symbol: "CRCL",
+    name: "Circle Internet Group • Arc Token",
+    address: "0x2ba0f44BDfC17FbA30edA9cdBeCB908cA45B043B" as Address,
+    decimals: 18,
+    accent: "#00D395",
+    category: "stock",
+    logoURI: "https://storage.googleapis.com/ks-setting-1d682dca/247b9047-7b4b-4d49-a76b-222cca81da221789554277062.jpg",
+  },
+  ASTOCK: {
+    symbol: "ASTOCK",
+    name: "ArcStocks",
+    address: "0x4C9b47Dbd5933aa4574B2c27F82419E4DBBD0222" as Address,
+    decimals: 18,
+    accent: "#6366F1",
+    category: "stock",
+    logoURI: "https://storage.googleapis.com/ks-setting-1d682dca/39fe8e2d-5219-4a95-828b-702f8bfe938a1790137134871.jpg",
+  },
+  ASPAD: {
+    symbol: "ASPAD",
+    name: "ArcStockpad",
+    address: "0x3dd6db0f20d747e1274839cdd6724cc5df1fb813" as Address,
+    decimals: 18,
+    accent: "#8B5CF6",
+    category: "stock",
+    logoURI: "https://storage.googleapis.com/ks-setting-1d682dca/32c69224-2192-4afc-8d00-c6ffbc0de0991789704806729.jpg",
+  },
+  NVDA: {
+    symbol: "NVDA",
+    name: "NVIDIA • Arc Token",
+    address: "0x6505506540dc99f7366316b10e9cf1a584cbd42a" as Address,
+    decimals: 18,
+    accent: "#76B900",
+    category: "stock",
   },
   // Official Arc Mainnet contracts from https://docs.arc.io/arc/references/contract-addresses
 };

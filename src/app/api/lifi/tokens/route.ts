@@ -155,6 +155,52 @@ export async function GET(req: NextRequest) {
           }
         }),
       );
+
+      // Merge whitelisted KyberSwap Arc tokens (e.g. ASPAD, CRCL, ASTOCK) best-effort
+      try {
+        const kyRes = await fetch(
+          "https://ks-setting.kyberswap.com/api/v1/tokens?chainIds=5042&page=1&pageSize=100",
+          { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(3_000) },
+        );
+        if (kyRes.ok) {
+          const kyJson = (await kyRes.json().catch(() => null)) as {
+            data?: {
+              tokens?: Array<{
+                address?: string;
+                symbol?: string;
+                name?: string;
+                decimals?: number;
+                logoURI?: string;
+                isWhitelisted?: boolean;
+              }>;
+            };
+          } | null;
+          for (const kt of kyJson?.data?.tokens ?? []) {
+            if (!kt.isWhitelisted || !kt.address || !kt.symbol || typeof kt.decimals !== "number") continue;
+            const lower = kt.address.toLowerCase();
+            if (knownAddrs.has(lower)) {
+              if (kt.logoURI) {
+                const existing = arcTokens.find(
+                  (t) => typeof t.address === "string" && t.address.toLowerCase() === lower,
+                );
+                if (existing && !existing.logoURI) existing.logoURI = kt.logoURI;
+              }
+              continue;
+            }
+            knownAddrs.add(lower);
+            arcTokens.push({
+              chainId: 5042,
+              address: kt.address,
+              symbol: kt.symbol,
+              name: kt.name || kt.symbol,
+              decimals: kt.decimals,
+              ...(kt.logoURI ? { logoURI: kt.logoURI } : {}),
+            });
+          }
+        }
+      } catch {
+        // Non-blocking KyberSwap token enrichment
+      }
     }
 
     return NextResponse.json(data, {

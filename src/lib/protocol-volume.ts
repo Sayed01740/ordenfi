@@ -99,6 +99,16 @@ function emitProtocolVolumeUpdate(summary: ProtocolVolumeSummary): void {
 export function invalidateProtocolVolumeCache(): void {
   cachedSummary = null;
   fastCachedSummary = null;
+  try {
+    // Dynamically import so unit tests outside Next.js request context never fail.
+    void import("next/cache")
+      .then(({ revalidateTag }) => {
+        revalidateTag("protocol-volume");
+      })
+      .catch(() => undefined);
+  } catch {
+    // Ignore outside Next.js runtime
+  }
 }
 
 function getTrackedRouterAddresses(primaryRouter: Address): Address[] {

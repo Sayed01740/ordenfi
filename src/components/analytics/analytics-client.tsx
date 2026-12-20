@@ -66,7 +66,9 @@ export function AnalyticsClient({
     if (initialProtocolVolume) return initialProtocolVolume;
     if (typeof window !== "undefined") {
       try {
-        const raw = window.sessionStorage?.getItem(PROTOCOL_CACHE_KEY);
+        const raw =
+          window.localStorage?.getItem(PROTOCOL_CACHE_KEY) ??
+          window.sessionStorage?.getItem(PROTOCOL_CACHE_KEY);
         if (raw) return JSON.parse(raw) as ProtocolVolumeSummary;
       } catch {
         // Ignore storage errors
@@ -92,7 +94,9 @@ export function AnalyticsClient({
       setProtocolVolume(summary);
       setProtocolLoading(false);
       try {
-        window.sessionStorage?.setItem(PROTOCOL_CACHE_KEY, JSON.stringify(summary));
+        const serialized = JSON.stringify(summary);
+        window.localStorage?.setItem(PROTOCOL_CACHE_KEY, serialized);
+        window.sessionStorage?.setItem(PROTOCOL_CACHE_KEY, serialized);
       } catch {
         // Ignore storage errors
       }

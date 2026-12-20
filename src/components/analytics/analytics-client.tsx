@@ -63,18 +63,24 @@ export function AnalyticsClient({
 }) {
   const { balances, transactions, networkMode, hydrate, walletAddress, loadServerTransactions, loadDemoTransactions, refreshBalances } = usePilotStore();
   const [protocolVolume, setProtocolVolume] = useState<ProtocolVolumeSummary | null>(() => {
-    if (initialProtocolVolume) return initialProtocolVolume;
+    let cached: ProtocolVolumeSummary | null = null;
     if (typeof window !== "undefined") {
       try {
         const raw =
           window.localStorage?.getItem(PROTOCOL_CACHE_KEY) ??
           window.sessionStorage?.getItem(PROTOCOL_CACHE_KEY);
-        if (raw) return JSON.parse(raw) as ProtocolVolumeSummary;
+        if (raw) cached = JSON.parse(raw) as ProtocolVolumeSummary;
       } catch {
         // Ignore storage errors
       }
     }
-    return null;
+    if (initialProtocolVolume && cached) {
+      return cached.lastScannedBlock > initialProtocolVolume.lastScannedBlock ||
+        cached.totalUsdc > initialProtocolVolume.totalUsdc
+        ? cached
+        : initialProtocolVolume;
+    }
+    return initialProtocolVolume ?? cached;
   });
   const [protocolLoading, setProtocolLoading] = useState(!initialProtocolVolume);
 
@@ -90,16 +96,32 @@ export function AnalyticsClient({
     let active = true;
     let es: EventSource | null = null;
 
-    const saveVolume = (summary: ProtocolVolumeSummary) => {
-      setProtocolVolume(summary);
-      setProtocolLoading(false);
-      try {
-        const serialized = JSON.stringify(summary);
-        window.localStorage?.setItem(PROTOCOL_CACHE_KEY, serialized);
-        window.sessionStorage?.setItem(PROTOCOL_CACHE_KEY, serialized);
-      } catch {
-        // Ignore storage errors
+    const isFresherSummary = (
+      next: ProtocolVolumeSummary,
+      prev: ProtocolVolumeSummary | null,
+    ): boolean => {
+      if (!prev) return true;
+      if (next.lastScannedBlock > prev.lastScannedBlock) return true;
+      if (next.lastScannedBlock === prev.lastScannedBlock && next.totalUsdc >= prev.totalUsdc) {
+        return true;
       }
+      // Allow non-baseline live scan to update if totalUsdc increased
+      return next.totalUsdc > prev.totalUsdc;
+    };
+
+    const saveVolume = (summary: ProtocolVolumeSummary) => {
+      setProtocolVolume((prev) => {
+        if (!isFresherSummary(summary, prev)) return prev;
+        try {
+          const serialized = JSON.stringify(summary);
+          window.localStorage?.setItem(PROTOCOL_CACHE_KEY, serialized);
+          window.sessionStorage?.setItem(PROTOCOL_CACHE_KEY, serialized);
+        } catch {
+          // Ignore storage errors
+        }
+        return summary;
+      });
+      setProtocolLoading(false);
     };
 
     const fetchFastSnapshot = async () => {
@@ -116,11 +138,10 @@ export function AnalyticsClient({
       }
     };
 
-    if (!initialProtocolVolume) {
-      void fetchFastSnapshot();
-    } else {
+    if (initialProtocolVolume) {
       saveVolume(initialProtocolVolume);
     }
+    void fetchFastSnapshot();
 
     let streamTimer: ReturnType<typeof setTimeout> | null = null;
     if (typeof EventSource !== "undefined") {

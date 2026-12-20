@@ -78,6 +78,12 @@ All OrdenFi contracts are compiled with Solidity `0.8.24` (`Cancun` EVM, 200 opt
 | **EURC** | ERC-20 | `0xbEf5f6d51CB62b58e6A8f77868681825C6fe21c1` | 6 |
 | **cirBTC** | ERC-20 | `0x171A4217b86A807A64eB94757Db6849fb4bDbAA0` | 8 |
 
+### Tokenized Equities & RWA Tokens (Arc Mainnet)
+
+OrdenFi supports **13 verified tokenized stock & RWA assets** on Arc Mainnet (`5042`) under the Swap **`Stocks`** tab (`CRCL`, `CRCLon`, `NVDA`, `TSLA`, `AAPL`, `SPY`, `SPCX`, `HIMS`, `GME`, `AMC`, `SNAP`, `ASTOCK`, `ASPAD`), routed through **`OrdenFiRouterV3`** across Uniswap V3/V4, KyberSwap, and LI.FI with self-hosted logos and EIP-2612 gasless `permit()` approvals on `USDC`/`EURC` inputs.
+
+See **[docs/TOKENIZED-EQUITIES.md](./docs/TOKENIZED-EQUITIES.md)** for the full verified contract table, per-engine liquidity matrix, routing architecture, and risk disclosures.
+
 ---
 
 ## Tech stack

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { ChainMark } from "@/components/brand/chain-mark";
 import { TokenMark } from "@/components/brand/token-mark";
+import { TokenDropdownPortal } from "@/components/ui/token-dropdown";
 import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
 import { CHAINS } from "@/lib/chains";
@@ -145,19 +146,12 @@ function BridgeTokenSelect({
   onChange: (token: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleOutside(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
+  const btnRef = useRef<HTMLButtonElement>(null);
 
   return (
-    <div className="relative w-34 shrink-0" ref={ref}>
+    <div className="relative w-34 shrink-0">
       <button
+        ref={btnRef}
         type="button"
         aria-label={ariaLabel}
         aria-expanded={open}
@@ -172,32 +166,16 @@ function BridgeTokenSelect({
         <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-full z-50 mt-1.5 max-h-60 w-44 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-2xl">
-          {options.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => {
-                onChange(t);
-                setOpen(false);
-              }}
-              className={cn(
-                "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors",
-                t === value
-                  ? "bg-accent/15 text-accent font-semibold"
-                  : "text-foreground hover:bg-muted",
-              )}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <TokenMark token={t} logoURI={logoMap?.[t.toUpperCase()]} size={16} />
-                <span className="truncate">{t}</span>
-              </span>
-              {t === value && <Check className="size-3.5 shrink-0 text-accent" />}
-            </button>
-          ))}
-        </div>
-      )}
+      <TokenDropdownPortal
+        open={open}
+        anchorEl={btnRef.current}
+        value={value}
+        tokens={options}
+        logoMap={logoMap}
+        align="right"
+        onSelect={onChange}
+        onClose={() => setOpen(false)}
+      />
     </div>
   );
 }

@@ -883,11 +883,17 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         setNeedsTokenApproval(true);
         throw new Error("Permit2 ERC-20 approval is required first. Click 'Approve' below.");
       }
+      const rawCode = isRecord(data) && typeof data.error === "string" ? data.error : "";
+      const friendlyByCode: Record<string, string> = {
+        insufficient_input_token_balance: `Insufficient ${tokenIn} balance in your connected wallet.`,
+        insufficient_native_gas_reserve: "Insufficient native USDC balance to cover Arc Mainnet gas fees (need at least 0.015 USDC reserve).",
+        permit2_allowance_insufficient_request_new_quote: "Permit2 allowance is insufficient or expired. Please request a fresh quote and try again.",
+        permit2_nonce_changed_request_new_quote: "Permit2 nonce changed. Requesting a fresh quote is required.",
+        quote_session_already_used: "This quote was already used. Please refresh the quote and try again.",
+      };
       const message = isRecord(data) && typeof data.detail === "string"
         ? data.detail
-        : isRecord(data) && typeof data.error === "string"
-          ? data.error
-          : "Mainnet transaction preparation failed. Request a fresh quote.";
+        : friendlyByCode[rawCode] || rawCode || "Mainnet transaction preparation failed. Request a fresh quote.";
       throw new Error(message);
     }
     if (
@@ -947,14 +953,26 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     };
     if (gasHex) txParams.gas = gasHex;
     const rawFee = txObj.maxFeePerGas || txObj.gasPrice;
+    const minSafeFee = (ARC_MIN_BASE_FEE_WEI * 125n) / 100n; // 25 Gwei safe floor
+    let resolvedMaxFee = minSafeFee;
     if (rawFee) {
       try {
-        txParams.maxFeePerGas = `0x${enforceArcMinBaseFee(BigInt(rawFee)).toString(16)}`;
+        const floored = enforceArcMinBaseFee(BigInt(rawFee));
+        resolvedMaxFee = floored > minSafeFee ? floored : minSafeFee;
       } catch {
-        txParams.maxFeePerGas = `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`;
+        resolvedMaxFee = minSafeFee;
       }
-    } else {
-      txParams.maxFeePerGas = `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`;
+    }
+    txParams.maxFeePerGas = `0x${resolvedMaxFee.toString(16)}`;
+    if (txObj.maxPriorityFeePerGas) {
+      try {
+        const prio = BigInt(txObj.maxPriorityFeePerGas);
+        if (prio > 0n && prio <= resolvedMaxFee) {
+          txParams.maxPriorityFeePerGas = `0x${prio.toString(16)}`;
+        }
+      } catch {
+        // Ignore malformed priority fee
+      }
     }
     if (!canUseQuote(activeQuote)) return;
 

@@ -3,6 +3,7 @@ import {
   decodeEventLog,
   defineChain,
   http,
+  isAddress,
   type Address,
   type Hash,
 } from "viem";
@@ -10,11 +11,6 @@ import {
 const ARC_MAINNET_CHAIN_ID = 5042;
 const ARC_MAINNET_RPC = "https://rpc.mainnet.arc.io";
 const UNIVERSAL_ROUTER = "0x8702463e73f74d0b6765aBceb314Ef07aCb92650".toLowerCase();
-const ALLOWED_TOKENS = new Set([
-  "0x3600000000000000000000000000000000000000",
-  "0xbef5f6d51cb62b58e6a8f77868681825c6fe21c1",
-  "0x171a4217b86a807a64eb94757db6849fb4bdbAA0".toLowerCase(),
-]);
 
 const TRANSFER_ABI = [{
   type: "event",
@@ -51,7 +47,7 @@ export async function verifyArcMainnetSwapReceipt(params: {
   const tokenIn = params.tokenIn.toLowerCase();
   const tokenOut = params.tokenOut.toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(account)) fail("invalid wallet address");
-  if (!ALLOWED_TOKENS.has(tokenIn) || !ALLOWED_TOKENS.has(tokenOut) || tokenIn === tokenOut) fail("token pair is not allowlisted");
+  if (!isAddress(tokenIn) || !isAddress(tokenOut) || tokenIn === tokenOut) fail("token pair is invalid");
   if (params.amountIn <= 0n || params.minimumAmountOut <= 0n) fail("invalid expected transfer amounts");
 
   const transaction = await publicClient.getTransaction({ hash: params.hash });

@@ -61,10 +61,7 @@ function normalizeAddress(value: string, label: string): Address {
 }
 
 function assertAllowedToken(value: string): Address {
-  const token = normalizeAddress(value, "token address");
-  const allowed = Object.values(ARC_MAINNET_SWAP_TOKENS).some((address) => address.toLowerCase() === token.toLowerCase());
-  if (!allowed) fail("token is not in the Arc Mainnet allowlist");
-  return token;
+  return normalizeAddress(value, "token address");
 }
 
 function assertAmount(amount: bigint): void {

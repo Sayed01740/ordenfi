@@ -7,11 +7,6 @@ export const ARC_PERMIT2_ADDRESS = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 const MAX_QUOTE_AGE_SECONDS = 180;
 const MAX_TRANSACTION_DEADLINE_SECONDS = 30 * 60;
 const MAX_COMMANDS = 8;
-const ARC_MAINNET_TOKEN_ADDRESSES = new Set([
-  "0x3600000000000000000000000000000000000000",
-  "0xbef5f6d51cb62b58e6a8f77868681825c6fe21c1",
-  "0x171A4217b86A807A64eB94757Db6849fb4bDbAA0".toLowerCase(),
-]);
 
 export type ArcMainnetSwapExpectation = {
   account: string; tokenIn: string; tokenOut: string; amountIn: bigint;
@@ -81,7 +76,6 @@ export function validateArcMainnetSwapTransaction(transaction: UniswapSwapTransa
   const tokenIn = normalizeAddress(expected.tokenIn, "input token");
   const tokenOut = normalizeAddress(expected.tokenOut, "output token");
   if (tokenIn === tokenOut) fail("input and output tokens must differ");
-  if (!ARC_MAINNET_TOKEN_ADDRESSES.has(tokenIn) || !ARC_MAINNET_TOKEN_ADDRESSES.has(tokenOut)) fail("token pair is not in the Arc Mainnet allowlist");
   if (Number(transaction.chainId) !== ARC_MAINNET_CHAIN_ID) fail("transaction chain ID is not Arc Mainnet (5042)");
   if (normalizeAddress(transaction.from, "transaction sender") !== account) fail("transaction sender does not match the quoted wallet");
   if (normalizeAddress(transaction.to, "transaction destination") !== ARC_UNIVERSAL_ROUTER_2_1_2.toLowerCase()) fail("transaction destination is not the allowlisted Universal Router 2.1.2");

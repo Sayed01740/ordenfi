@@ -64,7 +64,18 @@ export async function buildSafeApproveTxParams(params: {
     gas,
   };
   if (params.isArcChain) {
-    tx.maxFeePerGas = `0x${ARC_MIN_BASE_FEE_WEI.toString(16)}`;
+    let minArcFee = (ARC_MIN_BASE_FEE_WEI * 125n) / 100n; // 25 Gwei floor (above 20 Gwei baseFee)
+    try {
+      const rawGasPrice = await params.provider.request({ method: "eth_gasPrice" });
+      if (typeof rawGasPrice === "string" && rawGasPrice.startsWith("0x")) {
+        const gp = (BigInt(rawGasPrice) * 120n) / 100n;
+        if (gp > minArcFee) minArcFee = gp;
+      }
+    } catch {
+      // Keep 25 Gwei safe floor if eth_gasPrice fails
+    }
+    tx.maxFeePerGas = `0x${minArcFee.toString(16)}`;
+    tx.maxPriorityFeePerGas = `0x${(2_000_000_000n).toString(16)}`; // 2 Gwei tip
   }
   return tx;
 }

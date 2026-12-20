@@ -35,6 +35,66 @@ export async function GET(req: NextRequest) {
         { status: res.status >= 400 ? res.status : 502 },
       );
     }
+
+    // Best-effort logo enrichment for Arc Mainnet (5042) tokens missing logoURI
+    const tokensMap = (data.tokens && typeof data.tokens === "object"
+      ? (data.tokens as Record<string, Array<Record<string, unknown>>>)
+      : null);
+    const arcTokens = tokensMap?.["5042"];
+    if (Array.isArray(arcTokens) && arcTokens.length > 0) {
+      const missingAddrs = arcTokens
+        .filter(
+          (t) =>
+            !t.logoURI &&
+            typeof t.address === "string" &&
+            /^0x[a-fA-F0-9]{40}$/.test(t.address) &&
+            t.address !== "0x0000000000000000000000000000000000000000",
+        )
+        .map((t) => String(t.address).toLowerCase());
+
+      if (missingAddrs.length > 0) {
+        const logoByAddr = new Map<string, string>();
+        const chunks: string[][] = [];
+        for (let i = 0; i < missingAddrs.length; i += 30) {
+          chunks.push(missingAddrs.slice(i, i + 30));
+        }
+        await Promise.all(
+          chunks.map(async (chunk) => {
+            try {
+              const gtRes = await fetch(
+                `https://api.geckoterminal.com/api/v2/networks/arc/tokens/multi/${chunk.join(",")}`,
+                {
+                  headers: { Accept: "application/json" },
+                  signal: AbortSignal.timeout(3_000),
+                },
+              );
+              if (!gtRes.ok) return;
+              const gtJson = (await gtRes.json().catch(() => null)) as {
+                data?: Array<{ attributes?: { address?: string; image_url?: string | null } }>;
+              } | null;
+              for (const item of gtJson?.data ?? []) {
+                const addr = item.attributes?.address?.toLowerCase();
+                const img = item.attributes?.image_url;
+                if (addr && img && !img.includes("missing.png")) {
+                  logoByAddr.set(addr, img);
+                }
+              }
+            } catch {
+              // Non-blocking enrichment; ignore timeout/network errors
+            }
+          }),
+        );
+        if (logoByAddr.size > 0) {
+          for (const t of arcTokens) {
+            if (!t.logoURI && typeof t.address === "string") {
+              const img = logoByAddr.get(t.address.toLowerCase());
+              if (img) t.logoURI = img;
+            }
+          }
+        }
+      }
+    }
+
     return NextResponse.json(data, {
       headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
     });

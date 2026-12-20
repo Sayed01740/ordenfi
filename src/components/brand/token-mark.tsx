@@ -99,7 +99,8 @@ function FallbackTokenSvg({ symbol, size }: { symbol: string; size: number }) {
 }
 
 function normalizeTokenMark(token: string): SupportedTokenMark | null {
-  switch (token.trim().toUpperCase()) {
+  const upper = token.trim().toUpperCase();
+  switch (upper) {
     case "EURC":
       return "EURC";
     case "CIRBTC":
@@ -114,6 +115,11 @@ function normalizeTokenMark(token: string): SupportedTokenMark | null {
     case "USDC":
       return "USDC";
     default:
+      if (upper.endsWith("CIRBTC")) return "cirBTC";
+      if (upper.endsWith("WETH")) return "wETH";
+      if (upper.endsWith("USDC") || upper === "GTUSDCP") return "USDC";
+      if (upper.endsWith("EURC") || upper === "GTEURCP") return "EURC";
+      if (upper.endsWith("USDT")) return "USDT";
       return null;
   }
 }

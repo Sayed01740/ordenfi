@@ -156,14 +156,20 @@ export async function GET(req: NextRequest) {
         }),
       );
 
-      // Merge whitelisted KyberSwap Arc tokens (e.g. ASPAD, CRCL, ASTOCK) best-effort
+      // Merge whitelisted KyberSwap Arc tokens & logos (pages 1-2, best-effort)
       try {
-        const kyRes = await fetch(
-          "https://ks-setting.kyberswap.com/api/v1/tokens?chainIds=5042&page=1&pageSize=100",
-          { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(3_000) },
+        const kyPages = await Promise.all(
+          [1, 2].map((page) =>
+            fetch(
+              `https://ks-setting.kyberswap.com/api/v1/tokens?chainIds=5042&page=${page}&pageSize=100`,
+              { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(3_000) },
+            )
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null),
+          ),
         );
-        if (kyRes.ok) {
-          const kyJson = (await kyRes.json().catch(() => null)) as {
+        for (const kyRaw of kyPages) {
+          const kyJson = kyRaw as {
             data?: {
               tokens?: Array<{
                 address?: string;
@@ -176,7 +182,7 @@ export async function GET(req: NextRequest) {
             };
           } | null;
           for (const kt of kyJson?.data?.tokens ?? []) {
-            if (!kt.isWhitelisted || !kt.address || !kt.symbol || typeof kt.decimals !== "number") continue;
+            if (!kt.address || !kt.symbol || typeof kt.decimals !== "number") continue;
             const lower = kt.address.toLowerCase();
             if (knownAddrs.has(lower)) {
               if (kt.logoURI) {
@@ -187,6 +193,7 @@ export async function GET(req: NextRequest) {
               }
               continue;
             }
+            if (!kt.isWhitelisted) continue;
             knownAddrs.add(lower);
             arcTokens.push({
               chainId: 5042,

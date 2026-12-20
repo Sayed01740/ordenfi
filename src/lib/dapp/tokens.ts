@@ -88,7 +88,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#00D395",
     category: "stock",
-    logoURI: "https://storage.googleapis.com/ks-setting-1d682dca/247b9047-7b4b-4d49-a76b-222cca81da221789554277062.jpg",
+    logoURI: "/tokens/crcl.jpg",
   },
   ASTOCK: {
     symbol: "ASTOCK",
@@ -97,7 +97,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#6366F1",
     category: "stock",
-    logoURI: "https://storage.googleapis.com/ks-setting-1d682dca/39fe8e2d-5219-4a95-828b-702f8bfe938a1790137134871.jpg",
+    logoURI: "/tokens/astock.jpg",
   },
   ASPAD: {
     symbol: "ASPAD",
@@ -106,7 +106,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#8B5CF6",
     category: "stock",
-    logoURI: "https://storage.googleapis.com/ks-setting-1d682dca/32c69224-2192-4afc-8d00-c6ffbc0de0991789704806729.jpg",
+    logoURI: "/tokens/aspad.jpg",
   },
   NVDA: {
     symbol: "NVDA",
@@ -115,6 +115,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#76B900",
     category: "stock",
+    logoURI: "/tokens/nvda.png",
   },
   TSLA: {
     symbol: "TSLA",
@@ -123,6 +124,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#E31937",
     category: "stock",
+    logoURI: "/tokens/tsla.png",
   },
   AAPL: {
     symbol: "AAPL",
@@ -131,6 +133,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#A2AAAD",
     category: "stock",
+    logoURI: "/tokens/aapl.png",
   },
   SPY: {
     symbol: "SPY",
@@ -139,6 +142,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#16A34A",
     category: "stock",
+    logoURI: "/tokens/spy.png",
   },
   SPCX: {
     symbol: "SPCX",
@@ -147,6 +151,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#0EA5E9",
     category: "stock",
+    logoURI: "/tokens/spcx.png",
   },
   CRCLon: {
     symbol: "CRCLon",
@@ -155,6 +160,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#14B8A6",
     category: "stock",
+    logoURI: "/tokens/crcl.jpg",
   },
   HIMS: {
     symbol: "HIMS",
@@ -163,6 +169,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#D97706",
     category: "stock",
+    logoURI: "/tokens/hims.png",
   },
   GME: {
     symbol: "GME",
@@ -171,6 +178,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#EF4444",
     category: "stock",
+    logoURI: "/tokens/gme.png",
   },
   AMC: {
     symbol: "AMC",
@@ -179,6 +187,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#DC2626",
     category: "stock",
+    logoURI: "/tokens/amc.png",
   },
   SNAP: {
     symbol: "SNAP",
@@ -187,6 +196,7 @@ export const ARC_MAINNET_TOKENS: Record<string, ArcToken> = {
     decimals: 18,
     accent: "#FACC15",
     category: "stock",
+    logoURI: "/tokens/snap.png",
   },
   // Official Arc Mainnet contracts from https://docs.arc.io/arc/references/contract-addresses
 };

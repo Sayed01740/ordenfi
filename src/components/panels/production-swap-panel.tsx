@@ -220,11 +220,11 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
 
   const lifiLogoMap = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const tok of Object.values(activeTokens)) {
-      if (tok.logoURI) map[tok.symbol.toUpperCase()] = tok.logoURI;
-    }
     for (const t of lifiTokens) {
       if (t.logoURI) map[t.symbol.toUpperCase()] = t.logoURI;
+    }
+    for (const tok of Object.values(activeTokens)) {
+      if (tok.logoURI) map[tok.symbol.toUpperCase()] = tok.logoURI;
     }
     return map;
   }, [activeTokens, lifiTokens]);

@@ -127,6 +127,7 @@ function normalizeTokenMark(token: string): SupportedTokenMark | null {
 function normalizeLogoUrl(raw?: string): string | null {
   if (!raw) return null;
   let u = raw.trim();
+  if (u.startsWith("/")) return u;
   if (u.startsWith("ttps://")) u = `h${u}`;
   if (/^https?:\/\//i.test(u)) return u;
   return null;

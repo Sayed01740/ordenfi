@@ -4,7 +4,11 @@ import { IS_ARC_MAINNET } from "@/lib/arc-chain";
 export const ORDENFI_ROUTER_V2_MAINNET =
   "0x0123735279dbF2E327B7ac1071fB470bd72e9CA5" as Address;
 
+export const ORDENFI_ROUTER_V3_MAINNET =
+  "0xa207bb7c8550311a5d255eb6f78207935f2e7523" as Address;
+
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as Address;
+const ZERO_BYTES32 = "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex;
 
 export const ORDENFI_ROUTER_ABI = [
   {
@@ -84,6 +88,42 @@ export const ORDENFI_ROUTER_ABI = [
   },
   {
     type: "function",
+    name: "executeSwapV3",
+    stateMutability: "payable",
+    inputs: [
+      {
+        name: "p",
+        type: "tuple",
+        components: [
+          { name: "target", type: "address" },
+          { name: "tokenIn", type: "address" },
+          { name: "amountIn", type: "uint256" },
+          { name: "tokenOut", type: "address" },
+          { name: "minAmountOut", type: "uint256" },
+          { name: "recipient", type: "address" },
+          { name: "partnerRecipient", type: "address" },
+          { name: "partnerFeeBps", type: "uint16" },
+          { name: "routeHash", type: "bytes32" },
+          { name: "swapCalldata", type: "bytes" },
+          { name: "tag", type: "string" },
+          {
+            name: "permit",
+            type: "tuple",
+            components: [
+              { name: "value", type: "uint256" },
+              { name: "deadline", type: "uint256" },
+              { name: "v", type: "uint8" },
+              { name: "r", type: "bytes32" },
+              { name: "s", type: "bytes32" },
+            ],
+          },
+        ],
+      },
+    ],
+    outputs: [{ name: "netOut", type: "uint256" }],
+  },
+  {
+    type: "function",
     name: "bridgeCCTP",
     stateMutability: "nonpayable",
     inputs: [
@@ -132,6 +172,17 @@ export function getOrdenFiRouterV2Address(
   const raw =
     process.env.NEXT_PUBLIC_ORDENFI_MAINNET_ROUTER_V2_ADDRESS ||
     ORDENFI_ROUTER_V2_MAINNET;
+  const trimmed = raw?.trim();
+  return trimmed && isAddress(trimmed) ? (trimmed as Address) : undefined;
+}
+
+export function getOrdenFiRouterV3Address(
+  isMainnet: boolean = IS_ARC_MAINNET,
+): Address | undefined {
+  if (!isMainnet) return undefined;
+  const raw =
+    process.env.NEXT_PUBLIC_ORDENFI_MAINNET_ROUTER_V3_ADDRESS ||
+    ORDENFI_ROUTER_V3_MAINNET;
   const trimmed = raw?.trim();
   return trimmed && isAddress(trimmed) ? (trimmed as Address) : undefined;
 }
@@ -229,6 +280,55 @@ export function encodeRouterExecuteSwapV2(params: {
         routeHash: params.routeHash ?? keccak256(toHex(tag)),
         swapCalldata: params.swapCalldata,
         tag,
+      },
+    ],
+  });
+}
+
+export function encodeRouterExecuteSwapV3(params: {
+  target: Address;
+  tokenIn: Address;
+  amountIn: bigint;
+  tokenOut: Address;
+  minAmountOut: bigint;
+  recipient?: Address;
+  partnerRecipient?: Address;
+  partnerFeeBps?: number;
+  routeHash?: Hex;
+  swapCalldata: Hex;
+  tag?: string;
+  permit?: {
+    value: bigint;
+    deadline: bigint;
+    v: number;
+    r: Hex;
+    s: Hex;
+  };
+}): Hex {
+  const tag = params.tag ?? "ordenfi.xyz:swap:v3";
+  return encodeFunctionData({
+    abi: ORDENFI_ROUTER_ABI,
+    functionName: "executeSwapV3",
+    args: [
+      {
+        target: params.target,
+        tokenIn: params.tokenIn,
+        amountIn: params.amountIn,
+        tokenOut: params.tokenOut,
+        minAmountOut: params.minAmountOut,
+        recipient: params.recipient ?? ZERO_ADDRESS,
+        partnerRecipient: params.partnerRecipient ?? ZERO_ADDRESS,
+        partnerFeeBps: params.partnerFeeBps ?? 0,
+        routeHash: params.routeHash ?? keccak256(toHex(tag)),
+        swapCalldata: params.swapCalldata,
+        tag,
+        permit: params.permit ?? {
+          value: 0n,
+          deadline: 0n,
+          v: 0,
+          r: ZERO_BYTES32,
+          s: ZERO_BYTES32,
+        },
       },
     ],
   });

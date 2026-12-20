@@ -113,9 +113,9 @@ export default adapter;
 
 ---
 
-## 3. Planned `OrdenFiRouterV2` Upgrade (Volume + Fees + Revenue + Partner Fees)
+## 3. `OrdenFiRouterV2` & `OrdenFiRouterV3` Upgrades (Volume + Fees + Revenue + Partner Fees)
 
-Once `OrdenFiRouterV2` (`contracts/src/OrdenFiRouterV2.sol`) is deployed on Arc Mainnet, `aggregators/ordenfi/index.ts` can read **both** `OrdenFiRouter` (`v1`) `OrdenFiAction` events and `OrdenFiRouterV2` `SwapExecutedV2` events in a single adapter:
+Both `OrdenFiRouterV2` (`0x0123735279dbF2E327B7ac1071fB470bd72e9CA5`) and `OrdenFiRouterV3` (`0xa207bb7c8550311a5d255eb6f78207935f2e7523`, adding Permit2 Universal Router routing and EIP-2612 `permit()`) are deployed and verified on Arc Mainnet (`5042`). `aggregators/ordenfi/index.ts` can read **both** `OrdenFiRouter` (`v1`) `OrdenFiAction` events and `OrdenFiRouterV2` / `OrdenFiRouterV3` `SwapExecutedV2` events in a single adapter:
 
 - **One-sided core-asset accounting:** Uses `tokenIn` when `tokenIn` is USDC/core asset, or `grossOut` (`tokenOut`) when `tokenOut` is USDC/core asset (capturing `EURC -> USDC` and `cirBTC -> USDC` swaps accurately).
 - **DefiLlama Fees & Revenue:**

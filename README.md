@@ -50,7 +50,8 @@ All OrdenFi contracts are compiled with Solidity `0.8.24` (`Cancun` EVM, 200 opt
 | Contract | Mainnet Address | Deployment Tx | Explorer |
 | :--- | :--- | :--- | :--- |
 | **OrdenFiRouter** | `0x11a77a75f468e57fa8c009f54764e389b4f3fe32` | [`0x6ad4ef...`](https://explorer.arc.io/tx/0x6ad4ef3fbfa9cf104514c3db41d665475b9f9f20e31729d82596a5d495b2d795) | [View on Explorer](https://explorer.arc.io/address/0x11a77a75f468e57fa8c009f54764e389b4f3fe32) |
-| **OrdenFiRouterV2** | `0x0123735279dbF2E327B7ac1071fB470bd72e9CA5` | `Deployed` | [View on Explorer](https://explorer.arc.io/address/0x0123735279dbF2E327B7ac1071fB470bd72e9CA5) |
+| **OrdenFiRouterV2** | `0x0123735279dbF2E327B7ac1071fB470bd72e9CA5` | `Deployed & Verified` | [View on Explorer](https://explorer.arc.io/address/0x0123735279dbF2E327B7ac1071fB470bd72e9CA5) |
+| **OrdenFiRouterV3** | `0xa207bb7c8550311a5d255eb6f78207935f2e7523` | [`0xbd7b66...`](https://explorer.arc.io/tx/0xbd7b66b22ba1998e8127f480fa2f4fec486dc4a7a2d96a972b591ab064fc3e1c) | [View on Explorer](https://explorer.arc.io/address/0xa207bb7c8550311a5d255eb6f78207935f2e7523) |
 | **OrdenFiRegistry** | `0x06B16942e9bcE49b38281704eDBeE4CAE28FD884` | [`0xb864ca...`](https://explorer.arc.io/tx/0xb864ca803b70a7de7be681d97506d6f35eb6c879f7e51a6c5d5c044163e212d4) | [View on Explorer](https://explorer.arc.io/address/0x06B16942e9bcE49b38281704eDBeE4CAE28FD884) |
 | **OrdenFiEscrow** | `0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F` | [`0x4f558f...`](https://explorer.arc.io/tx/0x4f558fa13e2e32e90b67337541dec037be7ce790ae23d23a72624d0eb0767159) | [View on Explorer](https://explorer.arc.io/address/0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F) |
 | **OrdenFiDisperse** | `0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0` | [`0xc52253...`](https://explorer.arc.io/tx/0xc52253a06511c969b54b440b9d1c8b04b6357a08acc3a45ff2217b842d5b6dc0) | [View on Explorer](https://explorer.arc.io/address/0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0) |

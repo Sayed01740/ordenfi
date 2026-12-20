@@ -8,7 +8,9 @@ import { estimateGasWithBuffer } from "@/lib/dapp/gas";
 import {
   ORDENFI_ROUTER_ABI,
   encodeRouterExecuteSwapV2,
+  encodeRouterExecuteSwapV3,
   getOrdenFiRouterV2Address,
+  getOrdenFiRouterV3Address,
 } from "@/lib/dapp/router";
 import { getInjectedProvider, requestAccounts, switchToChainId } from "@/sdk/wallet-adapter";
 import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
@@ -96,24 +98,27 @@ export async function runKyberSwapFlow(params: {
   });
 
   const kyberRouter = routeData.routerAddress as Address;
+  const v3Router = getOrdenFiRouterV3Address(true);
   const v2Router = getOrdenFiRouterV2Address(true);
-  let useV2Router = false;
-  if (v2Router) {
+  const candidateRouter = v3Router || v2Router;
+  const isV3Router = Boolean(v3Router && candidateRouter && v3Router.toLowerCase() === candidateRouter.toLowerCase());
+  let useRouter = false;
+  if (candidateRouter) {
     try {
       const allowlisted = await arcPublicClient(true).readContract({
-        address: v2Router,
+        address: candidateRouter,
         abi: ORDENFI_ROUTER_ABI,
         functionName: "allowedTargets",
         args: [kyberRouter],
       });
-      useV2Router = Boolean(allowlisted);
+      useRouter = Boolean(allowlisted);
     } catch {
-      useV2Router = false;
+      useRouter = false;
     }
   }
 
-  const buildSender = useV2Router && v2Router ? v2Router : sender;
-  const buildRecipient = useV2Router && v2Router ? v2Router : sender;
+  const buildSender = useRouter && candidateRouter ? candidateRouter : sender;
+  const buildRecipient = useRouter && candidateRouter ? candidateRouter : sender;
 
   say("Building KyberSwap transaction…");
   const buildRes = await fetch("/api/kyberswap/route", {
@@ -137,21 +142,32 @@ export async function runKyberSwapFlow(params: {
 
   const swapCalldata = buildJson.data.data as Hex;
   const targetRouter = (buildJson.data.routerAddress || kyberRouter) as Address;
-  const execTo = useV2Router && v2Router ? v2Router : targetRouter;
+  const execTo = useRouter && candidateRouter ? candidateRouter : targetRouter;
   const quotedOut = BigInt(buildJson.data.amountOut || routeData.routeSummary.amountOut || "0");
   const minOut = (quotedOut * BigInt(10_000 - params.slippageBps)) / 10_000n;
   const execData =
-    useV2Router && v2Router
-      ? encodeRouterExecuteSwapV2({
-          target: targetRouter,
-          tokenIn: params.tokenInAddress,
-          amountIn: amountUnits,
-          tokenOut: params.tokenOutAddress,
-          minAmountOut: minOut,
-          recipient: sender,
-          swapCalldata,
-          tag: "ordenfi.xyz:swap:kyberswap:v2",
-        })
+    useRouter && candidateRouter
+      ? isV3Router
+        ? encodeRouterExecuteSwapV3({
+            target: targetRouter,
+            tokenIn: params.tokenInAddress,
+            amountIn: amountUnits,
+            tokenOut: params.tokenOutAddress,
+            minAmountOut: minOut,
+            recipient: sender,
+            swapCalldata,
+            tag: "ordenfi.xyz:swap:kyberswap:v3",
+          })
+        : encodeRouterExecuteSwapV2({
+            target: targetRouter,
+            tokenIn: params.tokenInAddress,
+            amountIn: amountUnits,
+            tokenOut: params.tokenOutAddress,
+            minAmountOut: minOut,
+            recipient: sender,
+            swapCalldata,
+            tag: "ordenfi.xyz:swap:kyberswap:v2",
+          })
       : swapCalldata;
 
   const steps: TxStep[] = [];

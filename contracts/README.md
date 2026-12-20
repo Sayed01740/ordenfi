@@ -7,6 +7,9 @@ This folder contains **OrdenFi’s own Solidity** — separate from Circle USDC 
 | Contract | Purpose |
 |----------|---------|
 | `OrdenFiRegistry` | On-chain project identity + module/agent registrations |
+| `OrdenFiRouter` | V1 execution router for swaps, sends, and CCTP v2 bridges |
+| `OrdenFiRouterV2` | V2 router with `SwapExecutedV2` telemetry, protocol & partner fee splits |
+| `OrdenFiRouterV3` | V3 router (`0xa207bb7c8550311a5d255eb6f78207935f2e7523`) adding Permit2 Universal Router routing (Uniswap V2/V3/xStocks) and EIP-2612 `permit()` single-tx swaps |
 
 ## Prerequisites
 

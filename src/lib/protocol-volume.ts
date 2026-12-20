@@ -1,6 +1,11 @@
 import { createPublicClient, decodeEventLog, formatUnits, http, keccak256, toHex, type Address, type Hex } from "viem";
 import { arcMainnetChain } from "@/lib/arc-chain";
-import { ORDENFI_ROUTER_ABI, getOrdenFiRouterAddress, getOrdenFiRouterV2Address } from "@/lib/dapp/router";
+import {
+  ORDENFI_ROUTER_ABI,
+  getOrdenFiRouterAddress,
+  getOrdenFiRouterV2Address,
+  getOrdenFiRouterV3Address,
+} from "@/lib/dapp/router";
 import { getPrisma, isDbConfigured } from "@/lib/db";
 import { isD1TxStoreConfigured, listTransactionsFromD1 } from "@/lib/d1-tx-store";
 import { computeTxUsdVolume } from "@/lib/analytics-volume";
@@ -112,11 +117,15 @@ export function invalidateProtocolVolumeCache(): void {
 }
 
 function getTrackedRouterAddresses(primaryRouter: Address): Address[] {
-  const v2 = getOrdenFiRouterV2Address(true);
-  if (v2 && v2.toLowerCase() !== primaryRouter.toLowerCase()) {
-    return [primaryRouter, v2];
+  const out: Address[] = [primaryRouter];
+  const seen = new Set<string>([primaryRouter.toLowerCase()]);
+  for (const extra of [getOrdenFiRouterV2Address(true), getOrdenFiRouterV3Address(true)]) {
+    if (extra && !seen.has(extra.toLowerCase())) {
+      seen.add(extra.toLowerCase());
+      out.push(extra);
+    }
   }
-  return [primaryRouter];
+  return out;
 }
 
 interface VolumeCheckpoint {
@@ -901,11 +910,12 @@ export async function ingestArcTxHash(txHash: string): Promise<ProtocolVolumeSum
     const receipt = await client.getTransactionReceipt({ hash: txHash as Hex });
     const routerLower = routerAddress.toLowerCase();
     const routerV2Lower = getOrdenFiRouterV2Address(true)?.toLowerCase();
+    const routerV3Lower = getOrdenFiRouterV3Address(true)?.toLowerCase();
     const events: DecodedOrdenFiAction[] = [];
 
     for (const log of receipt.logs) {
       const logAddr = log.address.toLowerCase();
-      if (logAddr !== routerLower && logAddr !== routerV2Lower) continue;
+      if (logAddr !== routerLower && logAddr !== routerV2Lower && logAddr !== routerV3Lower) continue;
       try {
         const decoded = decodeEventLog({
           abi: ORDENFI_ROUTER_ABI,

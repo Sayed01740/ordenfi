@@ -240,8 +240,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       if (/^(USDC|EURC|USYC|USDT|DAI|EURCV|GTUSDCB)$/i.test(sym)) {
         map[sym] = "stablecoin";
       } else if (
-        /^(CRCL|ASTOCK|ASPAD|NVDA)$/i.test(sym) ||
-        /arc token|xstock|stock/i.test(t.name || "")
+        /^(CRCL|CRCLON|ASTOCK|ASPAD|NVDA|TSLA|AAPL|SPY|SPCX|HIMS|GME|AMC|SNAP)$/i.test(sym) ||
+        /arc token|ondo tokenized|xstock|stock/i.test(t.name || "")
       ) {
         map[sym] = "stock";
       } else {
@@ -554,8 +554,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       if (swapEngine === "lifi") {
         setNeedsTokenApproval(false);
         const arcChain = meta.isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
-        const inMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase());
-        const outMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase());
+        const inMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase()) || resolveBalanceToken(tokenIn);
+        const outMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase()) || resolveBalanceToken(tokenOut);
         const lq = await fetchLifiQuote({
           fromChain: arcChain,
           toChain: arcChain,
@@ -1148,8 +1148,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     try {
       if (swapEngine === "lifi") {
         const arcChain = meta.isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
-        const inMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase());
-        const outMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase());
+        const inMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase()) || resolveBalanceToken(tokenIn);
+        const outMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase()) || resolveBalanceToken(tokenOut);
         const tx = await runLifiBridgeOrSwapFlow({
           amount,
           fromChain: arcChain,

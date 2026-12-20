@@ -6,7 +6,7 @@
  */
 
 import type { ChainId } from "@/types";
-import { ARC_EXPLORER, IS_ARC_MAINNET } from "@/lib/arc-chain";
+import { IS_ARC_MAINNET } from "@/lib/arc-chain";
 
 export interface CctpChainConfig {
   chainId: number;
@@ -286,8 +286,8 @@ export const CCTP_CHAIN_CONFIG: Record<string, CctpChainConfig> = {
     circleBlockchain: null,
     domain: 19,
     usdc: "0x2B3370eE501B4a559b57D449569354196457D8Ab",
-    tokenMessenger: CCTP_V2_TOKEN_MESSENGER,
-    messageTransmitter: CCTP_V2_MSG_TRANSMITTER,
+    tokenMessenger: CCTP_V2_TOKEN_MESSENGER_TESTNET,
+    messageTransmitter: CCTP_V2_MSG_TRANSMITTER_TESTNET,
     confirmations: 1,
     rpcProxyKey: "hyperevm_testnet",
     explorerUrl: "https://app.hyperliquid-testnet.xyz/explorer",
@@ -310,8 +310,8 @@ export const CCTP_CHAIN_CONFIG: Record<string, CctpChainConfig> = {
     circleBlockchain: null,
     domain: 14,
     usdc: "0x66145f38cBAC35Ca6F1Dfb4914dF98F1614aeA88",
-    tokenMessenger: CCTP_V2_TOKEN_MESSENGER,
-    messageTransmitter: CCTP_V2_MSG_TRANSMITTER,
+    tokenMessenger: CCTP_V2_TOKEN_MESSENGER_TESTNET,
+    messageTransmitter: CCTP_V2_MSG_TRANSMITTER_TESTNET,
     confirmations: 65,
     rpcProxyKey: "worldchain_testnet",
     explorerUrl: "https://sepolia.worldscan.org",

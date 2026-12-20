@@ -53,8 +53,8 @@ export async function POST(req: Request) {
   const body = bodyResult.value;
   const wallet = String(body.address || "").trim();
   const amount = String(body.amount || "").trim();
-  const tokenIn = String(body.tokenIn || "") as TokenSymbol;
-  const tokenOut = String(body.tokenOut || "") as TokenSymbol;
+  const tokenIn = String(body.tokenIn || "").trim();
+  const tokenOut = String(body.tokenOut || "").trim();
   const chainId = Number(body.chainId);
   const slippageBps = Number(body.slippageBps ?? 100);
 
@@ -64,16 +64,34 @@ export async function POST(req: Request) {
   if (chainId !== ARC_MAINNET_CHAIN_ID) {
     return NextResponse.json({ error: "unsupported_swap_chain" }, { status: 400 });
   }
-  const supportedSymbols = Object.keys(TOKENS) as TokenSymbol[];
-  if (!supportedSymbols.includes(tokenIn) || !supportedSymbols.includes(tokenOut) || tokenIn === tokenOut) {
+  if (!tokenIn || !tokenOut || tokenIn.toUpperCase() === tokenOut.toUpperCase()) {
     return NextResponse.json({ error: "unsupported_swap_pair" }, { status: 400 });
   }
   if (!Number.isInteger(slippageBps) || slippageBps < 10 || slippageBps > 500) {
     return NextResponse.json({ error: "invalid_slippage" }, { status: 400 });
   }
 
-  const tokenInMeta = TOKENS[tokenIn];
-  const tokenOutMeta = TOKENS[tokenOut];
+  const resolveQuoteToken = (
+    symbol: string,
+    rawAddress: unknown,
+    rawDecimals: unknown,
+  ): { address: string; decimals: number } | null => {
+    if (symbol in TOKENS) {
+      return TOKENS[symbol as TokenSymbol];
+    }
+    const addr = typeof rawAddress === "string" ? rawAddress.trim() : "";
+    const dec = Number(rawDecimals);
+    if (isAddress(addr) && Number.isInteger(dec) && dec >= 0 && dec <= 18) {
+      return { address: addr, decimals: dec };
+    }
+    return null;
+  };
+
+  const tokenInMeta = resolveQuoteToken(tokenIn, body.tokenInAddress, body.tokenInDecimals);
+  const tokenOutMeta = resolveQuoteToken(tokenOut, body.tokenOutAddress, body.tokenOutDecimals);
+  if (!tokenInMeta || !tokenOutMeta || tokenInMeta.address.toLowerCase() === tokenOutMeta.address.toLowerCase()) {
+    return NextResponse.json({ error: "unsupported_swap_pair" }, { status: 400 });
+  }
   if (!validAmount(amount, tokenInMeta.decimals)) {
     return NextResponse.json({ error: "invalid_amount" }, { status: 400 });
   }

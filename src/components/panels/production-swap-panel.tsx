@@ -216,7 +216,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   const setActiveSwapDraft = usePilotStore((s) => s.setActiveSwapDraft);
 
   useEffect(() => {
-    if (swapEngine !== "lifi") return;
+    if (!meta.isMainnet && swapEngine !== "lifi") return;
     let active = true;
     void fetchLifiTokensForChains([effectiveChainId]).then((map) => {
       const list = map[effectiveChainId];
@@ -227,7 +227,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     return () => {
       active = false;
     };
-  }, [swapEngine, effectiveChainId]);
+  }, [meta.isMainnet, swapEngine, effectiveChainId]);
 
   const lifiLogoMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -238,17 +238,23 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   }, [lifiTokens]);
 
   const availableSwapTokens = useMemo(() => {
-    if (swapEngine !== "lifi" || lifiTokens.length === 0) return ARC_SWAP_TOKENS as string[];
+    if ((!meta.isMainnet && swapEngine !== "lifi") || lifiTokens.length === 0) {
+      return ARC_SWAP_TOKENS as string[];
+    }
     const seen = new Set<string>();
-    return lifiTokens
-      .map((t) => t.symbol)
-      .filter((s) => {
-        const k = s.toUpperCase();
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      });
-  }, [swapEngine, lifiTokens]);
+    const out: string[] = [];
+    for (const base of ARC_SWAP_TOKENS) {
+      seen.add(base.toUpperCase());
+      out.push(base);
+    }
+    for (const t of lifiTokens) {
+      const k = t.symbol.toUpperCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(t.symbol);
+    }
+    return out;
+  }, [meta.isMainnet, swapEngine, lifiTokens]);
 
   useEffect(() => {
     setActiveSwapDraft({ amount, tokenIn, tokenOut });
@@ -399,6 +405,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   }
 
   async function fetchMainnetQuotePayload(accountAddress: string): Promise<SwapQuote> {
+    const inMeta = resolveBalanceToken(tokenIn);
+    const outMeta = resolveBalanceToken(tokenOut);
     const response = await fetch("/api/uniswap/quote", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -407,6 +415,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         amount,
         tokenIn,
         tokenOut,
+        ...(inMeta ? { tokenInAddress: inMeta.address, tokenInDecimals: inMeta.decimals } : {}),
+        ...(outMeta ? { tokenOutAddress: outMeta.address, tokenOutDecimals: outMeta.decimals } : {}),
         chainId: 5042,
         slippageBps,
       }),
@@ -436,7 +446,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   async function checkPermit2Allowance(accountAddress: string): Promise<boolean> {
     if (!meta.isMainnet || tokenIn === "USDC") return false;
     try {
-      const tokenMeta = getToken(tokenIn, true);
+      const tokenMeta = resolveBalanceToken(tokenIn) || getToken(tokenIn, true);
       const requiredUnits = parseUnits(amount.trim(), tokenMeta.decimals);
       const current = await readAllowance(
         tokenMeta.address,
@@ -754,7 +764,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     if (needsTokenApproval && tokenIn !== "USDC") {
       setFlowStep("approving");
       setNotice(`Step 1/3: Approve ${tokenIn} for Permit2 in your wallet…`);
-      const tokenMeta = getToken(tokenIn, true);
+      const tokenMeta = resolveBalanceToken(tokenIn) || getToken(tokenIn, true);
       const requiredUnits = parseUnits(amount.trim(), tokenMeta.decimals);
       const approveAmount =
         approvalMode === "unlimited"
@@ -1152,14 +1162,18 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               disabled={quoteBusy || swapBusy}
               onClick={() => {
                 setSwapEngine("native");
-                const nextIn = ARC_SWAP_TOKENS.includes(tokenIn as ArcSwapToken) ? tokenIn : "USDC";
-                const nextOut = ARC_SWAP_TOKENS.includes(tokenOut as ArcSwapToken) ? tokenOut : "EURC";
-                if (nextIn === nextOut) {
-                  setTokenIn("USDC");
-                  setTokenOut(nextIn === "USDC" ? "EURC" : "USDC");
-                } else {
-                  setTokenIn(nextIn);
-                  setTokenOut(nextOut);
+                if (!meta.isMainnet) {
+                  const nextIn = ARC_SWAP_TOKENS.includes(tokenIn as ArcSwapToken) ? tokenIn : "USDC";
+                  const nextOut = ARC_SWAP_TOKENS.includes(tokenOut as ArcSwapToken) ? tokenOut : "EURC";
+                  if (nextIn === nextOut) {
+                    setTokenIn("USDC");
+                    setTokenOut(nextIn === "USDC" ? "EURC" : "USDC");
+                  } else {
+                    setTokenIn(nextIn);
+                    setTokenOut(nextOut);
+                  }
+                } else if (tokenIn === tokenOut) {
+                  setTokenOut(tokenIn === "USDC" ? "EURC" : "USDC");
                 }
                 setQuote(null);
                 setPrepared(null);
@@ -1181,14 +1195,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 disabled={quoteBusy || swapBusy}
                 onClick={() => {
                   setSwapEngine("kyberswap");
-                  const nextIn = ARC_SWAP_TOKENS.includes(tokenIn as ArcSwapToken) ? tokenIn : "USDC";
-                  const nextOut = ARC_SWAP_TOKENS.includes(tokenOut as ArcSwapToken) ? tokenOut : "EURC";
-                  if (nextIn === nextOut) {
-                    setTokenIn("USDC");
-                    setTokenOut(nextIn === "USDC" ? "EURC" : "USDC");
-                  } else {
-                    setTokenIn(nextIn);
-                    setTokenOut(nextOut);
+                  if (tokenIn === tokenOut) {
+                    setTokenOut(tokenIn === "USDC" ? "EURC" : "USDC");
                   }
                   setQuote(null);
                   setPrepared(null);
@@ -1261,7 +1269,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               <TokenPicker
                 token={tokenIn}
                 tokens={availableSwapTokens}
-                logoMap={swapEngine === "lifi" ? lifiLogoMap : undefined}
+                logoMap={lifiTokens.length > 0 ? lifiLogoMap : undefined}
                 disabled={quoteBusy || swapBusy}
                 onChange={(t) => {
                   if (t === tokenOut) setTokenOut(tokenIn);
@@ -1316,7 +1324,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
               <TokenPicker
                 token={tokenOut}
                 tokens={availableSwapTokens}
-                logoMap={swapEngine === "lifi" ? lifiLogoMap : undefined}
+                logoMap={lifiTokens.length > 0 ? lifiLogoMap : undefined}
                 disabled={quoteBusy || swapBusy}
                 onChange={(t) => {
                   if (t === tokenIn) setTokenIn(tokenOut);

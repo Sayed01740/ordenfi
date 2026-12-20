@@ -55,19 +55,19 @@ export interface DecodedOrdenFiAction {
 }
 
 /**
- * Verified Arc Mainnet OrdenFiRouter checkpoint at block 36,123,424.
+ * Verified Arc Mainnet OrdenFiRouter checkpoint at block 37,323,447.
  * Used as the initial floor; live progress is persisted in PostgreSQL
  * (ProtocolVolumeCheckpoint) so Vercel cold starts never reset behind.
  */
 export const ARC_MAINNET_ROUTER_BASELINE = {
-  blockNumber: 36_123_424,
-  totalUsdc: 457.334486,
-  sendUsdc: 187.851,
-  bridgeUsdc: 150.343486,
-  swapUsdc: 119.14,
+  blockNumber: 37_323_447,
+  totalUsdc: 528.271693,
+  sendUsdc: 219.734729,
+  bridgeUsdc: 150.396964,
+  swapUsdc: 158.14,
   agentUsdc: 0,
-  totalEvents: 56,
-  usdcEvents: 35,
+  totalEvents: 79,
+  usdcEvents: 49,
 } as const;
 
 const CACHE_TTL_MS = 15_000;

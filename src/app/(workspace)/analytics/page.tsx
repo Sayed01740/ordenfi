@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { getArcMainnetProtocolVolume } from "@/lib/protocol-volume";
 import { AnalyticsClient } from "@/components/analytics/analytics-client";
 
-export const revalidate = 10;
+export const dynamic = "force-dynamic";
 
 const getCachedProtocolVolume = unstable_cache(
   async () => getArcMainnetProtocolVolume({ fast: true }).catch(() => null),

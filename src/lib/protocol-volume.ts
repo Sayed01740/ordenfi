@@ -24,6 +24,25 @@ const ORDENFI_ACTION_EVENT = {
   ],
 } as const;
 
+const SWAP_EXECUTED_V2_EVENT = {
+  type: "event",
+  name: "SwapExecutedV2",
+  anonymous: false,
+  inputs: [
+    { name: "payer", type: "address", indexed: true },
+    { name: "recipient", type: "address", indexed: true },
+    { name: "tokenOut", type: "address", indexed: true },
+    { name: "tokenIn", type: "address", indexed: false },
+    { name: "amountIn", type: "uint256", indexed: false },
+    { name: "grossOut", type: "uint256", indexed: false },
+    { name: "netOut", type: "uint256", indexed: false },
+    { name: "protocolFee", type: "uint256", indexed: false },
+    { name: "partnerRecipient", type: "address", indexed: false },
+    { name: "partnerFee", type: "uint256", indexed: false },
+    { name: "routeHash", type: "bytes32", indexed: false },
+  ],
+} as const;
+
 const NATIVE_USDC_ADDRESS = "0x0000000000000000000000000000000000000000";
 const ERC20_USDC_ADDRESS = "0x3600000000000000000000000000000000000000";
 
@@ -53,6 +72,8 @@ export interface DecodedOrdenFiAction {
   actionType: string;
   tokenIn: string;
   amountIn: bigint;
+  tokenOut?: string;
+  grossOut?: bigint;
   tag: string;
   blockNumber?: number;
   txHash?: string;
@@ -210,7 +231,7 @@ async function persistProtocolEvents(routerAddress: Address, events: DecodedOrde
       if (!ev.txHash || typeof ev.logIndex !== "number" || typeof ev.blockNumber !== "number") continue;
       if (ev.blockNumber <= ARC_MAINNET_ROUTER_BASELINE.blockNumber) continue;
 
-      const usdc = parseUsdcAmountForToken(ev.tokenIn, ev.amountIn);
+      const usdc = resolveEventUsdcAmount(ev);
       const amountUsdc = usdc !== null && Number.isFinite(usdc) ? roundUsdc(usdc) : null;
       const category = classifyActionCategory(ev.actionType, ev.tag);
       const txLower = ev.txHash.toLowerCase();
@@ -220,7 +241,9 @@ async function persistProtocolEvents(routerAddress: Address, events: DecodedOrde
         `INSERT INTO "ProtocolEvent" (
           "id", "routerAddress", "chainId", "blockNumber", "txHash", "logIndex", "actionType", "tokenIn", "amountUsdc", "category", "tag"
         ) VALUES ($1, $2, 5042, $3, $4, $5, $6, $7, $8, $9, $10)
-        ON CONFLICT ("txHash", "logIndex") DO NOTHING`,
+        ON CONFLICT ("txHash", "logIndex") DO UPDATE
+          SET "amountUsdc" = EXCLUDED."amountUsdc"
+          WHERE "ProtocolEvent"."amountUsdc" IS NULL AND EXCLUDED."amountUsdc" IS NOT NULL`,
         id,
         routerLower,
         ev.blockNumber,
@@ -423,6 +446,16 @@ function parseUsdcAmountForToken(tokenIn: string, amountIn: bigint): number | nu
   return null;
 }
 
+function resolveEventUsdcAmount(ev: DecodedOrdenFiAction): number | null {
+  const inUsdc = parseUsdcAmountForToken(ev.tokenIn, ev.amountIn);
+  if (inUsdc !== null && Number.isFinite(inUsdc)) return inUsdc;
+  if (ev.tokenOut && typeof ev.grossOut === "bigint") {
+    const outUsdc = parseUsdcAmountForToken(ev.tokenOut, ev.grossOut);
+    if (outUsdc !== null && Number.isFinite(outUsdc)) return outUsdc;
+  }
+  return null;
+}
+
 export function aggregateOrdenFiActions(
   events: DecodedOrdenFiAction[],
   seed?: {
@@ -445,7 +478,7 @@ export function aggregateOrdenFiActions(
 
   for (const ev of events) {
     totalEvents += 1;
-    const usdc = parseUsdcAmountForToken(ev.tokenIn, ev.amountIn);
+    const usdc = resolveEventUsdcAmount(ev);
     if (usdc === null || !Number.isFinite(usdc)) continue;
 
     usdcEvents += 1;
@@ -543,7 +576,27 @@ async function fetchLogsForSingleAddress(
           });
         }
       } catch {
-        // Non-OrdenFiAction event (e.g. OwnershipTransferred, TargetAllowlistUpdated)
+        try {
+          const decodedV2 = decodeEventLog({
+            abi: [SWAP_EXECUTED_V2_EVENT],
+            topics: item.topics as [Hex, ...Hex[]],
+            data: item.data as Hex,
+          });
+          if (decodedV2.eventName === "SwapExecutedV2") {
+            const args = decodedV2.args as { tokenOut: Address; grossOut: bigint };
+            const tx = (item.tx_hash || item.transaction_hash || "").toLowerCase();
+            if (tx) {
+              for (const ev of events) {
+                if (ev.txHash?.toLowerCase() === tx) {
+                  ev.tokenOut = args.tokenOut;
+                  ev.grossOut = args.grossOut;
+                }
+              }
+            }
+          }
+        } catch {
+          // Non-OrdenFi event
+        }
       }
     }
 
@@ -670,6 +723,40 @@ async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<Protocol
               txHash: log.transactionHash,
               logIndex: Number(log.logIndex),
             });
+          }
+        }
+      }
+      // Enrich non-USDC-input V2/V3 swaps (e.g. EURC -> USDC, Stock -> USDC) using SwapExecutedV2.grossOut
+      const v2v3Addresses = [getOrdenFiRouterV2Address(true), getOrdenFiRouterV3Address(true)].filter(
+        (a): a is Address => Boolean(a),
+      );
+      if (v2v3Addresses.length > 0 && events.length > 0) {
+        const swapOutByTx = new Map<string, { tokenOut: string; grossOut: bigint }>();
+        const swapLogs = await Promise.all(
+          batch.map(([from, to]) =>
+            client
+              .getLogs({
+                address: v2v3Addresses,
+                event: SWAP_EXECUTED_V2_EVENT,
+                fromBlock: BigInt(from),
+                toBlock: BigInt(to),
+              })
+              .catch(() => []),
+          ),
+        );
+        for (const slGroup of swapLogs) {
+          for (const sl of slGroup) {
+            const tx = sl.transactionHash?.toLowerCase();
+            if (tx && sl.args.tokenOut && typeof sl.args.grossOut === "bigint") {
+              swapOutByTx.set(tx, { tokenOut: sl.args.tokenOut, grossOut: sl.args.grossOut });
+            }
+          }
+        }
+        for (const ev of events) {
+          const match = ev.txHash ? swapOutByTx.get(ev.txHash.toLowerCase()) : undefined;
+          if (match) {
+            ev.tokenOut = match.tokenOut;
+            ev.grossOut = match.grossOut;
           }
         }
       }
@@ -912,6 +999,7 @@ export async function ingestArcTxHash(txHash: string): Promise<ProtocolVolumeSum
     const routerV2Lower = getOrdenFiRouterV2Address(true)?.toLowerCase();
     const routerV3Lower = getOrdenFiRouterV3Address(true)?.toLowerCase();
     const events: DecodedOrdenFiAction[] = [];
+    let swapOut: { tokenOut: string; grossOut: bigint } | null = null;
 
     for (const log of receipt.logs) {
       const logAddr = log.address.toLowerCase();
@@ -940,7 +1028,29 @@ export async function ingestArcTxHash(txHash: string): Promise<ProtocolVolumeSum
           });
         }
       } catch {
-        // Ignore non-OrdenFiAction logs
+        // Check SwapExecutedV2 below
+      }
+      if (!swapOut) {
+        try {
+          const decodedV2 = decodeEventLog({
+            abi: [SWAP_EXECUTED_V2_EVENT],
+            topics: log.topics as [Hex, ...Hex[]],
+            data: log.data,
+          });
+          if (decodedV2.eventName === "SwapExecutedV2") {
+            const args = decodedV2.args as { tokenOut: Address; grossOut: bigint };
+            swapOut = { tokenOut: args.tokenOut, grossOut: args.grossOut };
+          }
+        } catch {
+          // Ignore unrelated log
+        }
+      }
+    }
+
+    if (swapOut) {
+      for (const ev of events) {
+        ev.tokenOut = swapOut.tokenOut;
+        ev.grossOut = swapOut.grossOut;
       }
     }
 

@@ -15,9 +15,7 @@ export async function GET(req: Request) {
     if (!summary) {
       return NextResponse.json({ configured: false, data: null }, { status: 200 });
     }
-    const headers = fast
-      ? { "Cache-Control": "public, s-maxage=10, stale-while-revalidate=30" }
-      : { "Cache-Control": "no-store" };
+    const headers = { "Cache-Control": "private, no-cache, no-store, max-age=0" };
     return NextResponse.json({ configured: true, data: summary }, { status: 200, headers });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to load protocol volume.";

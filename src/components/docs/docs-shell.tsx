@@ -20,6 +20,7 @@ type TopicId =
   | "contracts"
   | "changelog"
   | "faq"
+  | "glossary"
   | "more";
 
 const NAV_GROUPS: Array<{
@@ -58,6 +59,7 @@ const NAV_GROUPS: Array<{
       { id: "contracts", label: "Smart contracts", keywords: "router v3 v2 v1 registry escrow disperse base testnet address" },
       { id: "changelog", label: "Version history", keywords: "v3 v2 v1 release notes defillama pr 12258" },
       { id: "faq", label: "FAQ & troubleshooting", keywords: "error gas revert mismatch permit2 cache" },
+      { id: "glossary", label: "Glossary", keywords: "eip-2612 permit2 eip-5792 cctp rwa kybercross" },
       { id: "more", label: "More tools", keywords: "analytics unified balance risk onramp" },
     ],
   },
@@ -173,9 +175,14 @@ export function DocsShell() {
           <Sparkles className="size-3.5 text-accent" />
           Live on <strong>Arc Mainnet (5042)</strong> &amp; <strong>Base (8453)</strong> · <strong>OrdenFiRouterV3</strong> · 13 Tokenized Stocks · DefiLlama Verified
         </span>
-        <a href="/llms.txt" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:underline">
-          llms.txt <ExternalLink className="size-3" />
-        </a>
+        <span className="inline-flex items-center gap-3">
+          <a href="/ordenfi-docs.md" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:underline">
+            Full Markdown <ExternalLink className="size-3" />
+          </a>
+          <a href="/llms.txt" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:underline">
+            llms.txt <ExternalLink className="size-3" />
+          </a>
+        </span>
       </div>
 
       {/* Header */}
@@ -270,8 +277,24 @@ export function DocsShell() {
                     <td className="py-2">{use}</td>
                   </tr>
                 ))}
+                <tr>
+                  <th scope="row" className="py-2 pr-2 font-medium text-foreground">Base Mainnet</th>
+                  <td className="py-2 pr-2 font-mono tabular-nums">8453</td>
+                  <td className="py-2">Inbound/outbound CCTP v2 bridge router</td>
+                </tr>
               </tbody>
             </table>
+            <div className="rounded-xl border border-border bg-muted/20 p-3.5 text-xs space-y-2">
+              <p className="font-semibold text-foreground">Quick RPC Copy (Add to Wallet)</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-muted-foreground">Arc Mainnet RPC: <strong className="text-foreground">https://rpc.mainnet.arc.io</strong></span>
+                <CopyBtn value="https://rpc.mainnet.arc.io" label="Copy RPC" />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-muted-foreground">Arc Testnet RPC: <strong className="text-foreground">https://rpc.testnet.arc.network</strong></span>
+                <CopyBtn value="https://rpc.testnet.arc.network" label="Copy RPC" />
+              </div>
+            </div>
           </DocsSection>
 
           <DocsSection id="core-engine" title="Swap, send & bridge">
@@ -389,6 +412,7 @@ export function DocsShell() {
                 <tbody className="divide-y divide-border font-mono text-xs">
                   <tr><td className="py-2 pr-3 text-emerald-400">GET</td><td className="py-2 pr-3">/api/kyberswap/route</td><td className="py-2 font-sans text-sm">Arc Mainnet quote via KyberSwap partner API (<code>includedSources</code> supported).</td></tr>
                   <tr><td className="py-2 pr-3 text-sky-400">POST</td><td className="py-2 pr-3">/api/kyberswap/route</td><td className="py-2 font-sans text-sm">Builds swap calldata for execution via <code>OrdenFiRouterV3</code>.</td></tr>
+                  <tr><td className="py-2 pr-3 text-emerald-400">GET/POST</td><td className="py-2 pr-3">/api/kybercross</td><td className="py-2 font-sans text-sm">KyberCross cross-chain discovery, quote, build &amp; status proxy.</td></tr>
                   <tr><td className="py-2 pr-3 text-sky-400">POST</td><td className="py-2 pr-3">/api/v1/swap/quote</td><td className="py-2 font-sans text-sm">Unified Developer Swap Quote API v1.</td></tr>
                   <tr><td className="py-2 pr-3 text-emerald-400">GET</td><td className="py-2 pr-3">/api/analytics/protocol-volume</td><td className="py-2 font-sans text-sm">Live Arc protocol volume across V1, V2 &amp; V3 (<code>no-store</code>).</td></tr>
                   <tr><td className="py-2 pr-3 text-emerald-400">GET</td><td className="py-2 pr-3">/api/lifi/tokens?chains=5042</td><td className="py-2 font-sans text-sm">Enriched Arc Mainnet token &amp; logo discovery feed.</td></tr>
@@ -573,6 +597,35 @@ export function DocsShell() {
               <div className="py-3.5 space-y-1">
                 <dt className="font-semibold text-foreground">My bridge transfer paused mid-way — what should I do?</dt>
                 <dd>Do not resend. Open <strong>Bridge</strong> or the <strong>Activity timeline</strong> and use <strong>Resume recovery</strong> to complete the destination mint using the existing Circle Iris attestation.</dd>
+              </div>
+            </dl>
+          </DocsSection>
+
+          <DocsSection id="glossary" title="Glossary">
+            <dl className="divide-y divide-border border-y border-border text-sm">
+              <div className="py-3 space-y-1">
+                <dt className="font-semibold text-foreground">EIP-2612 <code>permit()</code></dt>
+                <dd>Gasless off-chain signature approving ERC-20 spending inside the swap transaction itself (enabled for USDC &amp; EURC on <code>OrdenFiRouterV3</code>).</dd>
+              </div>
+              <div className="py-3 space-y-1">
+                <dt className="font-semibold text-foreground">EIP-5792 (<code>wallet_sendCalls</code>)</dt>
+                <dd>Smart-wallet standard that bundles token approval and swap/bridge execution into one atomic confirmation.</dd>
+              </div>
+              <div className="py-3 space-y-1">
+                <dt className="font-semibold text-foreground">Permit2</dt>
+                <dd>Uniswap&apos;s universal signature-based allowance contract (<code>0x0000…8BA3</code>) used as a fallback route.</dd>
+              </div>
+              <div className="py-3 space-y-1">
+                <dt className="font-semibold text-foreground">Circle CCTP v2 &amp; CCTPx</dt>
+                <dd>Native cross-chain burn-and-mint protocol moving canonical USDC (and supported CCTPx assets) via Circle Iris attestations.</dd>
+              </div>
+              <div className="py-3 space-y-1">
+                <dt className="font-semibold text-foreground">Tokenized Equity / RWA</dt>
+                <dd>On-chain ERC-20 representation of real-world stocks or ETFs tradable 24/7 against USDC on Arc Mainnet.</dd>
+              </div>
+              <div className="py-3 space-y-1">
+                <dt className="font-semibold text-foreground"><code>SwapExecutedV2</code></dt>
+                <dd>On-chain event emitted by <code>OrdenFiRouterV2</code> and <code>OrdenFiRouterV3</code> containing exact <code>tokenIn</code>, <code>tokenOut</code>, <code>amountIn</code>, <code>grossOut</code>, and fee breakdown.</dd>
               </div>
             </dl>
           </DocsSection>

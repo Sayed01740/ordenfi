@@ -4,6 +4,7 @@
 
 - App: https://ordenfi.xyz
 - Docs: https://ordenfi.xyz/docs
+- Full Docs (Markdown): https://ordenfi.xyz/ordenfi-docs.md
 - Analytics: https://ordenfi.xyz/analytics
 - GitHub: https://github.com/Sayed01740/ordenfi
 - DefiLlama: https://defillama.com/protocol/ordenfi (Aggregator PR #12258 merged)

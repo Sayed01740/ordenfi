@@ -1,6 +1,6 @@
 # OrdenFi
 
-> All-in-one non-custodial stablecoin, tokenized equities, cross-chain bridge, and AI DeFi workspace on Arc Mainnet (Chain ID 5042) and Base Mainnet (Chain ID 8453).
+> All-in-one non-custodial stablecoin, DEX aggregator, cross-chain bridge, and AI DeFi workspace on Arc Mainnet (Chain ID 5042) and Base Mainnet (Chain ID 8453).
 
 - App: https://ordenfi.xyz
 - Docs: https://ordenfi.xyz/docs
@@ -14,7 +14,6 @@
 ## Core Capabilities
 - **Unified Multi-Engine Swap (`OrdenFiRouterV3`):** Routes Uniswap V3/V4, KyberSwap (authenticated partner API), and LI.FI through a single verified router (`0xa207bb7c8550311a5d255eb6f78207935f2e7523`).
 - **Gasless Approvals & Batching:** EIP-2612 `permit()` on USDC & EURC swaps (zero extra approve tx/gas on EOAs) + EIP-5792 single-signature batching on compatible smart wallets.
-- **13 Verified Tokenized Stocks & RWAs (Arc Mainnet 5042):** CRCL, CRCLon, NVDA, TSLA, AAPL, SPY, SPCX, HIMS, GME, AMC, SNAP, ASTOCK, ASPAD.
 - **Send & Cross-Asset Pay:** Native USDC, EURC, and cross-asset payments via `OrdenFiRouter`.
 - **Batch Payments:** Up to 200 recipients in 1 wallet signature via `OrdenFiDisperse`.
 - **Milestone Escrow:** On-chain USDC/EURC task escrow via `OrdenFiEscrow`.
@@ -40,21 +39,6 @@
 - OrdenFiEscrow: 0x3c3E16f6E30f9Df54d9A78e74446cEda2919FB2c
 - OrdenFiDisperse: 0x37d42057D6914fC7eA231DD1F47A3A51314d8688
 
-## Verified Tokenized Stocks & RWAs (Arc Mainnet 5042, 18 decimals)
-- CRCL (Circle Internet Group • Arc Token): 0x2ba0f44BDfC17FbA30edA9cdBeCB908cA45B043B
-- CRCLon (Circle Internet Group, Ondo Tokenized): 0x543f1e0fca332eb3a5f668207a2f54934c1e2296
-- NVDA (NVIDIA • Arc Token): 0x6505506540dc99f7366316b10e9cf1a584cbd42a
-- TSLA (Tesla • Arc Token): 0x4d1efa7f5629f89fbdd7950b5ef73403a350ad59
-- AAPL (Apple • Arc Token): 0xac7896a01a4efd2a647fb1c94a6f1ffef8901488
-- SPY (SPDR S&P 500 ETF Trust • Arc Token): 0x0c3282e55885bb1e8341f8c36da7b16e4f559993
-- SPCX (Space Exploration Technologies • Arc Token): 0xe0e0f32b188198dd6bc49f7091fe6b52aef9f20f
-- HIMS (Hims & Hers Health • Arc Token): 0x3b26421eb41f42119b021eadfbe3ff687ff7ebd8
-- GME (GameStop • Arc Token): 0x41b386e03928c70d635606c210717c19dcfc984d
-- AMC (AMC Entertainment • Arc Token): 0x0056ed10ea5a504a2cc9bec93aa5fa8258bba0c7
-- SNAP (Snap • Arc Token): 0x58e3e461d32ef2ea48270bd8d9ac80c3062428f5
-- ASTOCK (ArcStocks): 0x4C9b47Dbd5933aa4574B2c27F82419E4DBBD0222
-- ASPAD (ArcStockpad): 0x3dd6db0f20d747e1274839cdd6724cc5df1fb813
-
 ## Public API Endpoints
 - GET  https://ordenfi.xyz/api/kyberswap/route?tokenIn=&tokenOut=&amountIn=
 - POST https://ordenfi.xyz/api/kyberswap/route
@@ -67,4 +51,4 @@
 - GET  https://ordenfi.xyz/llms.txt
 
 ## Disclosure
-OrdenFi is a non-custodial routing interface and does not issue, custody, redeem, or endorse any tokenized equity or third-party asset.
+OrdenFi is a non-custodial routing interface and does not issue, custody, redeem, or endorse any third-party asset.

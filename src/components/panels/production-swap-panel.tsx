@@ -229,28 +229,6 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     return map;
   }, [activeTokens, lifiTokens]);
 
-  const tokenCategoryMap = useMemo(() => {
-    const map: Record<string, "stablecoin" | "stock" | "crypto"> = {};
-    for (const tok of Object.values(activeTokens)) {
-      if (tok.category) map[tok.symbol.toUpperCase()] = tok.category;
-    }
-    for (const t of lifiTokens) {
-      const sym = t.symbol.toUpperCase();
-      if (map[sym]) continue;
-      if (/^(USDC|EURC|USYC|USDT|DAI|EURCV|GTUSDCB)$/i.test(sym)) {
-        map[sym] = "stablecoin";
-      } else if (
-        /^(CRCL|CRCLON|ASTOCK|ASPAD|NVDA|TSLA|AAPL|SPY|SPCX|HIMS|GME|AMC|SNAP)$/i.test(sym) ||
-        /arc token|ondo tokenized|xstock|stock/i.test(t.name || "")
-      ) {
-        map[sym] = "stock";
-      } else {
-        map[sym] = "crypto";
-      }
-    }
-    return map;
-  }, [activeTokens, lifiTokens]);
-
   const availableSwapTokens = useMemo(() => {
     if (!meta.isMainnet && swapEngine !== "lifi") {
       return ARC_SWAP_TOKENS as string[];
@@ -1414,7 +1392,6 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 token={tokenIn}
                 tokens={availableSwapTokens}
                 logoMap={Object.keys(lifiLogoMap).length > 0 ? lifiLogoMap : undefined}
-                categoryMap={meta.isMainnet ? tokenCategoryMap : undefined}
                 disabled={quoteBusy || swapBusy}
                 onImportAddress={(addr) => importCustomToken(addr, "in")}
                 onChange={(t) => {
@@ -1471,7 +1448,6 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 token={tokenOut}
                 tokens={availableSwapTokens}
                 logoMap={Object.keys(lifiLogoMap).length > 0 ? lifiLogoMap : undefined}
-                categoryMap={meta.isMainnet ? tokenCategoryMap : undefined}
                 disabled={quoteBusy || swapBusy}
                 onImportAddress={(addr) => importCustomToken(addr, "out")}
                 onChange={(t) => {

@@ -16,7 +16,6 @@
 | **Gasless Approval (`permit()`)** | No (Permit2 / approve) | Bounded 1,000-unit cap | **Yes — EIP-2612 `permit()` on USDC & EURC** |
 | **EIP-5792 Batching** | Yes (`wallet_sendCalls`) | Yes | Yes |
 | **Partner Fee Splitting** | No | Yes (`executeSwapV2`) | Yes (`executeSwapV3`) |
-| **Tokenized Stocks & RWAs** | No | No | **Yes — 13 verified Arc assets (`Stocks` tab)** |
 | **DefiLlama Tracking** | PR #11793 | PR #12169 | **PR #12258 (MERGED & LIVE)** |
 | **Analytics Event Decoding** | `OrdenFiAction` only | `OrdenFiAction` | **`OrdenFiAction` + `SwapExecutedV2.grossOut`** |
 
@@ -29,9 +28,8 @@
 ### What Shipped
 - **Unified Multi-Engine Routing:** Uniswap V3/V4 (`unitflow-v3` with fallback to all Arc DEX pools and Universal Router), KyberSwap, and LI.FI all execute through `OrdenFiRouterV3`.
 - **Gasless EIP-2612 `permit()`:** Eliminates separate on-chain `approve` transactions and gas fees when swapping `USDC` or `EURC` on EOA wallets.
-- **13 Verified Tokenized Stocks & RWAs (`Stocks` Tab):** `CRCL`, `CRCLon`, `NVDA`, `TSLA`, `AAPL`, `SPY`, `SPCX`, `HIMS`, `GME`, `AMC`, `SNAP`, `ASTOCK`, `ASPAD` — on-chain verified (`18 decimals`), anti-spoof curated (clone tickers excluded), with self-hosted brand icons under `public/tokens/`.
 - **KyberSwap Official Partner API:** Upgraded to `https://api.kyberswap.com/swap/arc/api/v1` using server-side `x-api-key` (dropped `x-client-id` per KyberSwap team standard); full quote + build verified live.
-- **Real-Time Analytics Accuracy:** Added `SwapExecutedV2.grossOut` decoding across RPC, Explorer, and write-through ingestion so `EURC → USDC` and `Stock → USDC` swaps count accurately in USD volume; disabled stale CDN caching (`private, no-cache, no-store, max-age=0`).
+- **Real-Time Analytics Accuracy:** Added `SwapExecutedV2.grossOut` decoding across RPC, Explorer, and write-through ingestion so non-USDC-input swaps (e.g. `EURC → USDC`) count accurately in USD volume; disabled stale CDN caching (`private, no-cache, no-store, max-age=0`).
 - **DefiLlama PR #12258 Merged:** Official live tracking of `V1`, `V2`, and `V3` volume, fees, and revenue on Arc.
 - **Gas & UX Hardening:** Dynamic `eth_gasPrice` headroom with **25 Gwei floor + `maxPriorityFeePerGas`**, portal-based searchable token dropdown (zero clipping), custom `0x` ERC-20 import, and **HyperEVM / World Chain** added to Circle CCTP v2 / CCTPx bridging.
 - **Docs Overhaul:** Upgraded `https://ordenfi.xyz/docs` (search bar, grouped sidebar, 1-click copy buttons, API reference, fee table, FAQ) and published AI-readable `https://ordenfi.xyz/llms.txt`.

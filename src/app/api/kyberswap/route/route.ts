@@ -16,7 +16,6 @@ function kyberBaseUrl(): { base: string; headers: Record<string, string> } {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
-        "x-client-id": clientId,
         "x-api-key": apiKey,
       },
     };

@@ -101,11 +101,11 @@ export function AnalyticsClient({
       prev: ProtocolVolumeSummary | null,
     ): boolean => {
       if (!prev) return true;
+      if (next.totalUsdc < prev.totalUsdc) return false;
       if (next.lastScannedBlock > prev.lastScannedBlock) return true;
       if (next.lastScannedBlock === prev.lastScannedBlock && next.totalUsdc >= prev.totalUsdc) {
         return true;
       }
-      // Allow non-baseline live scan to update if totalUsdc increased
       return next.totalUsdc > prev.totalUsdc;
     };
 

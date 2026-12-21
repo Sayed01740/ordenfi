@@ -167,6 +167,7 @@ let incrementalCheckpoint: VolumeCheckpoint = { ...ARC_MAINNET_ROUTER_BASELINE }
 let checkpointTableReady: Promise<void> | null = null;
 let eventTableReady: Promise<void> | null = null;
 let backgroundRefreshInFlight: Promise<void> | null = null;
+let nullSwapHealed = false;
 
 function checkpointKey(routerAddress: Address): string {
   return `${routerAddress.toLowerCase()}:5042`;
@@ -263,10 +264,56 @@ async function persistProtocolEvents(routerAddress: Address, events: DecodedOrde
   }
 }
 
+async function healNullSwapEvents(): Promise<void> {
+  if (nullSwapHealed || !isDbConfigured()) return;
+  nullSwapHealed = true;
+  try {
+    await ensureEventTable();
+    const prisma = getPrisma();
+    const nullRows = await prisma.$queryRawUnsafe<Array<{ txHash: string }>>(
+      `SELECT DISTINCT "txHash" FROM "ProtocolEvent" WHERE "chainId" = 5042 AND "category" = 'swap' AND "amountUsdc" IS NULL LIMIT 25`,
+    );
+    if (!nullRows || nullRows.length === 0) return;
+
+    const rpcUrl = process.env.NEXT_PUBLIC_ARC_RPC_URL?.trim() || "https://rpc.mainnet.arc.io";
+    const client = createPublicClient({ chain: arcMainnetChain, transport: http(rpcUrl) });
+    for (const row of nullRows) {
+      if (!/^0x[a-fA-F0-9]{64}$/.test(row.txHash)) continue;
+      const receipt = await client.getTransactionReceipt({ hash: row.txHash as Hex }).catch(() => null);
+      if (!receipt) continue;
+      for (const log of receipt.logs) {
+        try {
+          const decoded = decodeEventLog({
+            abi: [SWAP_EXECUTED_V2_EVENT],
+            topics: log.topics as [Hex, ...Hex[]],
+            data: log.data,
+          });
+          if (decoded.eventName !== "SwapExecutedV2") continue;
+          const args = decoded.args as { tokenOut: Address; grossOut: bigint };
+          const outUsdc = parseUsdcAmountForToken(args.tokenOut, args.grossOut);
+          if (outUsdc !== null && Number.isFinite(outUsdc) && outUsdc > 0) {
+            await prisma.$executeRawUnsafe(
+              `UPDATE "ProtocolEvent" SET "amountUsdc" = $1 WHERE "txHash" = $2 AND "category" = 'swap' AND "amountUsdc" IS NULL`,
+              roundUsdc(outUsdc),
+              row.txHash.toLowerCase(),
+            );
+            break;
+          }
+        } catch {
+          // Ignore non-SwapExecutedV2 logs
+        }
+      }
+    }
+  } catch {
+    nullSwapHealed = false;
+  }
+}
+
 async function computeCheckpointFromEvents(routerAddress: Address): Promise<VolumeCheckpoint | null> {
   if (!isDbConfigured()) return null;
   try {
     await ensureEventTable();
+    await healNullSwapEvents();
     const prisma = getPrisma();
     const routerLower = routerAddress.toLowerCase();
     const rows = await prisma.$queryRawUnsafe<
@@ -415,7 +462,8 @@ async function savePersistedCheckpoint(routerAddress: Address, cp: VolumeCheckpo
         "totalEvents" = EXCLUDED."totalEvents",
         "usdcEvents" = EXCLUDED."usdcEvents",
         "updatedAt" = CURRENT_TIMESTAMP
-      WHERE "ProtocolVolumeCheckpoint"."blockNumber" < EXCLUDED."blockNumber"`,
+      WHERE "ProtocolVolumeCheckpoint"."blockNumber" < EXCLUDED."blockNumber"
+        AND "ProtocolVolumeCheckpoint"."totalUsdc" <= EXCLUDED."totalUsdc"`,
       checkpointKey(routerAddress),
       cp.blockNumber,
       cp.totalUsdc,
@@ -772,7 +820,8 @@ async function fetchIncrementalRpcLogs(routerAddress: Address): Promise<Protocol
 
   await persistProtocolEvents(routerAddress, events);
   const exactFromDb = await computeCheckpointFromEvents(routerAddress);
-  const nextTotals = exactFromDb
+  const useDbTotals = Boolean(exactFromDb && exactFromDb.totalUsdc >= baseCheckpoint.totalUsdc);
+  const nextTotals = useDbTotals && exactFromDb
     ? {
         totalUsdc: exactFromDb.totalUsdc,
         sendUsdc: exactFromDb.sendUsdc,

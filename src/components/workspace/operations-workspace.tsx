@@ -105,7 +105,7 @@ export function OperationsWorkspace() {
   } = usePilotStore();
   const [switchingNetwork, setSwitchingNetwork] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
-  const active = transactions.find((t) => t.id === activeTxId) || transactions[0];
+  const active = activeTxId ? transactions.find((t) => t.id === activeTxId) : undefined;
   const [guideOpen, setGuideOpen] = useState(false);
   const [assistantView, setAssistantView] = useState<KonaView>("closed");
   const workspaceView = useRef<Exclude<KonaView, "full">>("closed");

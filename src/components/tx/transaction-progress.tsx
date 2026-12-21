@@ -3,8 +3,7 @@
 import { ExternalLink, Check, Circle, RotateCcw, X, Loader2 } from "lucide-react";
 import type { TransactionRecord } from "@/types";
 import { cn, shortenAddress } from "@/lib/utils";
-import { formatUsdc, feeFromUsd } from "@/lib/fees";
-import { FeeLineItems } from "@/components/ui/fee-line-items";
+import { formatUsdc } from "@/lib/fees";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -62,7 +61,6 @@ export function TransactionProgress({ tx, onRetry }: { tx: TransactionRecord; on
             );
           })}
         </ol>
-        {typeof tx.feeUsd === "number" && <FeeLineItems quote={feeFromUsd(tx.feeUsd)} compact />}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3 text-xs text-muted-foreground">
           {typeof tx.feeUsd === "number" ? <span className="tabular-nums">Gas line · <span className="text-slate-300">{formatUsdc(tx.feeUsd)}</span></span> : <span />}
           <div className="flex gap-2">{transactionExplorerUrl && <a href={transactionExplorerUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-cyan-300 hover:underline">Explorer <ExternalLink className="h-3 w-3" /></a>}{(tx.status === "error" || tx.retryable) && onRetry && <Button size="sm" variant="outline" onClick={onRetry} type="button"><RotateCcw className="h-3 w-3" /> Retry</Button>}</div>

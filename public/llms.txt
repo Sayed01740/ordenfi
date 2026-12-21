@@ -57,6 +57,8 @@
 ## Public API Endpoints
 - GET  https://ordenfi.xyz/api/kyberswap/route?tokenIn=&tokenOut=&amountIn=
 - POST https://ordenfi.xyz/api/kyberswap/route
+- GET  https://ordenfi.xyz/api/kybercross?action=networks|providers|status
+- POST https://ordenfi.xyz/api/kybercross (action: quote|build|quote-and-build)
 - POST https://ordenfi.xyz/api/v1/swap/quote
 - POST https://ordenfi.xyz/api/uniswap/quote
 - GET  https://ordenfi.xyz/api/analytics/protocol-volume

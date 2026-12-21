@@ -31,6 +31,21 @@ const transactionStepsSchema = z.array(z.object({
  * List transactions belonging to the authenticated session only.
  * An arbitrary ?address= / ?wallet= must never select another wallet's history.
  */
+const CONFIRMED_TX_STATUSES = new Set(["success", "completed", "confirmed"]);
+
+async function syncLiveProtocolVolume(txHash?: string | null, status?: string, executionMode?: string) {
+  if (!txHash || (executionMode || "live") !== "live") return null;
+  if (!CONFIRMED_TX_STATUSES.has(String(status || "").toLowerCase())) return null;
+  try {
+    return await Promise.race([
+      notifyLiveTransactionRecorded(txHash),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+    ]);
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(req: Request) {
   const rl = rateLimit(`txget:${clientIp(req)}`, {
     windowMs: 60_000,
@@ -184,10 +199,13 @@ export async function POST(req: Request) {
         },
         walletAddress,
       );
-      if (d.txHash && (d.executionMode || "live") === "live") {
-        void notifyLiveTransactionRecorded(d.txHash);
-      }
-      return NextResponse.json({ ok: true, saved, source: "cloudflare_d1" });
+      const protocolVolume = await syncLiveProtocolVolume(d.txHash, d.status, d.executionMode);
+      return NextResponse.json({
+        ok: true,
+        saved,
+        source: "cloudflare_d1",
+        ...(protocolVolume ? { protocolVolume } : {}),
+      });
     }
     return NextResponse.json({ ok: true, saved: false, source: "client_storage" });
   }
@@ -220,9 +238,11 @@ export async function POST(req: Request) {
     walletAddress,
   });
 
-  if (d.txHash && (d.executionMode || "live") === "live") {
-    void notifyLiveTransactionRecorded(d.txHash);
-  }
+  const protocolVolume = await syncLiveProtocolVolume(d.txHash, d.status, d.executionMode);
 
-  return NextResponse.json({ ok: true, saved: Boolean(id) });
+  return NextResponse.json({
+    ok: true,
+    saved: Boolean(id),
+    ...(protocolVolume ? { protocolVolume } : {}),
+  });
 }

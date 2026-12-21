@@ -106,6 +106,60 @@ interface PilotState {
   resetInMemoryTransactions: () => void;
 }
 
+const PROTOCOL_VOLUME_CACHE_KEY = "ordenfi_protocol_volume_v1";
+
+function writeProtocolVolumeCache(next: { totalUsdc?: number } | null | undefined) {
+  if (typeof window === "undefined" || !next || typeof next.totalUsdc !== "number") return;
+  try {
+    const rawPrev =
+      window.localStorage.getItem(PROTOCOL_VOLUME_CACHE_KEY) ||
+      window.sessionStorage.getItem(PROTOCOL_VOLUME_CACHE_KEY);
+    if (rawPrev) {
+      const prev = JSON.parse(rawPrev) as { totalUsdc?: number };
+      if (typeof prev?.totalUsdc === "number" && next.totalUsdc < prev.totalUsdc) {
+        return;
+      }
+    }
+    const serialized = JSON.stringify(next);
+    window.localStorage.setItem(PROTOCOL_VOLUME_CACHE_KEY, serialized);
+    window.sessionStorage.setItem(PROTOCOL_VOLUME_CACHE_KEY, serialized);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function persistTxAndSyncVolume(record: TransactionRecord, wallet?: string | null) {
+  void fetch("/api/transactions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      clientId: record.id,
+      type: record.type,
+      status: record.status,
+      amount: record.amount,
+      token: record.token,
+      tokenOut: record.tokenOut,
+      fromChain: record.fromChain,
+      toChain: record.toChain,
+      recipient: record.recipient,
+      recipientLabel: record.recipientLabel,
+      feeUsd: record.feeUsd,
+      txHash: record.txHash,
+      explorerUrl: record.explorerUrl,
+      executionMode: record.executionMode || "live",
+      message: record.message,
+      stepsJson: JSON.stringify(record.steps || []),
+      walletAddress: wallet || undefined,
+    }),
+  })
+    .then(async (res) => {
+      if (!res.ok) return;
+      const data = (await res.json()) as { protocolVolume?: { totalUsdc?: number } };
+      writeProtocolVolumeCache(data?.protocolVolume);
+    })
+    .catch(() => {});
+}
+
 export const usePilotStore = create<PilotState>((set, get) => ({
   messages: [welcomeMessage(IS_ARC_MAINNET ? "mainnet" : "testnet")],
   transactions: [],
@@ -137,29 +191,7 @@ export const usePilotStore = create<PilotState>((set, get) => ({
       ];
       saveTransactions(transactions, s.walletAddress);
       const wallet = s.walletAddress;
-      void fetch("/api/transactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          clientId: record.id,
-          type: record.type,
-          status: record.status,
-          amount: record.amount,
-          token: record.token,
-          tokenOut: record.tokenOut,
-          fromChain: record.fromChain,
-          toChain: record.toChain,
-          recipient: record.recipient,
-          recipientLabel: record.recipientLabel,
-          feeUsd: record.feeUsd,
-          txHash: record.txHash,
-          explorerUrl: record.explorerUrl,
-          executionMode: record.executionMode || "live",
-          message: record.message,
-          stepsJson: JSON.stringify(record.steps || []),
-          walletAddress: wallet || undefined,
-        }),
-      }).catch(() => {});
+      persistTxAndSyncVolume(record, wallet);
       return { transactions, activeTxId: record.id };
     });
     get().refreshBalances();
@@ -177,31 +209,7 @@ export const usePilotStore = create<PilotState>((set, get) => ({
       });
       saveTransactions(transactions, s.walletAddress);
       if (updatedRecord) {
-        const record = updatedRecord;
-        const wallet = s.walletAddress;
-        void fetch("/api/transactions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            clientId: record.id,
-            type: record.type,
-            status: record.status,
-            amount: record.amount,
-            token: record.token,
-            tokenOut: record.tokenOut,
-            fromChain: record.fromChain,
-            toChain: record.toChain,
-            recipient: record.recipient,
-            recipientLabel: record.recipientLabel,
-            feeUsd: record.feeUsd,
-            txHash: record.txHash,
-            explorerUrl: record.explorerUrl,
-            executionMode: record.executionMode || "live",
-            message: record.message,
-            stepsJson: JSON.stringify(record.steps || []),
-            walletAddress: wallet || undefined,
-          }),
-        }).catch(() => {});
+        persistTxAndSyncVolume(updatedRecord, s.walletAddress);
       }
       return { transactions };
     }),

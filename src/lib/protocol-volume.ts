@@ -1021,14 +1021,17 @@ async function mergeRecordedLiveTxVolume(summary: ProtocolVolumeSummary): Promis
   }
 }
 
-export async function notifyLiveTransactionRecorded(txHash?: string | null): Promise<void> {
+export async function notifyLiveTransactionRecorded(
+  txHash?: string | null,
+): Promise<ProtocolVolumeSummary | null> {
   invalidateProtocolVolumeCache();
   if (txHash) {
     const ingested = await ingestArcTxHash(txHash);
-    if (ingested) return;
+    if (ingested) return ingested;
   }
   const fresh = await getArcMainnetProtocolVolume({ fast: true });
   if (fresh) emitProtocolVolumeUpdate(fresh);
+  return fresh;
 }
 
 /**
@@ -1144,6 +1147,7 @@ export async function ingestArcTxHash(txHash: string): Promise<ProtocolVolumeSum
       updatedAt: new Date().toISOString(),
     });
     cachedSummary = { expiresAt: Date.now() + CACHE_TTL_MS, data: summary };
+    fastCachedSummary = { expiresAt: Date.now() + 10_000, data: summary };
     emitProtocolVolumeUpdate(summary);
     return summary;
   } catch {

@@ -20,6 +20,7 @@ const topics = [
   { id: "circle-arc", label: "Circle & Arc stack" },
   { id: "security", label: "Security & verification" },
   { id: "contracts", label: "Smart contracts" },
+  { id: "changelog", label: "Version history" },
   { id: "more", label: "More tools" },
 ] as const;
 
@@ -334,6 +335,105 @@ export default function DocsPage() {
                 </tr>
               </tbody>
             </table>
+          </DocsSection>
+
+          <DocsSection id="changelog" title="Version history">
+            <p>Full release log of OrdenFi protocol upgrades, smart contract versions, routing improvements, and security updates on Arc Mainnet (<code>5042</code>).</p>
+            <div className="space-y-4">
+              {[
+                {
+                  version: "v3.1",
+                  date: "Dec 21, 2026",
+                  badge: "Latest",
+                  title: "Official Partner API & Real-Time Analytics Accuracy",
+                  items: [
+                    "Upgraded KyberSwap to the authenticated partner gateway (api.kyberswap.com/swap/arc/api/v1) using x-api-key and dropping x-client-id per KyberSwap team standards.",
+                    "Added SwapExecutedV2.grossOut decoding across RPC, Explorer, and write-through indexing so non-USDC-input swaps (EURC → USDC, Stock → USDC) count accurately in USD volume.",
+                    "Disabled stale CDN caching on /api/analytics/protocol-volume (private, no-cache, no-store, max-age=0) for instant live updates.",
+                    "DefiLlama dimension-adapters PR #12258 merged — officially tracking OrdenFiRouter V1, V2, and V3 volume, fees, and revenue on Arc.",
+                  ],
+                },
+                {
+                  version: "v3.0",
+                  date: "Dec 20, 2026",
+                  badge: "Major",
+                  title: "OrdenFiRouterV3, 13 Tokenized Stocks & Gasless Permits",
+                  items: [
+                    "Deployed and verified OrdenFiRouterV3 (0xa207…7523) on Arc Mainnet with unified execution across Uniswap V3/V4, KyberSwap, and LI.FI.",
+                    "Enabled gasless EIP-2612 permit() approvals on USDC and EURC swaps to eliminate separate on-chain approve transactions and gas fees.",
+                    "Added 13 verified tokenized stock & RWA assets (CRCL, CRCLon, NVDA, TSLA, AAPL, SPY, SPCX, HIMS, GME, AMC, SNAP, ASTOCK, ASPAD) with All | Stable | Stocks | Crypto filter tabs and self-hosted icons.",
+                    "Unlocked all verified Arc Mainnet tokens and custom 0x ERC-20 import with portal-rendered dropdowns (zero clipping).",
+                    "Hardened Arc gas handling with dynamic eth_gasPrice headroom (25 Gwei floor + maxPriorityFeePerGas) and pre-flight eth_call simulation.",
+                    "Expanded Circle CCTP v2 & CCTPx multi-asset bridging to include HyperEVM and World Chain.",
+                  ],
+                },
+                {
+                  version: "v2.0",
+                  date: "Dec 18–19, 2026",
+                  badge: "Router V2",
+                  title: "OrdenFiRouterV2, KyberSwap & 1-Sign Cap",
+                  items: [
+                    "Deployed and verified OrdenFiRouterV2 (0x0123…9CA5) with executeSwapV2, partner integrator fee splitting, and Developer Swap API v1.",
+                    "Integrated KyberSwap Aggregator routing on Arc Mainnet alongside Uniswap and LI.FI.",
+                    "Added bounded 1,000-unit reusable stablecoin approval policy to cut repeat EOA signatures and gas fees.",
+                    "Standardized exact RPC, EIP-1193, and API error extraction across all panels via formatErrorMessage.",
+                    "Added SSR hydration and persistent secondary transaction indexing for faster Analytics loading.",
+                  ],
+                },
+                {
+                  version: "v1.5",
+                  date: "Dec 13–15, 2026",
+                  badge: "UX & Security",
+                  title: "EIP-5792 Single-Signature Batching & Cross-Asset Pay",
+                  items: [
+                    "Added EIP-5792 wallet_sendCalls single-signature approve + execute batching with seamless EOA fallback.",
+                    "Launched Cross-Asset Payments on Arc in Send and Kona AI (pay with USDC, EURC, or cirBTC and deliver USDC or EURC).",
+                    "Enforced Arc 20 Gwei minimum base-fee floor, added sitemap.xml, and published the Post-Quantum readiness roadmap.",
+                    "Persisted protocol volume checkpoints in PostgreSQL with parallel RPC catch-up scanning.",
+                  ],
+                },
+                {
+                  version: "v1.2",
+                  date: "Dec 6–11, 2026",
+                  badge: "Expansion",
+                  title: "Base Router, Escrow, Batch Payroll & Live Analytics",
+                  items: [
+                    "Deployed OrdenFiRouter on Base Mainnet (0xf257…4f6d) to power Base → Arc CCTP v2 bridges.",
+                    "Launched on-chain OrdenFiEscrow milestone workflows and OrdenFiDisperse batch payroll (up to 200 recipients in 1 signature).",
+                    "Added adaptive Circle Iris attestation polling and dynamic eth_estimateGas + 15% buffer across transactions.",
+                    "Hardened API routes with SIWE session verification, owner checks, fail-closed webhook signatures, and rate limiting.",
+                  ],
+                },
+                {
+                  version: "v1.0",
+                  date: "Dec 1–5, 2026",
+                  badge: "Launch",
+                  title: "Arc Mainnet Launch & OrdenFiRouter V1",
+                  items: [
+                    "Deployed OrdenFiRouter V1 (0x11a7…fE32) on Arc Mainnet with non-custodial allowedTargets allowlist and OrdenFiAction events.",
+                    "Integrated LI.FI Aggregator (42+ Arc tokens), Uniswap V3 + Permit2 (PERMIT2_PERMIT), and Circle CCTP v2 auto-relayer.",
+                    "Integrated Circle Compliance Engine screening, SCP webhook monitoring, and RFC 9116 security.txt.",
+                    "Launched multi-chain Circle Auto-Pilot Vault derivation and Kona AI copilot with live execution step streaming.",
+                  ],
+                },
+              ].map((rel) => (
+                <div key={rel.version} className="rounded-xl border border-border bg-muted/20 p-4 sm:p-5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm font-bold text-foreground">{rel.version}</span>
+                      <span className="rounded-full border border-accent/35 bg-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">{rel.badge}</span>
+                      <h3 className="text-sm font-semibold text-foreground sm:text-base">{rel.title}</h3>
+                    </div>
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">{rel.date}</span>
+                  </div>
+                  <ul className="list-disc space-y-1.5 pl-5 text-sm marker:text-accent">
+                    {rel.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </DocsSection>
 
           <DocsSection id="more" title="More tools">

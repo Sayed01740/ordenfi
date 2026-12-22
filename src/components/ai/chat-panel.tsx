@@ -25,8 +25,11 @@ import { runUnifiedRouteFlow } from "@/blockchain/appkit-service";
 import { requireSafeRecipient } from "@/lib/balances-empty";
 import { sanitizeAgentText } from "@/lib/sanitize";
 import { publishSwapHandoff } from "@/lib/swap-handoff";
+import type { Address } from "viem";
 import { runMainnetUniswapSwap } from "@/blockchain/uniswap-mainnet-flow";
+import { runKyberSwapFlow } from "@/blockchain/kyberswap-service";
 import { runLifiBridgeOrSwapFlow } from "@/blockchain/lifi-service";
+import { getToken } from "@/lib/dapp/tokens";
 import { processAutopilotTurn, type AutopilotDraft } from "@/ai/autopilot-slots";
 import {
   createAgentVaultProvider,
@@ -130,6 +133,78 @@ function renderMarkdownish(text: string) {
   });
 }
 
+
+function isUserWalletRejection(err: unknown): boolean {
+  const code =
+    err && typeof err === "object" && "code" in err
+      ? (err as { code?: number }).code
+      : undefined;
+  if (code === 4001) return true;
+  const msg = formatErrorMessage(err, "");
+  return /user rejected|user denied|rejected the request|cancelled in wallet/i.test(msg);
+}
+
+async function executeKonaMainnetSwap(params: {
+  amount: string;
+  tokenIn: string;
+  tokenOut: string;
+  walletAddress: string;
+  onStatus: (msg: string) => void;
+}): Promise<TransactionRecord> {
+  const { amount, tokenIn, tokenOut, walletAddress, onStatus } = params;
+  const inTok = getToken(tokenIn, true);
+  const outTok = getToken(tokenOut, true);
+  const hasKnownAddresses =
+    inTok.symbol.toUpperCase() === tokenIn.trim().toUpperCase() &&
+    outTok.symbol.toUpperCase() === tokenOut.trim().toUpperCase();
+
+  if (hasKnownAddresses) {
+    try {
+      return await runKyberSwapFlow({
+        amount,
+        tokenIn,
+        tokenOut,
+        tokenInAddress: inTok.address as Address,
+        tokenInDecimals: inTok.decimals,
+        tokenOutAddress: outTok.address as Address,
+        tokenOutDecimals: outTok.decimals,
+        slippageBps: 50,
+        expectedWalletAddress: walletAddress,
+        routeLabel: "OrdenFiRouterV3",
+        onStatus,
+      });
+    } catch (err) {
+      if (isUserWalletRejection(err)) throw err;
+    }
+  }
+
+  try {
+    onStatus("Routing swap via OrdenFiRouterV3 (LI.FI)…");
+    return await runLifiBridgeOrSwapFlow({
+      amount,
+      fromChain: "Arc_Mainnet",
+      toChain: "Arc_Mainnet",
+      fromToken: tokenIn,
+      toToken: tokenOut,
+      onStatus,
+    });
+  } catch (lifiErr) {
+    if (isUserWalletRejection(lifiErr)) throw lifiErr;
+    const uniswapSupported = new Set(["USDC", "EURC", "CIRBTC"]);
+    const isUniswapPair =
+      uniswapSupported.has(tokenIn.toUpperCase()) &&
+      uniswapSupported.has(tokenOut.toUpperCase());
+    if (!isUniswapPair) throw lifiErr;
+    onStatus("Falling back to Uniswap Universal Router…");
+    return await runMainnetUniswapSwap({
+      amount,
+      tokenIn,
+      tokenOut,
+      walletAddress,
+      onStatus,
+    });
+  }
+}
 
 export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspaceHeader, tools, onAssistantMoodChange, onReviewPlan, onGuide, revealReply = false, visible = true }: {
   avatar?: ReactNode;
@@ -337,37 +412,11 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         const tokenIn = preview.token || "USDC";
         const tokenOut = preview.tokenOut || "EURC";
         if (isMainnetActive) {
-          const uniswapSupported = new Set(["USDC", "EURC", "CIRBTC"]);
-          const isUniswapPair =
-            uniswapSupported.has(tokenIn.toUpperCase()) &&
-            uniswapSupported.has(tokenOut.toUpperCase());
-          if (isUniswapPair) {
-            try {
-              return await runMainnetUniswapSwap({
-                amount: preview.amount || "1",
-                tokenIn,
-                tokenOut,
-                walletAddress: activeVaultAddress,
-                onStatus: (m) => setStatusLine(m),
-              });
-            } catch {
-              setStatusLine("Uniswap route unavailable for Vault — trying LI.FI via Auto-Pilot…");
-              return await runLifiBridgeOrSwapFlow({
-                amount: preview.amount || "1",
-                fromChain: "Arc_Mainnet",
-                toChain: "Arc_Mainnet",
-                fromToken: tokenIn,
-                toToken: tokenOut,
-                onStatus: (m) => setStatusLine(m),
-              });
-            }
-          }
-          return await runLifiBridgeOrSwapFlow({
+          return await executeKonaMainnetSwap({
             amount: preview.amount || "1",
-            fromChain: "Arc_Mainnet",
-            toChain: "Arc_Mainnet",
-            fromToken: tokenIn,
-            toToken: tokenOut,
+            tokenIn,
+            tokenOut,
+            walletAddress: activeVaultAddress,
             onStatus: (m) => setStatusLine(m),
           });
         }
@@ -710,49 +759,14 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         if (defaultArcChain === "Arc_Mainnet") {
           const tokenIn = preview.token || "USDC";
           const tokenOut = preview.tokenOut || "EURC";
-          const uniswapSupported = new Set(["USDC", "EURC", "CIRBTC"]);
-          const isUniswapPair =
-            uniswapSupported.has(tokenIn.toUpperCase()) &&
-            uniswapSupported.has(tokenOut.toUpperCase());
           try {
-            if (isUniswapPair) {
-              try {
-                tx = await runMainnetUniswapSwap({
-                  amount,
-                  tokenIn,
-                  tokenOut,
-                  walletAddress: effectiveAddress as string,
-                  onStatus: (m) => setStatusLine(m),
-                });
-              } catch (uniErr) {
-                const code =
-                  uniErr && typeof uniErr === "object" && "code" in uniErr
-                    ? (uniErr as { code?: number }).code
-                    : undefined;
-                const uniMsg = formatErrorMessage(uniErr, "Uniswap route unavailable.");
-                const userCancelled =
-                  code === 4001 || /user rejected|user denied|rejected the request/i.test(uniMsg);
-                if (userCancelled) throw uniErr;
-                setStatusLine("Uniswap route unavailable — trying LI.FI aggregator…");
-                tx = await runLifiBridgeOrSwapFlow({
-                  amount,
-                  fromChain: "Arc_Mainnet",
-                  toChain: "Arc_Mainnet",
-                  fromToken: tokenIn,
-                  toToken: tokenOut,
-                  onStatus: (m) => setStatusLine(m),
-                });
-              }
-            } else {
-              tx = await runLifiBridgeOrSwapFlow({
-                amount,
-                fromChain: "Arc_Mainnet",
-                toChain: "Arc_Mainnet",
-                fromToken: tokenIn,
-                toToken: tokenOut,
-                onStatus: (m) => setStatusLine(m),
-              });
-            }
+            tx = await executeKonaMainnetSwap({
+              amount,
+              tokenIn,
+              tokenOut,
+              walletAddress: effectiveAddress as string,
+              onStatus: (m) => setStatusLine(m),
+            });
           } catch (swapErr) {
             // Fall back to the Swap tab (pre-filled + live quote) so the user can finish manually.
             publishSwapHandoff({

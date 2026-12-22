@@ -188,4 +188,137 @@ contract OrdenFiRouterV3Test is Test {
         assertEq(xstock.balanceOf(treasury), 1e18);
         assertEq(usdc.allowance(address(router), address(uniRouter)), 0);
     }
+
+    function testFuzz_ExecuteSwapV3_FeeSplitAndZeroAllowances(
+        uint256 amountIn,
+        uint256 grossOut,
+        uint16 protocolBps,
+        uint16 partnerBps,
+        bool usePermit2
+    ) public {
+        amountIn = bound(amountIn, 1, 1_000_000e6);
+        grossOut = bound(grossOut, 1, 1_000_000e18);
+        protocolBps = uint16(bound(protocolBps, 0, 50));
+        partnerBps = uint16(bound(partnerBps, 0, 50));
+
+        address partner = address(0xFEED);
+        router.setPermit2Target(address(uniRouter), usePermit2);
+        router.setProtocolFeeBps(protocolBps);
+
+        usdc.mint(user, amountIn);
+
+        uint256 expectedProtocolFee = (grossOut * protocolBps) / 10_000;
+        uint256 expectedPartnerFee = partnerBps > 0 ? (grossOut * partnerBps) / 10_000 : 0;
+        uint256 expectedNetOut = grossOut - expectedProtocolFee - expectedPartnerFee;
+
+        bytes memory data = usePermit2
+            ? abi.encodeWithSelector(
+                MockUniversalRouterV3.swapViaPermit2.selector,
+                address(usdc),
+                address(xstock),
+                amountIn,
+                grossOut
+            )
+            : abi.encodeWithSelector(
+                MockUniversalRouterV3.swapDirect.selector,
+                address(usdc),
+                address(xstock),
+                amountIn,
+                grossOut
+            );
+
+        OrdenFiRouterV3.SwapV3Params memory p = OrdenFiRouterV3.SwapV3Params({
+            target: address(uniRouter),
+            tokenIn: address(usdc),
+            amountIn: amountIn,
+            tokenOut: address(xstock),
+            minAmountOut: expectedNetOut,
+            recipient: user,
+            partnerRecipient: partnerBps > 0 ? partner : address(0),
+            partnerFeeBps: partnerBps,
+            routeHash: keccak256("fuzz:v3"),
+            swapCalldata: data,
+            tag: "ordenfi.xyz:swap:fuzz:v3",
+            permit: OrdenFiRouterV3.PermitParams({
+                value: amountIn,
+                deadline: block.timestamp + 300,
+                v: 27,
+                r: bytes32(uint256(1)),
+                s: bytes32(uint256(2))
+            })
+        });
+
+        vm.prank(user);
+        uint256 netOut = router.executeSwapV3(p);
+
+        assertEq(netOut, expectedNetOut);
+        assertEq(xstock.balanceOf(user) + xstock.balanceOf(treasury) + xstock.balanceOf(partner), grossOut);
+        assertEq(usdc.balanceOf(address(router)), 0);
+        assertEq(xstock.balanceOf(address(router)), 0);
+        assertEq(usdc.allowance(address(router), address(permit2)), 0);
+        assertEq(usdc.allowance(address(router), address(uniRouter)), 0);
+        assertEq(permit2.allowance(address(router), address(usdc), address(uniRouter)), 0);
+    }
+
+    function testFuzz_ExecuteSwapV3_RevertsOnSlippage(uint256 grossOut, uint256 extra) public {
+        grossOut = bound(grossOut, 1, 1_000_000e18);
+        extra = bound(extra, 1, 1_000_000e18);
+        uint256 amountIn = 50e6;
+
+        bytes memory data = abi.encodeWithSelector(
+            MockUniversalRouterV3.swapViaPermit2.selector,
+            address(usdc),
+            address(xstock),
+            amountIn,
+            grossOut
+        );
+
+        OrdenFiRouterV3.SwapV3Params memory p = OrdenFiRouterV3.SwapV3Params({
+            target: address(uniRouter),
+            tokenIn: address(usdc),
+            amountIn: amountIn,
+            tokenOut: address(xstock),
+            minAmountOut: grossOut + extra,
+            recipient: user,
+            partnerRecipient: address(0),
+            partnerFeeBps: 0,
+            routeHash: keccak256("fuzz:slippage"),
+            swapCalldata: data,
+            tag: "ordenfi.xyz:swap:fuzz:slippage",
+            permit: OrdenFiRouterV3.PermitParams({
+                value: amountIn,
+                deadline: block.timestamp + 300,
+                v: 27,
+                r: bytes32(uint256(1)),
+                s: bytes32(uint256(2))
+            })
+        });
+
+        vm.prank(user);
+        vm.expectRevert();
+        router.executeSwapV3(p);
+    }
+
+    function testFuzz_ExecuteSwapV3_RevertsNonAllowlistedTarget(address badTarget) public {
+        vm.assume(badTarget != address(uniRouter));
+
+        OrdenFiRouterV3.SwapV3Params memory p = OrdenFiRouterV3.SwapV3Params({
+            target: badTarget,
+            tokenIn: address(usdc),
+            amountIn: 10e6,
+            tokenOut: address(xstock),
+            minAmountOut: 1,
+            recipient: user,
+            partnerRecipient: address(0),
+            partnerFeeBps: 0,
+            routeHash: keccak256("fuzz:badtarget"),
+            swapCalldata: hex"",
+            tag: "ordenfi.xyz:swap:fuzz:badtarget",
+            permit: OrdenFiRouterV3.PermitParams(0, 0, 0, bytes32(0), bytes32(0))
+        });
+
+        vm.prank(user);
+        vm.expectRevert();
+        router.executeSwapV3(p);
+    }
 }

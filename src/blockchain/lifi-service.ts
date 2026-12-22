@@ -31,6 +31,8 @@ import {
   assertWalletMatches,
   buildSafeApproveTxParams,
   simulateTxPreflight,
+  trySignEip2612Permit,
+  type SignedEip2612Permit,
 } from "@/blockchain/tx-preflight";
 
 const ERC20_ABI = [
@@ -402,6 +404,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
   const approvalSpender = useOrdenFiRouter ? candidateRouter! : quote.estimate?.approvalAddress;
 
   let batchedTxHash: string | undefined;
+  let signedPermit: SignedEip2612Permit | null = null;
 
   if (
     approvalSpender &&
@@ -439,28 +442,35 @@ export async function runLifiBridgeOrSwapFlow(params: {
         decimals: src.decimals,
         tokenSymbol: fromToken,
       });
-      const approveData = encodeFunctionData({
-        abi: ERC20_ABI,
-        functionName: "approve",
-        args: [approvalSpender, approvalAmount],
-      });
-      const initialReq = quote.transactionRequest!;
-      const initialRawVal = initialReq.value ? BigInt(initialReq.value) : 0n;
-      const initialTxTo = useOrdenFiRouter ? candidateRouter! : initialReq.to!;
-      const initialTxData = useOrdenFiRouter
-        ? isV3Router
-          ? encodeRouterExecuteSwapV3({
-              target: initialReq.to!,
-              tokenIn: src.tokenAddress,
-              amountIn: fromAmountUnits,
-              tokenOut: dst.tokenAddress,
-              minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
-              recipient: recipient as Address,
-              swapCalldata: initialReq.data!,
-              tag: "ordenfi.xyz:swap:lifi:v3",
-            })
-          : isV2Router
-            ? encodeRouterExecuteSwapV2({
+
+      if (src.chainId === 5042 && useOrdenFiRouter && isV3Router && candidateRouter) {
+        say(`Checking gasless EIP-2612 permit for ${fromToken}…`);
+        signedPermit = await trySignEip2612Permit({
+          provider,
+          chainId: src.chainId,
+          owner: sender,
+          spender: candidateRouter,
+          tokenAddress: src.tokenAddress,
+          value: approvalAmount,
+        });
+        if (signedPermit) {
+          steps.push({ name: `${fromToken} Gasless Permit`, state: "success" });
+          say("Gasless EIP-2612 permit signed ✓ Confirm swap in wallet…");
+        }
+      }
+
+      if (!signedPermit) {
+        const approveData = encodeFunctionData({
+          abi: ERC20_ABI,
+          functionName: "approve",
+          args: [approvalSpender, approvalAmount],
+        });
+        const initialReq = quote.transactionRequest!;
+        const initialRawVal = initialReq.value ? BigInt(initialReq.value) : 0n;
+        const initialTxTo = useOrdenFiRouter ? candidateRouter! : initialReq.to!;
+        const initialTxData = useOrdenFiRouter
+          ? isV3Router
+            ? encodeRouterExecuteSwapV3({
                 target: initialReq.to!,
                 tokenIn: src.tokenAddress,
                 amountIn: fromAmountUnits,
@@ -468,66 +478,78 @@ export async function runLifiBridgeOrSwapFlow(params: {
                 minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
                 recipient: recipient as Address,
                 swapCalldata: initialReq.data!,
-                tag: "ordenfi.xyz:swap:lifi:v2",
+                tag: "ordenfi.xyz:swap:lifi:v3",
               })
-            : encodeRouterExecuteSwap({
-                target: initialReq.to!,
-                tokenIn: src.tokenAddress,
-                amountIn: fromAmountUnits,
-                tokenOut: dst.tokenAddress,
-                minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
-                swapCalldata: initialReq.data!,
-                tag: "ordenfi.xyz:swap:lifi",
-              })
-        : initialReq.data!;
+            : isV2Router
+              ? encodeRouterExecuteSwapV2({
+                  target: initialReq.to!,
+                  tokenIn: src.tokenAddress,
+                  amountIn: fromAmountUnits,
+                  tokenOut: dst.tokenAddress,
+                  minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
+                  recipient: recipient as Address,
+                  swapCalldata: initialReq.data!,
+                  tag: "ordenfi.xyz:swap:lifi:v2",
+                })
+              : encodeRouterExecuteSwap({
+                  target: initialReq.to!,
+                  tokenIn: src.tokenAddress,
+                  amountIn: fromAmountUnits,
+                  tokenOut: dst.tokenAddress,
+                  minAmountOut: quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n,
+                  swapCalldata: initialReq.data!,
+                  tag: "ordenfi.xyz:swap:lifi",
+                })
+          : initialReq.data!;
 
-      const batch = await trySendBatchCalls(provider, {
-        chainIdHex: srcChainHex,
-        from: sender,
-        calls: [
-          { to: src.tokenAddress, data: approveData, value: "0x0" },
-          { to: initialTxTo, data: initialTxData, value: `0x${initialRawVal.toString(16)}` },
-        ],
-      });
-
-      if (batch.supported) {
-        batchedTxHash = batch.txHash;
-        steps.push({ name: `${fromToken} Approval`, state: "success", txHash: batchedTxHash });
-        say("Approval & route batched in 1 signature ✓");
-      } else {
-        say(`Approve ${fromToken} spending in wallet…`);
-        const approveTxParams = await buildSafeApproveTxParams({
-          provider,
+        const batch = await trySendBatchCalls(provider, {
           chainIdHex: srcChainHex,
           from: sender,
-          tokenAddress: src.tokenAddress,
-          approveData,
-          isArcChain: src.chainId === 5042 || src.chainId === 5042002,
+          calls: [
+            { to: src.tokenAddress, data: approveData, value: "0x0" },
+            { to: initialTxTo, data: initialTxData, value: `0x${initialRawVal.toString(16)}` },
+          ],
         });
-        const approveTx = (await provider.request({
-          method: "eth_sendTransaction",
-          params: [approveTxParams],
-        })) as string;
-        say(`Waiting for ${fromToken} approval confirmation…`);
-        const appReceipt = await waitReceipt(provider, approveTx, src.chainId);
-        if (String(appReceipt.status).toLowerCase() !== "0x1") {
-          throw new Error(`Approval failed: ${approveTx}`);
+
+        if (batch.supported) {
+          batchedTxHash = batch.txHash;
+          steps.push({ name: `${fromToken} Approval`, state: "success", txHash: batchedTxHash });
+          say("Approval & route batched in 1 signature ✓");
+        } else {
+          say(`Approve ${fromToken} spending in wallet…`);
+          const approveTxParams = await buildSafeApproveTxParams({
+            provider,
+            chainIdHex: srcChainHex,
+            from: sender,
+            tokenAddress: src.tokenAddress,
+            approveData,
+            isArcChain: src.chainId === 5042 || src.chainId === 5042002,
+          });
+          const approveTx = (await provider.request({
+            method: "eth_sendTransaction",
+            params: [approveTxParams],
+          })) as string;
+          say(`Waiting for ${fromToken} approval confirmation…`);
+          const appReceipt = await waitReceipt(provider, approveTx, src.chainId);
+          if (String(appReceipt.status).toLowerCase() !== "0x1") {
+            throw new Error(`Approval failed: ${approveTx}`);
+          }
+          steps.push({ name: `${fromToken} Approval`, state: "success", txHash: approveTx });
+          say("Approval confirmed ✓ Refreshing LI.FI route…");
+          quote = await fetchLifiQuote({
+            fromChain: params.fromChain,
+            toChain: params.toChain,
+            fromToken,
+            toToken,
+            fromTokenAddress: src.tokenAddress,
+            fromTokenDecimals: src.decimals,
+            toTokenAddress: dst.tokenAddress,
+            toTokenDecimals: dst.decimals,
+            amount: params.amount,
+            fromAddress: useOrdenFiRouter ? candidateRouter! : sender,
+            toAddress: useOrdenFiRouter ? candidateRouter! : recipient,
+          });
         }
-        steps.push({ name: `${fromToken} Approval`, state: "success", txHash: approveTx });
-        say("Approval confirmed ✓ Refreshing LI.FI route…");
-        quote = await fetchLifiQuote({
-          fromChain: params.fromChain,
-          toChain: params.toChain,
-          fromToken,
-          toToken,
-          fromTokenAddress: src.tokenAddress,
-          fromTokenDecimals: src.decimals,
-          toTokenAddress: dst.tokenAddress,
-          toTokenDecimals: dst.decimals,
-          amount: params.amount,
-          fromAddress: useOrdenFiRouter ? candidateRouter! : sender,
-          toAddress: useOrdenFiRouter ? candidateRouter! : recipient,
-        });
       }
     }
   }
@@ -551,6 +573,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
             recipient: recipient as Address,
             swapCalldata: txReq.data!,
             tag: "ordenfi.xyz:swap:lifi:v3",
+            ...(signedPermit ? { permit: signedPermit } : {}),
           })
         : isV2Router
           ? encodeRouterExecuteSwapV2({
@@ -573,17 +596,19 @@ export async function runLifiBridgeOrSwapFlow(params: {
               tag: "ordenfi.xyz:swap:lifi",
             })
       : txReq.data!;
-    say("Running pre-flight simulation…");
-    await simulateTxPreflight(
-      provider,
-      {
-        from: sender,
-        to: txTo,
-        data: txData,
-        value: `0x${rawVal.toString(16)}`,
-      },
-      `LI.FI (${toolName})`,
-    );
+    if (!signedPermit) {
+      say("Running pre-flight simulation…");
+      await simulateTxPreflight(
+        provider,
+        {
+          from: sender,
+          to: txTo,
+          data: txData,
+          value: `0x${rawVal.toString(16)}`,
+        },
+        `LI.FI (${toolName})`,
+      );
+    }
     const txGas = await estimateGasWithBuffer(
       provider,
       {

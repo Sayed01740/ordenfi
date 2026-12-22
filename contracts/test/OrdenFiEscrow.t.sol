@@ -178,4 +178,42 @@ contract OrdenFiEscrowTest is Test {
         // Full 10 ether paid to agent since fee failed
         assertEq(agent.balance - agentBefore, 10 ether);
     }
+
+    function testFuzz_createAndReleaseTask_conservesTokens(uint256 amount, uint256 deadlineDelta) public {
+        amount = bound(amount, 1, 1_000_000 ether);
+        deadlineDelta = bound(deadlineDelta, 60, 30 days);
+
+        token.mint(client, amount);
+        vm.startPrank(client);
+        token.approve(address(escrow), amount);
+        uint256 taskId = escrow.createTask(agent, address(token), amount, deadlineDelta, "fuzz-task");
+        escrow.releasePayment(taskId);
+        vm.stopPrank();
+
+        uint256 expectedFee = (amount * feeBps) / 10_000;
+        uint256 expectedAgent = amount - expectedFee;
+        assertEq(token.balanceOf(agent), expectedAgent);
+        assertEq(token.balanceOf(feeRecipient), expectedFee);
+        assertEq(token.balanceOf(address(escrow)), 0);
+    }
+
+    function testFuzz_refundExpiredTask_returnsFullPrincipal(uint256 amount, uint256 deadlineDelta) public {
+        amount = bound(amount, 1, 1_000_000 ether);
+        deadlineDelta = bound(deadlineDelta, 60, 30 days);
+
+        token.mint(client, amount);
+        uint256 clientBefore = token.balanceOf(client);
+
+        vm.startPrank(client);
+        token.approve(address(escrow), amount);
+        uint256 taskId = escrow.createTask(agent, address(token), amount, deadlineDelta, "fuzz-refund");
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + deadlineDelta + 1);
+        vm.prank(keeper);
+        escrow.refundExpired(taskId);
+
+        assertEq(token.balanceOf(client), clientBefore);
+        assertEq(token.balanceOf(address(escrow)), 0);
+    }
 }

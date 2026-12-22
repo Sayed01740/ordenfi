@@ -54,4 +54,20 @@ contract OrdenFiRegistryTest is Test {
         vm.expectRevert(OrdenFiRegistry.NotRegistrar.selector);
         reg.register("Unauthorized Agent", "agent", "https://scam.app");
     }
+
+    function testFuzz_registerAndAccessControl(address stranger, string calldata name) public {
+        vm.assume(stranger != address(this) && stranger != address(0));
+        vm.assume(bytes(name).length > 0 && bytes(name).length <= 64);
+
+        vm.prank(stranger);
+        vm.expectRevert(OrdenFiRegistry.NotRegistrar.selector);
+        reg.register(name, "agent", "https://ordenfi.xyz");
+
+        reg.grantRegistrar(stranger);
+        vm.prank(stranger);
+        uint256 id = reg.register(name, "agent", "https://ordenfi.xyz");
+        OrdenFiRegistry.Registration memory r = reg.getRegistration(id);
+        assertEq(r.registrant, stranger);
+        assertEq(r.name, name);
+    }
 }

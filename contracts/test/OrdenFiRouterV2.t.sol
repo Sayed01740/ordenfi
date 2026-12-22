@@ -100,4 +100,57 @@ contract OrdenFiRouterV2Test is Test {
         assertEq(netOut, 108e6 - 108_000 - 540_000);
         assertEq(usdc.balanceOf(user), netOut);
     }
+
+    function testFuzz_executeSwapV2_feeSplitAndZeroBalances(
+        uint256 amountIn,
+        uint256 grossOut,
+        uint16 protocolBps,
+        uint16 partnerBps
+    ) public {
+        amountIn = bound(amountIn, 1, 1_000_000e6);
+        grossOut = bound(grossOut, 1, 1_000_000e6);
+        protocolBps = uint16(bound(protocolBps, 0, 50));
+        partnerBps = uint16(bound(partnerBps, 0, 50));
+
+        vm.prank(owner);
+        router.setProtocolFeeBps(protocolBps);
+
+        eurc.mint(user, amountIn);
+        uint256 pFee = (grossOut * protocolBps) / 10_000;
+        uint256 partFee = partnerBps > 0 ? (grossOut * partnerBps) / 10_000 : 0;
+        uint256 expectedNet = grossOut - pFee - partFee;
+
+        bytes memory data = abi.encodeWithSelector(
+            MockTargetV2.swap.selector,
+            address(eurc),
+            amountIn,
+            address(usdc),
+            grossOut
+        );
+
+        vm.startPrank(user);
+        eurc.approve(address(router), amountIn);
+        uint256 netOut = router.executeSwapV2(
+            OrdenFiRouterV2.SwapV2Params({
+                target: address(target),
+                tokenIn: address(eurc),
+                amountIn: amountIn,
+                tokenOut: address(usdc),
+                minAmountOut: expectedNet,
+                recipient: user,
+                partnerRecipient: partnerBps > 0 ? partner : address(0),
+                partnerFeeBps: partnerBps,
+                routeHash: keccak256("fuzz-v2"),
+                swapCalldata: data,
+                tag: "swap:fuzz-v2"
+            })
+        );
+        vm.stopPrank();
+
+        assertEq(netOut, expectedNet);
+        assertEq(usdc.balanceOf(user) + usdc.balanceOf(treasury) + usdc.balanceOf(partner), grossOut);
+        assertEq(eurc.allowance(address(router), address(target)), 0);
+        assertEq(eurc.balanceOf(address(router)), 0);
+        assertEq(usdc.balanceOf(address(router)), 0);
+    }
 }

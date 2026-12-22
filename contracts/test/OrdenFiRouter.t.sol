@@ -248,4 +248,54 @@ contract OrdenFiRouterTest is Test {
         router.setAllowedTarget(address(0x1234), true);
         assertTrue(router.allowedTargets(address(0x1234)));
     }
+
+    function testFuzz_executeSwap_clearsAllowanceAndConservesOutput(uint256 amountIn, uint256 amountOut) public {
+        amountIn = bound(amountIn, 1, 1_000_000e6);
+        amountOut = bound(amountOut, 1, 1_000_000e6);
+        eurc.mint(user, amountIn);
+
+        bytes memory data = abi.encodeWithSelector(
+            MockSwapTarget.swap.selector,
+            address(eurc),
+            amountIn,
+            address(usdc),
+            amountOut
+        );
+
+        uint256 usdcBefore = usdc.balanceOf(user);
+        vm.startPrank(user);
+        eurc.approve(address(router), amountIn);
+        uint256 received = router.executeSwap(
+            OrdenFiRouter.SwapParams({
+                target: address(swapTarget),
+                tokenIn: address(eurc),
+                amountIn: amountIn,
+                tokenOut: address(usdc),
+                minAmountOut: amountOut,
+                swapCalldata: data,
+                tag: "ordenfi.xyz:swap:fuzz"
+            })
+        );
+        vm.stopPrank();
+
+        assertEq(received, amountOut);
+        assertEq(usdc.balanceOf(user) - usdcBefore, amountOut);
+        assertEq(eurc.allowance(address(router), address(swapTarget)), 0);
+        assertEq(eurc.balanceOf(address(router)), 0);
+        assertEq(usdc.balanceOf(address(router)), 0);
+    }
+
+    function testFuzz_sendNative_conservesBalance(uint96 amount, address to) public {
+        vm.assume(to != address(0) && to.code.length == 0);
+        vm.assume(uint160(to) > 0x100);
+        uint256 val = bound(uint256(amount), 1, 10 ether);
+        vm.deal(user, val);
+
+        uint256 toBefore = to.balance;
+        vm.prank(user);
+        router.sendNative{value: val}(payable(to), "ordenfi.xyz:send:fuzz");
+
+        assertEq(to.balance - toBefore, val);
+        assertEq(address(router).balance, 0);
+    }
 }

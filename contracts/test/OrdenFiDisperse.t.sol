@@ -225,4 +225,63 @@ contract OrdenFiDisperseTest is Test {
         v[2] = 30;
         assertEq(disperse.totalOf(v), 60);
     }
+
+    function testFuzz_disperseToken_conservesTotal(uint256 a1, uint256 a2, uint256 a3) public {
+        a1 = bound(a1, 1, 1_000_000e6);
+        a2 = bound(a2, 1, 1_000_000e6);
+        a3 = bound(a3, 1, 1_000_000e6);
+        uint256 total = a1 + a2 + a3;
+        token.mint(sender, total);
+
+        address[] memory to = new address[](3);
+        to[0] = r1;
+        to[1] = r2;
+        to[2] = r3;
+        uint256[] memory v = new uint256[](3);
+        v[0] = a1;
+        v[1] = a2;
+        v[2] = a3;
+
+        uint256 r1Before = token.balanceOf(r1);
+        uint256 r2Before = token.balanceOf(r2);
+        uint256 r3Before = token.balanceOf(r3);
+
+        vm.prank(sender);
+        disperse.disperseToken(IERC20(address(token)), to, v);
+
+        assertEq(token.balanceOf(r1) - r1Before, a1);
+        assertEq(token.balanceOf(r2) - r2Before, a2);
+        assertEq(token.balanceOf(r3) - r3Before, a3);
+        assertEq(token.balanceOf(address(disperse)), 0);
+    }
+
+    function testFuzz_disperseNative_splitsAndRefundsExcess(uint96 a1, uint96 a2, uint96 excess) public {
+        uint256 v1 = bound(uint256(a1), 1, 10 ether);
+        uint256 v2 = bound(uint256(a2), 1, 10 ether);
+        uint256 extra = bound(uint256(excess), 0, 5 ether);
+        uint256 total = v1 + v2;
+
+        address[] memory to = new address[](2);
+        to[0] = r1;
+        to[1] = r2;
+        uint256[] memory v = new uint256[](2);
+        v[0] = v1;
+        v[1] = v2;
+
+        vm.deal(sender, total + extra);
+        uint256 senderBefore = sender.balance;
+
+        vm.prank(sender);
+        disperse.disperseNative{value: total + extra}(to, v);
+
+        assertEq(disperse.nativeCredits(r1), v1);
+        assertEq(disperse.nativeCredits(r2), v2);
+        assertEq(senderBefore - sender.balance, total);
+
+        vm.prank(r1);
+        disperse.withdraw();
+        vm.prank(r2);
+        disperse.withdraw();
+        assertEq(address(disperse).balance, 0);
+    }
 }

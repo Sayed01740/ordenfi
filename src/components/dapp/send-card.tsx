@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
+import { formatUnits, parseUnits } from "viem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -11,7 +12,8 @@ import {
   ErrorNote,
   useArcBalance,
 } from "@/components/dapp/shared";
-import { TOKEN_LIST, ARC_TOKENS, getArcTokens, isAddress, type ArcToken } from "@/lib/dapp/tokens";
+import { ARC_TOKENS, getArcTokens, isAddress, type ArcToken } from "@/lib/dapp/tokens";
+import { arcPublicClient } from "@/lib/dapp/erc20";
 import { sendArcToken } from "@/lib/dapp/send";
 import { usePilotStore } from "@/store/pilot-store";
 import { getArcNetworkMeta } from "@/lib/arc-chain";
@@ -31,9 +33,48 @@ export function SendCard({ connected }: { connected: boolean }) {
   const [steps, setSteps] = useState<TxStep[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TransactionRecord | null>(null);
+  const [gasNote, setGasNote] = useState<string | null>(null);
 
   const bal = useArcBalance(token, meta.isMainnet);
   const recipientValid = recipient.trim() === "" || isAddress(recipient);
+
+  async function handleMax() {
+    setError(null);
+    setGasNote(null);
+    if (!token.native) {
+      setAmount(bal.balance);
+      return;
+    }
+    try {
+      const balanceWei = parseUnits(bal.balance || "0", 18);
+      const minFloorWei = parseUnits("0.002", 18);
+      let gasPriceWei = 25_000_000_000n;
+      try {
+        const liveGasPrice = await arcPublicClient(meta.isMainnet).getGasPrice();
+        if (liveGasPrice > 20_000_000_000n) gasPriceWei = liveGasPrice;
+      } catch {
+        // Keep 25 Gwei fallback
+      }
+      // 21,000 standard native transfer gas with 1.5x buffer, minimum 0.002 USDC reserve
+      const estimatedReserveWei = (21_000n * gasPriceWei * 150n) / 100n;
+      const reserveWei = estimatedReserveWei > minFloorWei ? estimatedReserveWei : minFloorWei;
+      if (balanceWei <= reserveWei) {
+        setAmount("0");
+        setError(
+          `Insufficient USDC to cover Arc network gas (~${formatUnits(reserveWei, 18).slice(0, 8)} USDC).`,
+        );
+        return;
+      }
+      // Truncate (never round up) to 6-decimal USDC precision
+      const sendable6 = (balanceWei - reserveWei) / 10n ** 12n;
+      const maxStr = formatUnits(sendable6, 6);
+      const reserve6 = (reserveWei + 10n ** 12n - 1n) / 10n ** 12n;
+      setAmount(maxStr);
+      setGasNote(`Kept ~${formatUnits(reserve6, 6)} USDC reserved for Arc network gas.`);
+    } catch {
+      setAmount(bal.balance);
+    }
+  }
 
   async function onSend() {
     setBusy(true);
@@ -71,13 +112,22 @@ export function SendCard({ connected }: { connected: boolean }) {
       <AmountField
         label="You send"
         amount={amount}
-        onAmountChange={setAmount}
+        onAmountChange={(v) => {
+          setGasNote(null);
+          setAmount(v);
+        }}
         token={token}
         tokenOptions={tokenList}
-        onTokenChange={setToken}
+        onTokenChange={(next) => {
+          setGasNote(null);
+          setToken(next);
+        }}
         balance={connected ? bal.balance : undefined}
-        onMax={connected ? () => setAmount(bal.balance) : undefined}
+        onMax={connected ? () => void handleMax() : undefined}
       />
+      {gasNote && (
+        <p className="px-1 text-[11px] text-cyan-300/80">{gasNote}</p>
+      )}
 
       <div>
         <label className="mb-1.5 block px-1 text-[12px] text-slate-500">Recipient address</label>

@@ -6,7 +6,7 @@
  * 5042002 = Testnet) and switches accordingly before sending. The wallet
  * remains the sole signer.
  */
-import { encodeFunctionData, parseUnits, type Address } from "viem";
+import { encodeFunctionData, formatUnits, parseUnits, type Address } from "viem";
 import { explorerTxUrl, getArcNetworkMeta } from "@/lib/arc-chain";
 import { arcPublicClient, readErc20BalanceRaw } from "@/lib/dapp/erc20";
 import { isAddress, type ArcToken } from "@/lib/dapp/tokens";
@@ -90,8 +90,17 @@ export async function sendArcToken(params: {
     const balance = await readErc20BalanceRaw(params.token.address, from, meta.isMainnet);
     if (balance < requiredUnits) {
       throw new Error(
-        `Insufficient ${params.token.symbol} balance. Your wallet has ${Number(balance) / 10 ** params.token.decimals} ${params.token.symbol}, but you entered ${params.amount} ${params.token.symbol}.`,
+        `Insufficient ${params.token.symbol} balance. Your wallet has ${formatUnits(balance, params.token.decimals)} ${params.token.symbol}, but you entered ${params.amount} ${params.token.symbol}.`,
       );
+    }
+    if (params.token.native) {
+      const minGasUnits = parseUnits("0.002", params.token.decimals);
+      if (balance < requiredUnits + minGasUnits) {
+        const maxSendable = balance > minGasUnits ? balance - minGasUnits : 0n;
+        throw new Error(
+          `Insufficient USDC for Arc network gas. Leave ~${formatUnits(minGasUnits, params.token.decimals)} USDC for gas (max sendable: ${formatUnits(maxSendable, params.token.decimals)} USDC).`,
+        );
+      }
     }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

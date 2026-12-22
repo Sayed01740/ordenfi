@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeftRight,
@@ -36,6 +36,16 @@ function shortAddr(a: string) {
 
 export function OrdenFiDapp() {
   const [tab, setTab] = useState<Tab>("swap");
+  useEffect(() => {
+    const onSwitchTab = (e: Event) => {
+      const next = (e as CustomEvent<Tab>).detail;
+      if (next === "swap" || next === "send" || next === "bridge" || next === "batch") {
+        setTab(next);
+      }
+    };
+    window.addEventListener("ordenfi:switch-tab", onSwitchTab);
+    return () => window.removeEventListener("ordenfi:switch-tab", onSwitchTab);
+  }, []);
   const { openConnectModal, disconnect, switchToArc, connecting } = useWallet();
   const walletAddress = usePilotStore((s) => s.walletAddress);
   const walletChainId = usePilotStore((s) => s.walletChainId);

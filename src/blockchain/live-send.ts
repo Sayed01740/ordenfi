@@ -302,6 +302,7 @@ export async function liveSendUsdcOnArc(params: {
   const publicClient = createPublicClient({
     chain: activeChain,
     transport: http(arcRpcUrl(meta.isMainnet)),
+    pollingInterval: 400,
   });
 
   let status: TransactionRecord["status"] = "success";
@@ -448,6 +449,7 @@ export async function liveSendErc20OnArc(params: {
   const publicClient = createPublicClient({
     chain: activeChain,
     transport: http(arcRpcUrl(meta.isMainnet)),
+    pollingInterval: 400,
   });
 
   const routerAddr = getOrdenFiRouterAddress(meta.isMainnet);

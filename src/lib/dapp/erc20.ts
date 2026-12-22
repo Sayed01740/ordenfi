@@ -76,7 +76,7 @@ export function arcPublicClient(chainOverride?: Chain | boolean): ReturnType<typ
     chain = arcChain; // resolved from IS_ARC_MAINNET at build time
   }
   const rpc = arcRpcUrl(chain.id === 5042 ? true : chain.id === 5042002 ? false : undefined);
-  return createPublicClient({ chain, transport: http(rpc) });
+  return createPublicClient({ chain, transport: http(rpc), pollingInterval: 400 });
 }
 
 export async function readErc20BalanceRaw(

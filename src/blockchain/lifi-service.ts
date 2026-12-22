@@ -255,7 +255,7 @@ async function waitReceipt(
       .request({ method: "eth_getTransactionReceipt", params: [txHash] })
       .catch(() => null)) as { status?: string } | null;
     if (receipt && receipt.status) return receipt;
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, chainId === 5042 || chainId === 5042002 ? 400 : 1500));
   }
   throw new Error(`Timed out waiting for transaction receipt (${txHash}).`);
 }

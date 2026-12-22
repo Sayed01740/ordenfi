@@ -304,9 +304,19 @@ export function ResultBanner({ record }: { record: TransactionRecord }) {
 }
 
 export function ErrorNote({ message }: { message: string }) {
+  const needsUsdcTopUp = /insufficient.*(usdc|gas|reserve|balance)/i.test(message);
   return (
-    <div className="rounded-2xl border border-red-500/25 bg-red-500/10 p-3 text-[13px] text-red-200">
-      {message}
+    <div className="rounded-2xl border border-red-500/25 bg-red-500/10 p-3 text-[13px] text-red-200 space-y-2">
+      <div>{message}</div>
+      {needsUsdcTopUp && (
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent("ordenfi:switch-tab", { detail: "bridge" }))}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-400/20 transition-colors"
+        >
+          Bridge USDC to Arc (CCTP) →
+        </button>
+      )}
     </div>
   );
 }

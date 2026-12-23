@@ -1,0 +1,59 @@
+name: Smart Contract & API Security Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "contracts/**"
+      - "src/app/api/**"
+      - ".github/workflows/contracts-security-audit.yml"
+  pull_request:
+    paths:
+      - "contracts/**"
+      - "src/app/api/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  foundry-fuzz-and-invariants:
+    name: Foundry Unit, Fuzz & Invariant Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Run all contract tests (Unit + Fuzz + Invariants)
+        run: forge test --root contracts -vv
+
+  slither-static-analysis:
+    name: Slither Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Run Slither on contracts
+        uses: crytic/slither-action@v0.4.1
+        with:
+          target: contracts
+          slither-args: "--filter-paths flattened\\.sol --exclude-dependencies"
+          fail-on: none
+          sarif: slither-results.sarif
+
+      - name: Upload Slither SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: slither-results.sarif
+        continue-on-error: true

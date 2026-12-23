@@ -39,6 +39,7 @@ const nextConfig = {
       base-uri 'self';
       form-action 'self';
       frame-ancestors 'none';
+      upgrade-insecure-requests;
       frame-src 'self' https://verify.walletconnect.com https://verify.walletconnect.org https://*.circle.com;
       connect-src 'self' wss://*.walletconnect.com wss://*.walletconnect.org https://*.walletconnect.com https://*.walletconnect.org https://*.circle.com wss://*.circle.com https://*.arc.network wss://*.arc.network https://*.base.org https://*.alchemy.com https://*.publicnode.com https://*.avax.network https://*.polygon.technology https://*.optimism.io https://*.arbitrum.io;
     `.replace(/\s{2,}/g, ' ').trim();
@@ -53,6 +54,7 @@ const nextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
           { key: "X-DNS-Prefetch-Control", value: "on" },
         ],
       },

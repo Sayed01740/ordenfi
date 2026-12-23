@@ -69,3 +69,63 @@ jobs:
         with:
           sarif_file: slither-results.sarif
         continue-on-error: true
+
+  aderyn-static-analysis:
+    name: Aderyn Static Analysis (Cyfrin)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Install forge-std if missing
+        run: |
+          if [ ! -d contracts/lib/forge-std/src ]; then
+            forge install foundry-rs/forge-std --no-git --root contracts
+          fi
+
+      - name: Install and run Aderyn
+        run: |
+          curl -L https://raw.githubusercontent.com/Cyfrin/aderyn/dev/cyfrinup/install | bash
+          export PATH="$HOME/.cyfrin/bin:$PATH"
+          cyfrinup
+          aderyn contracts --output aderyn-report.md
+        continue-on-error: true
+
+      - name: Upload Aderyn report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aderyn-report
+          path: aderyn-report.md
+          if-no-files-found: ignore
+
+  semgrep-api-audit:
+    name: Semgrep API & TypeScript SAST
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Semgrep on API routes
+        run: semgrep scan --config p/typescript --config p/nextjs --config p/owasp-top-ten src/app/api --sarif --output semgrep.sarif || true
+      - name: Upload Semgrep SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+        continue-on-error: true
+
+  api-security-tests:
+    name: API Security Boundary Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --legacy-peer-deps
+      - run: npx vitest run src/app/api/security-boundaries.test.ts

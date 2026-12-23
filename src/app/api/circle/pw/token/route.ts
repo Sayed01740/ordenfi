@@ -16,6 +16,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
 
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if (process.env.NODE_ENV === "production" && fetchSite && fetchSite !== "same-origin" && fetchSite !== "same-site") {
+    return NextResponse.json({ error: "cross_origin_forbidden" }, { status: 403 });
+  }
+
   const bodyResult = await readLimitedJson(req, 8192);
   if (!bodyResult.ok) {
     return NextResponse.json(
@@ -46,6 +51,10 @@ export async function POST(req: Request) {
   // still requires the wallet owner to approve every challenge with their PIN,
   // so deriving it from a known email grants no execution ability.
   const hash = createHash("md5").update(body.email.toLowerCase()).digest("hex");
+  const emailRl = rateLimit(`circle-token-email:${hash}`, { windowMs: 300_000, max: 5 });
+  if (!emailRl.ok) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
   const userId = [
     hash.substring(0, 8),
     hash.substring(8, 12),

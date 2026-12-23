@@ -161,8 +161,8 @@ contract OrdenFiDisperse {
         for (uint256 i; i < n; ) {
             if (recipients[i] == address(0)) revert ZeroRecipient();
             if (values[i] == 0) revert ZeroValue();
+            total += values[i];
             unchecked {
-                total += values[i];
                 ++i;
             }
         }
@@ -170,8 +170,8 @@ contract OrdenFiDisperse {
 
         // Credit each recipient (pull model — no external call in loop)
         for (uint256 i; i < n; ) {
+            nativeCredits[recipients[i]] += values[i];
             unchecked {
-                nativeCredits[recipients[i]] += values[i];
                 ++i;
             }
         }

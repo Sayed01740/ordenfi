@@ -223,6 +223,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: receiptCheck.error }, { status: 400 });
   }
 
+  // Without an authenticated SIWE session, only persist confirmed live Arc
+  // Mainnet transactions whose on-chain sender (receipt.from) was verified above.
+  const isConfirmedLiveArc =
+    (d.executionMode || "live") === "live" &&
+    CONFIRMED_TX_STATUSES.has(String(d.status || "").toLowerCase()) &&
+    (d.fromChain === "Arc" || d.fromChain === "Arc_Mainnet");
+  if (!user && !isConfirmedLiveArc) {
+    return NextResponse.json({
+      ok: true,
+      saved: false,
+      source: "client_storage",
+      note: "Sign in with SIWE to persist pending or cross-chain history on server.",
+    });
+  }
+
   if (!isDbConfigured()) {
     if (isD1TxStoreConfigured()) {
       const saved = await persistTransactionToD1(

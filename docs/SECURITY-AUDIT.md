@@ -61,9 +61,8 @@ Verified via live `HEAD https://ordenfi.xyz`:
 
 ## 5. Production Dependency Audit (`npm audit --omit=dev`)
 
-Executed on December 23, 2026:
-- **Reported:** `9 vulnerabilities` (`3 moderate`, `5 high`, `1 critical`) — primarily transitive `ws` (`8.0.0 - 8.22.2`) / `websocket-driver` advisories inside upstream SDKs (`viem`, `ethers`, `@circle-fin/modular-wallets-core`).
-- **Action:** Monitor upstream `@circle-fin/modular-wallets-core` / `viem` releases before applying breaking `--force` upgrades.
+Executed on December 23, 2026 after applying non-breaking `npm audit fix --legacy-peer-deps`:
+- **Result:** **`found 0 vulnerabilities`** across all production dependencies (`next`, `protobufjs`, `semver`, `websocket-driver`, and `ws` resolved without breaking `@circle-fin/modular-wallets-core` or `viem`).
 
 ---
 

@@ -41,4 +41,4 @@ Methodology aligned with `cloudflare/security-audit-skill` (source-first, trust-
 | ID | Component | Observation | Risk | Recommended Hardening |
 |---|---|---|---|---|
 | `OF-API-01` | `src/app/api/transactions/route.ts` (`POST`) | Previously accepted unauthenticated `walletAddress` + `txHash` without on-chain receipt check for non-router bypass txs. | **Mitigated** | `verifyArcMainnetTxReceipt` now checks Arc Mainnet RPC (`status === "success"`) before persisting confirmed live Arc txs or syncing protocol volume. |
-| `OF-DEP-01` | `package.json` (`npm audit --omit=dev`) | 9 transitive advisories (`ws`, `websocket-driver`) via `viem` / `ethers` / `@circle-fin/modular-wallets-core`. | Low (client/server transitive) | Upgrade `@circle-fin/modular-wallets-core` and `viem` once upstream non-breaking releases patch `ws`. |
+| `OF-DEP-01` | `package.json` (`npm audit --omit=dev`) | Previously 9 production advisories (`websocket-driver`, `ws`, `next`, `protobufjs`, `semver`). | **Mitigated** | Non-breaking `npm audit fix --legacy-peer-deps` applied; `npm audit --omit=dev` now reports **`0 vulnerabilities`**. |

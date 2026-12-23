@@ -156,7 +156,8 @@ export function OperationsWorkspace() {
       const request = parsePaymentRequest(window.location.search);
       if (!request) return;
       setPayRequest(request);
-      addMessage({ id: `msg_pay_${Date.now()}`, role: "assistant", content: `**Payment request**\n\n• Amount: **${request.amount} USDC**\n• To: \`${request.to}\`\n• Network: ${request.chain === "Arc_Mainnet" ? "Arc Mainnet" : "Arc Testnet"}\n• Memo: ${request.memo}\n\nConnect your wallet and review the request before signing.`, createdAt: new Date().toISOString() });
+      const safeMemo = request.memo.replace(/[<>&"'`]/g, "");
+      addMessage({ id: `msg_pay_${Date.now()}`, role: "assistant", content: `**Payment request**\n\n• Amount: **${request.amount} USDC**\n• To: \`${request.to}\`\n• Network: ${request.chain === "Arc_Mainnet" ? "Arc Mainnet" : "Arc Testnet"}\n• Memo: ${safeMemo}\n\nConnect your wallet and review the request before signing.`, createdAt: new Date().toISOString() });
     } catch (error) { setPayError(error instanceof Error ? error.message : "Invalid payment request."); }
   }, [addMessage]);
 

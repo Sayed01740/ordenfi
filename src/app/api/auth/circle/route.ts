@@ -65,22 +65,22 @@ export async function POST(req: Request) {
     }
   } else {
     const wId = typeof walletId === "string" ? walletId.trim() : "";
-    if (wId) {
-      const ownedResult = await fetchOwnedWallet(userToken, wId);
-      if (!ownedResult.ok) {
-        return NextResponse.json(
-          { error: "unauthorized", message: ownedResult.reason },
-          { status: ownedResult.status },
-        );
-      }
-      resolvedAddress = (
-        ownedResult.wallet.address || (typeof address === "string" ? address : "")
-      ).toLowerCase();
-    } else if (typeof address === "string" && isValidEthereumAddress(address)) {
-      resolvedAddress = address.toLowerCase();
-    } else {
-      return NextResponse.json({ error: "invalid_parameters", message: "walletId or address is required" }, { status: 400 });
+    if (!wId) {
+      return NextResponse.json(
+        { error: "wallet_id_required", message: "walletId is required to verify Circle wallet ownership." },
+        { status: 400 },
+      );
     }
+    const ownedResult = await fetchOwnedWallet(userToken, wId);
+    if (!ownedResult.ok) {
+      return NextResponse.json(
+        { error: "unauthorized", message: ownedResult.reason },
+        { status: ownedResult.status },
+      );
+    }
+    resolvedAddress = (
+      ownedResult.wallet.address || (typeof address === "string" ? address : "")
+    ).toLowerCase();
   }
 
   if (!isValidEthereumAddress(resolvedAddress)) {

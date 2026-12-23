@@ -109,10 +109,19 @@ function getSuggestions(
   ];
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function renderMarkdownish(text: string) {
-  // Defense in depth: this output is injected via dangerouslySetInnerHTML, so
-  // strip scripts / event handlers / javascript: URLs before rendering.
-  const safeText = sanitizeAgentText(text);
+  // Defense in depth: escape all HTML special characters before applying
+  // constrained markdown formatting so payloads like <svg/onload=...> cannot execute.
+  const safeText = escapeHtml(sanitizeAgentText(text));
   return safeText.split("\n").map((line, i) => {
     let html = line
       .replace(/\*\*(.+?)\*\*/g, "<strong class=\"text-foreground font-semibold\">$1</strong>")

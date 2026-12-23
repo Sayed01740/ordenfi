@@ -40,6 +40,7 @@ async function verifyArcMainnetTxReceipt(params: {
   status?: string;
   executionMode?: string;
   fromChain?: string;
+  expectedFrom?: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   if ((params.executionMode || "live") !== "live") return { ok: true };
   if (!CONFIRMED_TX_STATUSES.has(String(params.status || "").toLowerCase())) return { ok: true };
@@ -57,6 +58,12 @@ async function verifyArcMainnetTxReceipt(params: {
     ]);
     if (!receipt) return { ok: false, error: "unverified_live_transaction" };
     if (receipt.status !== "success") return { ok: false, error: "transaction_reverted_onchain" };
+    if (
+      params.expectedFrom &&
+      receipt.from.toLowerCase() !== params.expectedFrom.toLowerCase()
+    ) {
+      return { ok: false, error: "transaction_sender_mismatch" };
+    }
     return { ok: true };
   } catch {
     return { ok: false, error: "unverified_live_transaction" };
@@ -210,6 +217,7 @@ export async function POST(req: Request) {
     status: d.status,
     executionMode: d.executionMode,
     fromChain: d.fromChain,
+    expectedFrom: !user ? walletAddress : undefined,
   });
   if (!receiptCheck.ok) {
     return NextResponse.json({ error: receiptCheck.error }, { status: 400 });

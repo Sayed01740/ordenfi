@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { createSession, setSessionCookie } from "@/lib/session";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 import { getCircleApiKey, isValidUserToken } from "@/lib/circle-pw-server";
@@ -44,11 +43,6 @@ export async function POST(req: Request) {
 
   const apiKey = getCircleApiKey();
   if (!apiKey) {
-    if (process.env.NODE_ENV !== "production") {
-      const token = await createSession(`circle_${body.userToken}`, address);
-      await setSessionCookie(token);
-      return NextResponse.json({ ok: true, address, devMode: true });
-    }
     return NextResponse.json(
       { error: "CIRCLE_API_KEY is not configured", message: "Circle API Key is not configured on the server." },
       { status: 500 },
@@ -85,8 +79,11 @@ export async function POST(req: Request) {
     );
   }
 
-  const token = await createSession(`circle_${body.userToken}`, address);
-  await setSessionCookie(token);
-
-  return NextResponse.json({ ok: true, address });
+  return NextResponse.json(
+    {
+      error: "pin_verification_required",
+      message: "Direct token-to-session exchange is disabled; sign in with SIWE or complete a Circle challenge.",
+    },
+    { status: 403 },
+  );
 }

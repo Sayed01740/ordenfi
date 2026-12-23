@@ -284,4 +284,18 @@ contract OrdenFiDisperseTest is Test {
         disperse.withdraw();
         assertEq(address(disperse).balance, 0);
     }
+
+    function test_disperseNative_revertsOnOverflow() public {
+        address[] memory to = new address[](2);
+        to[0] = r1;
+        to[1] = r2;
+        uint256[] memory v = new uint256[](2);
+        v[0] = 1 ether;
+        v[1] = type(uint256).max;
+
+        vm.deal(sender, 1 ether);
+        vm.prank(sender);
+        vm.expectRevert();
+        disperse.disperseNative{value: 1 ether}(to, v);
+    }
 }

@@ -3,6 +3,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: () => undefined,
+    set: () => {},
   }),
 }));
 import { GET as getTransactions, POST as postTransactions } from "./transactions/route";
@@ -50,5 +51,28 @@ describe("API Security Boundaries", () => {
     expect(res.status).toBe(403);
     const body = (await res.json()) as { error?: string };
     expect(body.error).toBe("endpoint_not_allowed");
+  });
+
+  it("rejects POST /api/auth/circle when walletId is omitted with 400", async () => {
+    const prevKey = process.env.CIRCLE_API_KEY;
+    process.env.CIRCLE_API_KEY = "test_circle_key";
+    try {
+      const { POST: postCircleAuth } = await import("./auth/circle/route");
+      const req = new Request("https://ordenfi.xyz/api/auth/circle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userToken: "1234567890",
+          address: "0x1111111111111111111111111111111111111111",
+        }),
+      });
+      const res = await postCircleAuth(req);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error?: string };
+      expect(body.error).toBe("wallet_id_required");
+    } finally {
+      if (prevKey === undefined) delete process.env.CIRCLE_API_KEY;
+      else process.env.CIRCLE_API_KEY = prevKey;
+    }
   });
 });

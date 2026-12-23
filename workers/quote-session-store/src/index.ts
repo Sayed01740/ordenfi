@@ -110,7 +110,8 @@ function validBinding(body: Record<string, unknown>): boolean {
 
 function csvCell(value: unknown): string {
   const text = value === null || value === undefined ? "" : String(value);
-  return `"${text.replace(/"/g, '""')}"`;
+  const safe = /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export async function handleRequest(request: Request, env: Env): Promise<Response> {

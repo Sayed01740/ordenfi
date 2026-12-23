@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
+import { getSessionUser } from "@/lib/session";
 import { listBridgeDiagnosticEvents, logBridgeDiagnosticEvent } from "@/lib/tx-store";
 
 export const runtime = "nodejs";
@@ -38,8 +39,10 @@ export async function POST(request: Request) {
   try {
     const body = raw as { sessionId?: string; event?: unknown; walletAddress?: string };
     if (!body.sessionId || !body.event) return NextResponse.json({ ok: false, error: "sessionId_and_event_required" }, { status: 400 });
+    const session = await getSessionUser();
+    const scopedWallet = session?.address || undefined;
     const event = redact(body.event);
-    const saved = await logBridgeDiagnosticEvent(event, body.sessionId, body.walletAddress);
+    const saved = await logBridgeDiagnosticEvent(event, body.sessionId, scopedWallet);
     console.info("[AGFUSION_BRIDGE_DIAGNOSTIC]", JSON.stringify({ sessionId: body.sessionId, event }));
     return NextResponse.json({ ok: true, saved, storage: saved ? "database" : "browser_only", receivedAt: new Date().toISOString() });
   } catch (error) {
@@ -51,9 +54,20 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const rl = rateLimit(`bridgeDiagGet:${clientIp(request)}`, { windowMs: 60_000, max: 120 });
   if (!rl.ok) return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
+  const user = await getSessionUser();
+  if (!user || user.id === "ephemeral" || user.id.startsWith("mem_")) {
+    return NextResponse.json({ ok: false, error: "authentication_required" }, { status: 401 });
+  }
   const url = new URL(request.url);
   const sessionId = url.searchParams.get("sessionId") || undefined;
-  const walletAddress = url.searchParams.get("walletAddress") || undefined;
-  const events = await listBridgeDiagnosticEvents({ sessionId, walletAddress, limit: Number(url.searchParams.get("limit") || 2000) });
+  const requestedWallet = url.searchParams.get("walletAddress")?.toLowerCase();
+  if (requestedWallet && requestedWallet !== user.address.toLowerCase()) {
+    return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
+  }
+  const events = await listBridgeDiagnosticEvents({
+    sessionId,
+    walletAddress: user.address.toLowerCase(),
+    limit: Math.min(Math.max(Number(url.searchParams.get("limit") || 200), 1), 500),
+  });
   return NextResponse.json({ ok: true, storage: events.length ? "database" : "empty_or_db_unavailable", eventCount: events.length, events });
 }

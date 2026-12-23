@@ -78,9 +78,7 @@ export async function POST(req: Request) {
         { status: ownedResult.status },
       );
     }
-    resolvedAddress = (
-      ownedResult.wallet.address || (typeof address === "string" ? address : "")
-    ).toLowerCase();
+    resolvedAddress = (ownedResult.wallet.address || "").toLowerCase();
   }
 
   if (!isValidEthereumAddress(resolvedAddress)) {

@@ -28,7 +28,16 @@ function getTransactionExplorerUrl(tx: TransactionRecord): string | null {
     const explorer = destinationChain ? CHAINS[destinationChain]?.explorer : undefined;
     if (explorer && destinationHash) return `${explorer}/tx/${destinationHash}`;
   }
-  if (tx.explorerUrl) return tx.explorerUrl.includes("/tx/") ? tx.explorerUrl : `${tx.explorerUrl}/tx/${tx.txHash}`;
+  if (tx.explorerUrl) {
+    try {
+      const parsed = new URL(tx.explorerUrl);
+      if (parsed.protocol === "https:") {
+        return tx.explorerUrl.includes("/tx/") ? tx.explorerUrl : `${tx.explorerUrl}/tx/${tx.txHash}`;
+      }
+    } catch {
+      // Ignore malformed URL and fall back to known chain explorer
+    }
+  }
   const chain = tx.toChain ?? tx.fromChain;
   const explorer = chain ? CHAINS[chain]?.explorer : undefined;
   return explorer ? `${explorer}/tx/${tx.txHash}` : null;

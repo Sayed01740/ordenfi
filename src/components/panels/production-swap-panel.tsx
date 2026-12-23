@@ -532,8 +532,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       if (swapEngine === "lifi") {
         setNeedsTokenApproval(false);
         const arcChain = meta.isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
-        const inMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase()) || resolveBalanceToken(tokenIn);
-        const outMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase()) || resolveBalanceToken(tokenOut);
+        const inMeta = resolveBalanceToken(tokenIn) || lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase());
+        const outMeta = resolveBalanceToken(tokenOut) || lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase());
         const lq = await fetchLifiQuote({
           fromChain: arcChain,
           toChain: arcChain,
@@ -1126,8 +1126,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     try {
       if (swapEngine === "lifi") {
         const arcChain = meta.isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
-        const inMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase()) || resolveBalanceToken(tokenIn);
-        const outMeta = lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase()) || resolveBalanceToken(tokenOut);
+        const inMeta = resolveBalanceToken(tokenIn) || lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase());
+        const outMeta = resolveBalanceToken(tokenOut) || lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase());
         const tx = await runLifiBridgeOrSwapFlow({
           amount,
           fromChain: arcChain,
@@ -1138,6 +1138,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           fromTokenDecimals: inMeta?.decimals,
           toTokenAddress: outMeta?.address,
           toTokenDecimals: outMeta?.decimals,
+          slippageBps,
           expectedWalletAddress: walletAddress,
           onStatus: (m) => setNotice(m),
         });

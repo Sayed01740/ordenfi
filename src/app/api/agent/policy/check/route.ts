@@ -3,6 +3,7 @@ import { z } from "zod";
 import { enforceAgentSpendingPolicy, type AgentSpendAction } from "@/lib/agent-spending-policy";
 import { readLimitedJson } from "@/lib/read-limited-json";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { getSessionUser } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ allowed: false, reason: "Rate limit exceeded." }, { status: 429 });
   }
 
+  const session = await getSessionUser();
+  if (!session || session.id === "ephemeral" || session.id.startsWith("mem_")) {
+    return NextResponse.json({ allowed: false, reason: "Authentication required." }, { status: 401 });
+  }
+
   const bodyResult = await readLimitedJson(req, 8 * 1024);
   if (!bodyResult.ok) {
     return NextResponse.json(
@@ -39,7 +45,16 @@ export async function POST(req: Request) {
     const body = parsed.data;
     const action = body.action;
     const amount = body.amount;
-    const walletAddress = body.smartAccountAddress || "";
+    if (
+      body.smartAccountAddress &&
+      body.smartAccountAddress.toLowerCase() !== session.address.toLowerCase()
+    ) {
+      return NextResponse.json(
+        { allowed: false, reason: "Wallet address does not match authenticated session." },
+        { status: 403 },
+      );
+    }
+    const walletAddress = session.address.toLowerCase();
     const isAgent = Boolean(body.smartAccountAddress);
     const operationId = body.operationId || `check_${walletAddress}_${Date.now()}`;
     const decision = await enforceAgentSpendingPolicy({

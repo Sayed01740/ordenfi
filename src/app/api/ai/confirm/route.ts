@@ -52,8 +52,24 @@ export async function POST(req: Request) {
   try {
     const body = parsed.data;
     const session = await getSessionUser();
+    if (!session || session.id === "ephemeral" || session.id.startsWith("mem_")) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "wallet_session_required",
+          message: "Sign in with your wallet before confirming transactions.",
+        },
+        { status: 401 },
+      );
+    }
     const bodyWallet = body.wallet?.toLowerCase();
-    const wallet = session?.address || bodyWallet;
+    if (bodyWallet && bodyWallet !== session.address.toLowerCase()) {
+      return NextResponse.json(
+        { ok: false, error: "wallet_mismatch", message: "Wallet does not match authenticated session." },
+        { status: 403 },
+      );
+    }
+    const wallet = session.address.toLowerCase();
 
     const preview = { ...body.preview };
     delete preview.confirmToken;

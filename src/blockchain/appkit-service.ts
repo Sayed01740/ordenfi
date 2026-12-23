@@ -269,7 +269,11 @@ export async function verifyDestinationStep(opts: {
     // Verification infra unavailable — keep the SDK status. The hash is real
     // and the explorer/recovery path can confirm later.
     console.warn("[Ordenfi] bridge receipt verification skipped", e);
-    return { status: "success", destHash };
+    return {
+      status: "retryable",
+      destHash,
+      note: `Bridge submitted (${destKey}), but verification failed — retry to confirm before re-sending.`,
+    };
   }
 }
 
@@ -680,6 +684,8 @@ export async function runSwapFlow(params: {
         }
       } catch (e) {
         console.warn("[Ordenfi] swap receipt verification skipped", e);
+        swapStatus = "retryable";
+        swapNote = "Swap submitted, but receipt verification failed — check explorer before retrying.";
       }
     }
 

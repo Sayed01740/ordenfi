@@ -291,6 +291,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
   toTokenAddress?: Address;
   toTokenDecimals?: number;
   recipient?: string;
+  slippageBps?: number;
   expectedWalletAddress?: string | null;
   txId?: string;
   onStatus?: (message: string) => void;
@@ -350,6 +351,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
     amount: params.amount,
     fromAddress: candidateRouter || sender,
     toAddress: candidateRouter || recipient,
+    ...(typeof params.slippageBps === "number" ? { slippage: params.slippageBps / 10_000 } : {}),
   });
 
   let useOrdenFiRouter = false;
@@ -661,7 +663,14 @@ export async function runLifiBridgeOrSwapFlow(params: {
             lifiExplorerLink?: string;
             receiving?: { txHash?: string };
           };
-          if (st.lifiExplorerLink) explorerUrl = st.lifiExplorerLink;
+          if (st.lifiExplorerLink) {
+            try {
+              const parsedUrl = new URL(st.lifiExplorerLink);
+              if (parsedUrl.protocol === "https:") explorerUrl = st.lifiExplorerLink;
+            } catch {
+              // Keep default block explorer URL
+            }
+          }
           if (st.status === "DONE") {
             settled = true;
             steps.push({

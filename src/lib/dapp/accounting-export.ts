@@ -4,6 +4,12 @@
  */
 import type { TransactionRecord } from "@/types";
 
+function csvSafe(value: unknown): string {
+  const s = value === null || value === undefined ? "" : String(value);
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function exportTreasuryStatementCsv(
   transactions: TransactionRecord[],
   filenamePrefix = "ordenfi-arc-statement"
@@ -37,18 +43,18 @@ export function exportTreasuryStatementCsv(
     const explorerUrl = tx.explorerUrl || (tx.txHash ? `https://testnet.arcscan.app/tx/${tx.txHash}` : "");
 
     return [
-      `"${date}"`,
-      `"${tx.id}"`,
-      `"${tx.txHash || ""}"`,
-      `"${tx.type}"`,
-      `"${token}"`,
-      `"${amount}"`,
-      `"${counterparty}"`,
-      `"${tx.status}"`,
-      `"Arc Network"`,
-      `"${chainId}"`,
-      `"${tx.executionMode || "live"}"`,
-      `"${explorerUrl}"`,
+      csvSafe(date),
+      csvSafe(tx.id),
+      csvSafe(tx.txHash || ""),
+      csvSafe(tx.type),
+      csvSafe(token),
+      csvSafe(amount),
+      csvSafe(counterparty),
+      csvSafe(tx.status),
+      csvSafe("Arc Network"),
+      csvSafe(chainId),
+      csvSafe(tx.executionMode || "live"),
+      csvSafe(explorerUrl),
     ].join(",");
   });
 

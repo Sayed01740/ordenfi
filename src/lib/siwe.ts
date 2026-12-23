@@ -95,7 +95,6 @@ export function isAllowedSiweDomain(domain: string): boolean {
   const envDomain = process.env.NEXT_PUBLIC_APP_DOMAIN?.toLowerCase().trim();
   if (envDomain) allowed.add(envDomain.split(":")[0]);
 
-  if (d.endsWith(".vercel.app") && (d.includes("ordenfi") || d.includes("agfusion"))) return true;
   return allowed.has(d);
 }
 

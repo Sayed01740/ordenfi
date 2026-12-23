@@ -14,6 +14,12 @@ export function rateLimit(
   const now = Date.now();
   let b = buckets.get(key);
   if (!b || now >= b.resetAt) {
+    if (buckets.size >= 10_000) {
+      for (const [k, v] of buckets) {
+        if (now >= v.resetAt) buckets.delete(k);
+        if (buckets.size < 8_000) break;
+      }
+    }
     b = { count: 0, resetAt: now + opts.windowMs };
     buckets.set(key, b);
   }
@@ -26,10 +32,17 @@ export function rateLimit(
 }
 
 export function clientIp(req: Request): string {
-  const xf = req.headers.get("x-forwarded-for");
-  if (xf) return xf.split(",")[0]?.trim() || "unknown";
+  const vercelIp = req.headers.get("x-vercel-forwarded-for");
+  if (vercelIp) return vercelIp.split(",")[0]?.trim() || "unknown";
+  const cfIp = req.headers.get("cf-connecting-ip");
+  if (cfIp) return cfIp.trim();
   const real = req.headers.get("x-real-ip");
-  if (real) return real;
+  if (real) return real.trim();
+  const xf = req.headers.get("x-forwarded-for");
+  if (xf) {
+    const parts = xf.split(",").map((p) => p.trim()).filter(Boolean);
+    return parts[parts.length - 1] || "unknown";
+  }
   return "unknown";
 }
 

@@ -52,6 +52,10 @@ function shouldUseArcBridgeGasFallback(
 
 /** GET /api/rpc?chain=<key> returns the first healthy upstream and chain ID. */
 export async function GET(req: Request) {
+  const rl = rateLimit(`rpc-health:${clientIp(req)}`, { windowMs: 60_000, max: 30 });
+  if (!rl.ok) {
+    return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
+  }
   const url = new URL(req.url);
   const chain = chainKey(url.searchParams.get("chain"));
   const health = await healthCheck(chain);

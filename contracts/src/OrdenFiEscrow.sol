@@ -146,10 +146,14 @@ contract OrdenFiEscrow {
         _clientTasks[msg.sender].push(taskId);
         _agentTasks[agent].push(taskId);
 
-        // Pull tokens from client to escrow contract
+        // Pull tokens from client to escrow contract and measure actual received delta
+        uint256 balBefore = IERC20Minimal(token).balanceOf(address(this));
         _safeTransferFrom(token, msg.sender, address(this), amount);
+        uint256 received = IERC20Minimal(token).balanceOf(address(this)) - balBefore;
+        require(received > 0, "ZERO_RECEIVED");
+        tasks[taskId].amount = received;
 
-        emit TaskCreated(taskId, msg.sender, agent, token, amount, deadline, taskDetailsUri);
+        emit TaskCreated(taskId, msg.sender, agent, token, received, deadline, taskDetailsUri);
     }
 
     // --- Create Task with Native USDC (Arc native gas asset, 18 decimals) ---

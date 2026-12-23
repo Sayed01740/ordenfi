@@ -55,10 +55,21 @@ export async function POST(req: Request) {
   }
 
   const claimedSmartAccount = body.wallet?.smartAccountAddress?.toLowerCase();
+  if (
+    body.execute &&
+    claimedSmartAccount &&
+    session?.address &&
+    claimedSmartAccount !== session.address.toLowerCase()
+  ) {
+    return NextResponse.json(
+      { error: "smart_account_mismatch", message: "Client smartAccountAddress does not match authenticated session." },
+      { status: 403 },
+    );
+  }
   const wallet = {
     ...body.wallet,
     address: session?.address || body.wallet?.address || null,
-    smartAccountAddress: claimedSmartAccount || session?.address || body.wallet?.smartAccountAddress || null,
+    smartAccountAddress: (body.execute ? session?.address : claimedSmartAccount || session?.address || body.wallet?.smartAccountAddress) || null,
   };
   let policyReservationId: string | undefined;
 
@@ -92,7 +103,7 @@ export async function POST(req: Request) {
     if (result.transaction?.executionMode === "live" && result.transaction.txHash) result.transaction = await finalizeVerifiedTransaction(result.transaction, result.transaction.toChain || result.transaction.fromChain);
     return result;
   };
-  const accountingWallet = wallet.smartAccountAddress || wallet.address || undefined;
+  const accountingWallet = (body.execute ? session?.address : wallet.smartAccountAddress || wallet.address) || undefined;
   const persistAndLog = async (result: Awaited<ReturnType<typeof runSmartAgent>>) => {
     await finalizeResult(result);
     if (result.transaction) {

@@ -121,7 +121,7 @@ export async function getSessionUser(): Promise<{ id: string; address: string } 
 
   const signedAddress = verifySignedFallback(token);
   if (signedAddress) {
-    return { id: "signed", address: signedAddress };
+    return { id: `signed_${signedAddress}`, address: signedAddress };
   }
 
   if (!isDbConfigured()) return null;

@@ -13,6 +13,9 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
   } else {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "cron_secret_not_configured" }, { status: 503 });
+    }
     const rl = rateLimit(`cron-protocol-volume:${clientIp(req)}`, { windowMs: 60_000, max: 12 });
     if (!rl.ok) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });

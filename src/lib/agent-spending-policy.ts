@@ -152,6 +152,14 @@ export async function enforceAgentSpendingPolicy(params: {
   const operationId = params.operationId || `op_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
   if (!isDbConfigured()) {
+    if (policy.failClosedWithoutDb) {
+      return {
+        allowed: false,
+        reason: "Agent spending policy database is not configured.",
+        policy,
+        spent: emptySpent,
+      };
+    }
     return {
       allowed: true,
       reason: "Agent policy approved (in-memory mode).",
@@ -189,9 +197,14 @@ export async function enforceAgentSpendingPolicy(params: {
         SELECT "amount", "expiresAt"
         FROM "AgentSpendReservation"
         WHERE "operationId" = ${operationId}
+          AND "walletAddress" = ${walletAddress}
         LIMIT 1
       `;
-      if (existing.length > 0 && existing[0].expiresAt > now) {
+      if (
+        existing.length > 0 &&
+        existing[0].expiresAt > now &&
+        Number(existing[0].amount) >= amount
+      ) {
         const [daily, weekly, monthly] = await Promise.all([
           sumAgentSpend(tx, walletAddress, startOfUtcDay(now)),
           sumAgentSpend(tx, walletAddress, startOfUtcWeek(now)),

@@ -17,6 +17,7 @@ async function assertAgentPolicy(_amount: string, _action: "bridge" | "swap" | "
 }
 async function screenBridgeRecipientCompliance(recipient?: string, chain?: ChainId): Promise<void> {
   if (typeof window === "undefined" || !recipient || !/^0x[a-fA-F0-9]{40}$/.test(recipient.trim())) return;
+  let deniedReason: string | null = null;
   try {
     const chainId = chain === "Arc_Mainnet" || chain === "Arc" ? 5042 : chain === "Base" ? 8453 : 5042002;
     const res = await fetch("/api/circle/compliance/screen", {
@@ -28,13 +29,14 @@ async function screenBridgeRecipientCompliance(recipient?: string, chain?: Chain
     if (res.status === 403) {
       const data = (await res.json().catch(() => null)) as { allowed?: boolean; reason?: string } | null;
       if (data?.allowed === false) {
-        throw new Error(data.reason || "Recipient address flagged by Circle Compliance Engine.");
+        deniedReason = data.reason || "Recipient address flagged by Circle Compliance Engine.";
       }
     }
-  } catch (err) {
-    if (err instanceof Error && /flagged by Circle Compliance/i.test(err.message)) {
-      throw err;
-    }
+  } catch {
+    // Best-effort network call; explicit 403 denial handled below.
+  }
+  if (deniedReason) {
+    throw new Error(deniedReason);
   }
 }
 export async function chatWithAI(message: string, execute = false, wallet?: { address?: string | null; chainId?: number | null; liveBalanceUsdc?: string | null; forceDemo?: boolean }): Promise<{ message: ChatMessage; transaction?: TransactionRecord }> { const meta = getActiveWalletMeta(); const requestWallet = { ...(wallet || {}), smartAccountAddress: meta?.smartAccountAddress || meta?.address || null }; try { const res = await fetch("/api/ai/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, execute, confirmed: execute, wallet: requestWallet, stream: false }), signal: withTimeout(120_000) }); if (res.ok) { const data = await res.json(); if (data?.message) return data; } } catch {} try { const res = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, execute }), signal: withTimeout(120_000) }); if (res.ok) { const data = await res.json(); if (data?.message) return data; } } catch {} return orchestrateUserMessage(message, { execute }); }

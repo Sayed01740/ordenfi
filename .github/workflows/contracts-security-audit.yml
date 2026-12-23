@@ -29,6 +29,12 @@ jobs:
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
 
+      - name: Install forge-std if missing
+        run: |
+          if [ ! -d contracts/lib/forge-std/src ]; then
+            forge install foundry-rs/forge-std --no-git --root contracts
+          fi
+
       - name: Run all contract tests (Unit + Fuzz + Invariants)
         run: forge test --root contracts -vv
 
@@ -42,6 +48,12 @@ jobs:
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Install forge-std if missing
+        run: |
+          if [ ! -d contracts/lib/forge-std/src ]; then
+            forge install foundry-rs/forge-std --no-git --root contracts
+          fi
 
       - name: Run Slither on contracts
         uses: crytic/slither-action@v0.4.1

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { createPublicClient, http, type Hex } from "viem";
+import { arcMainnetChain } from "@/lib/arc-chain";
 import { getSessionUser } from "@/lib/session";
 import { listTransactions, persistTransaction } from "@/lib/tx-store";
 import { persistTxSchema } from "@/lib/validation";
@@ -32,6 +34,34 @@ const transactionStepsSchema = z.array(z.object({
  * An arbitrary ?address= / ?wallet= must never select another wallet's history.
  */
 const CONFIRMED_TX_STATUSES = new Set(["success", "completed", "confirmed"]);
+
+async function verifyArcMainnetTxReceipt(params: {
+  txHash?: string | null;
+  status?: string;
+  executionMode?: string;
+  fromChain?: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if ((params.executionMode || "live") !== "live") return { ok: true };
+  if (!CONFIRMED_TX_STATUSES.has(String(params.status || "").toLowerCase())) return { ok: true };
+  if (params.fromChain !== "Arc" && params.fromChain !== "Arc_Mainnet") return { ok: true };
+  const hash = params.txHash?.trim();
+  if (!hash || !/^0x[a-fA-F0-9]{64}$/.test(hash)) {
+    return { ok: false, error: "invalid_live_tx_hash" };
+  }
+  try {
+    const rpcUrl = process.env.NEXT_PUBLIC_ARC_RPC_URL?.trim() || "https://rpc.mainnet.arc.io";
+    const client = createPublicClient({ chain: arcMainnetChain, transport: http(rpcUrl) });
+    const receipt = await Promise.race([
+      client.getTransactionReceipt({ hash: hash as Hex }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+    ]);
+    if (!receipt) return { ok: false, error: "unverified_live_transaction" };
+    if (receipt.status !== "success") return { ok: false, error: "transaction_reverted_onchain" };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "unverified_live_transaction" };
+  }
+}
 
 async function syncLiveProtocolVolume(txHash?: string | null, status?: string, executionMode?: string) {
   if (!txHash || (executionMode || "live") !== "live") return null;
@@ -173,6 +203,16 @@ export async function POST(req: Request) {
       saved: false,
       note: "Saved in browser only (connect + optional SIWE for server history)",
     });
+  }
+
+  const receiptCheck = await verifyArcMainnetTxReceipt({
+    txHash: d.txHash,
+    status: d.status,
+    executionMode: d.executionMode,
+    fromChain: d.fromChain,
+  });
+  if (!receiptCheck.ok) {
+    return NextResponse.json({ error: receiptCheck.error }, { status: 400 });
   }
 
   if (!isDbConfigured()) {

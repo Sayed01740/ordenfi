@@ -40,5 +40,5 @@ Methodology aligned with `cloudflare/security-audit-skill` (source-first, trust-
 
 | ID | Component | Observation | Risk | Recommended Hardening |
 |---|---|---|---|---|
-| `OF-API-01` | `src/app/api/transactions/route.ts` (`POST`) | Accepts unauthenticated `walletAddress` fallback when SIWE is optional; router events are on-chain verified, but bypass-route rows in `mergeRecordedLiveTxVolume` rely on stored `txHash` + `amount`. | Low / Informational | Verify `txHash` receipt on-chain (`status === "success"`) before persisting or counting non-router bypass transactions. |
+| `OF-API-01` | `src/app/api/transactions/route.ts` (`POST`) | Previously accepted unauthenticated `walletAddress` + `txHash` without on-chain receipt check for non-router bypass txs. | **Mitigated** | `verifyArcMainnetTxReceipt` now checks Arc Mainnet RPC (`status === "success"`) before persisting confirmed live Arc txs or syncing protocol volume. |
 | `OF-DEP-01` | `package.json` (`npm audit --omit=dev`) | 9 transitive advisories (`ws`, `websocket-driver`) via `viem` / `ethers` / `@circle-fin/modular-wallets-core`. | Low (client/server transitive) | Upgrade `@circle-fin/modular-wallets-core` and `viem` once upstream non-breaking releases patch `ws`. |

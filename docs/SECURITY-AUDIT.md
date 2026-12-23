@@ -64,3 +64,13 @@ Verified via live `HEAD https://ordenfi.xyz`:
 Executed on December 23, 2026:
 - **Reported:** `9 vulnerabilities` (`3 moderate`, `5 high`, `1 critical`) — primarily transitive `ws` (`8.0.0 - 8.22.2`) / `websocket-driver` advisories inside upstream SDKs (`viem`, `ethers`, `@circle-fin/modular-wallets-core`).
 - **Action:** Monitor upstream `@circle-fin/modular-wallets-core` / `viem` releases before applying breaking `--force` upgrades.
+
+---
+
+## 6. Full-Stack Web & API Boundary Audit (`cloudflare/security-audit-skill` Methodology)
+
+Detailed threat model and verified boundary controls are documented in [`docs/THREAT-MODEL.md`](./THREAT-MODEL.md):
+- **Auth & Sessions (`src/lib/session.ts`):** Timing-safe HMAC verification (`timingSafeEqual`), fail-closed `AUTH_SECRET` in production, hashed DB session tokens.
+- **API Proxies (`src/app/api/circle/proxy`, `/api/rpc`, `/api/kybercross`):** Exact path/chain allowlists, body-size limits (`64–128 KB`), Zod schema validation, server-only API keys, and per-IP rate limiting.
+- **Swap Validation (`/api/uniswap/swap`):** Strict Universal Router 2.1.2 + Permit2 calldata & deadline verification + `eth_call` simulation.
+- **Low / Informational Finding (`OF-API-01`):** Optional unauthenticated `POST /api/transactions` fallback; recommended future hardening is on-chain receipt verification for non-router bypass transactions.

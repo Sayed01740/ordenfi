@@ -486,9 +486,10 @@ export async function runLifiBridgeOrSwapFlow(params: {
         if (initialMinOut <= 0n) {
           throw new Error("LI.FI quote returned zero minimum output.");
         }
+        const initialExpectedOut = quote.estimate?.toAmount ? BigInt(quote.estimate.toAmount) : initialMinOut;
         if (params.minReviewedAmountOut) {
           const reviewedMin = parseUnits(params.minReviewedAmountOut.trim(), dst.decimals);
-          if (reviewedMin > 0n && initialMinOut < reviewedMin) {
+          if (reviewedMin > 0n && initialExpectedOut < reviewedMin) {
             throw new Error("LI.FI quote degraded below the reviewed minimum output.");
           }
         }
@@ -602,9 +603,10 @@ export async function runLifiBridgeOrSwapFlow(params: {
     if (finalMinOut <= 0n) {
       throw new Error("LI.FI quote returned zero minimum output.");
     }
+    const finalExpectedOut = quote.estimate?.toAmount ? BigInt(quote.estimate.toAmount) : finalMinOut;
     if (params.minReviewedAmountOut) {
       const reviewedMin = parseUnits(params.minReviewedAmountOut.trim(), dst.decimals);
-      if (reviewedMin > 0n && finalMinOut < reviewedMin) {
+      if (reviewedMin > 0n && finalExpectedOut < reviewedMin) {
         throw new Error("LI.FI quote degraded below the reviewed minimum output.");
       }
     }

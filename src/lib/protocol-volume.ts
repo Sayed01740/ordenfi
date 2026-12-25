@@ -919,13 +919,13 @@ async function mergeRecordedLiveTxVolume(summary: ProtocolVolumeSummary): Promis
           executionMode: true,
           createdAt: true,
         },
-        take: 1000,
+        orderBy: { createdAt: "desc" },
       });
       collected.push(...pgTxs);
     }
 
     if (hasSecondaryStore) {
-      const storeTxs = await listTransactionsFromD1({ limit: 1000 });
+      const storeTxs = await listTransactionsFromD1({ limit: 5000 });
       for (const t of storeTxs) {
         const st = String(t.status || "").toLowerCase();
         if (t.executionMode !== "live") continue;
@@ -977,6 +977,14 @@ async function mergeRecordedLiveTxVolume(summary: ProtocolVolumeSummary): Promis
       const from = String(tx.fromChain || "");
       const to = String(tx.toChain || "");
       if (/testnet|sepolia|amoy|fuji|devnet/i.test(from) || /testnet|sepolia|amoy|fuji|devnet/i.test(to)) {
+        continue;
+      }
+      const involvesArc =
+        from === "Arc" ||
+        from === "Arc_Mainnet" ||
+        to === "Arc" ||
+        to === "Arc_Mainnet";
+      if (!involvesArc) {
         continue;
       }
       const hash = String(tx.txHash || "").trim().toLowerCase();
@@ -1169,10 +1177,6 @@ export async function getArcMainnetProtocolVolume(opts?: {
   const baseCheckpoint = await loadBestCheckpoint(routerAddress);
 
   if (opts?.fast) {
-    if (fastCachedSummary && Date.now() < fastCachedSummary.expiresAt) {
-      triggerBackgroundRefresh();
-      return fastCachedSummary.data;
-    }
     const fastSummary = await mergeRecordedLiveTxVolume({
       routerAddress,
       chainId: 5042,

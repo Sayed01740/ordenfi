@@ -74,13 +74,10 @@ export function AnalyticsClient({
         // Ignore storage errors
       }
     }
-    if (initialProtocolVolume && cached) {
-      return cached.lastScannedBlock > initialProtocolVolume.lastScannedBlock ||
-        cached.totalUsdc > initialProtocolVolume.totalUsdc
-        ? cached
-        : initialProtocolVolume;
+    if (initialProtocolVolume) {
+      return initialProtocolVolume;
     }
-    return initialProtocolVolume ?? cached;
+    return cached;
   });
   const [protocolLoading, setProtocolLoading] = useState(!initialProtocolVolume);
 
@@ -101,12 +98,14 @@ export function AnalyticsClient({
       prev: ProtocolVolumeSummary | null,
     ): boolean => {
       if (!prev) return true;
-      if (next.totalUsdc < prev.totalUsdc) return false;
       if (next.lastScannedBlock > prev.lastScannedBlock) return true;
-      if (next.lastScannedBlock === prev.lastScannedBlock && next.totalUsdc >= prev.totalUsdc) {
-        return true;
+      if (next.lastScannedBlock < prev.lastScannedBlock) return false;
+      const nextTs = Date.parse(next.updatedAt || "");
+      const prevTs = Date.parse(prev.updatedAt || "");
+      if (Number.isFinite(nextTs) && Number.isFinite(prevTs)) {
+        return nextTs >= prevTs;
       }
-      return next.totalUsdc > prev.totalUsdc;
+      return true;
     };
 
     const saveVolume = (summary: ProtocolVolumeSummary) => {

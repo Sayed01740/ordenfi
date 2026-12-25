@@ -49,12 +49,12 @@ export async function GET(req: Request) {
       const refreshTimer = setInterval(async () => {
         if (closed) return;
         try {
-          const fresh = await getArcMainnetProtocolVolume();
+          const fresh = await getArcMainnetProtocolVolume({ fast: true });
           maybeEmitSummary(fresh);
         } catch {
           // Ignore transient RPC errors
         }
-      }, 30_000);
+      }, 10_000);
 
       const pingTimer = setInterval(() => {
         if (closed) return;

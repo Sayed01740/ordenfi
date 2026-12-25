@@ -250,7 +250,7 @@ export async function enforceAgentSpendingPolicy(params: {
         return { allowed: false, reason: `Agent policy blocked ${params.action}: monthly cap ${policy.monthly} USDC would be exceeded.`, policy, spent };
       }
 
-      const reservationId = `agent-${operationId}`;
+      const reservationId = operationId;
       await tx.$executeRaw`
         INSERT INTO "AgentSpendReservation" ("id", "operationId", "walletAddress", "amount", "createdAt", "expiresAt")
         VALUES (${reservationId}, ${operationId}, ${walletAddress}, ${String(amount)}, ${now}, ${new Date(now.getTime() + RESERVATION_TTL_MS)})

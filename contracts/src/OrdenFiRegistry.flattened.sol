@@ -135,7 +135,7 @@ contract OrdenFiRegistry {
     function setRegistrationActive(uint256 id, bool active_) external {
         if (id >= _registrations.length) revert InvalidId();
         Registration storage r = _registrations[id];
-        if (msg.sender != r.registrant && msg.sender != owner) revert NotOwner();
+        if (msg.sender != owner && (!registrars[msg.sender] || msg.sender != r.registrant)) revert NotOwner();
         r.active = active_;
         emit RegistrationStatus(id, active_);
     }

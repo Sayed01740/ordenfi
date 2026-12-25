@@ -168,7 +168,9 @@ export async function consumeArcQuoteSession(input: {
   const nowSeconds = Math.floor((input.now ? input.now.getTime() : Date.now()) / 1000);
 
   if (!storeConfig()) {
-    if (isStrictD1TestMode()) return { ok: false, reason: "database_unavailable" };
+    if (isStrictD1TestMode() || process.env.NODE_ENV === "production") {
+      return { ok: false, reason: "database_unavailable" };
+    }
     const mem = getMemoryStore();
     const existing = mem.get(tokenHash);
     if (existing) {
@@ -203,7 +205,7 @@ export async function consumeArcQuoteSession(input: {
   if (result.status === 409 || result.status === 400) {
     return { ok: false, reason: "invalid_or_consumed_session" };
   }
-  if (!isStrictD1TestMode()) {
+  if (!isStrictD1TestMode() && process.env.NODE_ENV !== "production") {
     const mem = getMemoryStore();
     const existing = mem.get(tokenHash);
     if (existing && existing.consumedAt !== null) {

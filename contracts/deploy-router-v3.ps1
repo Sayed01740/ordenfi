@@ -1,4 +1,4 @@
-﻿# OrdenFiRouterV3 — Arc MAINNET (chain 5042) deploy + Blockscout verify
+# OrdenFiRouterV3 — Arc MAINNET (chain 5042) deploy + Blockscout verify
 #
 # Usage (your own PowerShell terminal — key stays hidden and never leaves this machine):
 #   cd contracts

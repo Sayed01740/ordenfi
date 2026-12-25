@@ -85,13 +85,15 @@ export function resolveSiweOrigin(req: Request): SiweOrigin {
 export function isAllowedSiweDomain(domain: string): boolean {
   const d = domain.toLowerCase().split(":")[0];
   const allowed = new Set<string>([
-    "localhost",
-    "127.0.0.1",
     "ordenfi.xyz",
     "www.ordenfi.xyz",
     "ordenfi.vercel.app",
     "agfusion.vercel.app",
   ]);
+  if (process.env.NODE_ENV !== "production") {
+    allowed.add("localhost");
+    allowed.add("127.0.0.1");
+  }
   const envDomain = process.env.NEXT_PUBLIC_APP_DOMAIN?.toLowerCase().trim();
   if (envDomain) allowed.add(envDomain.split(":")[0]);
 

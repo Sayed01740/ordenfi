@@ -1271,27 +1271,15 @@ export async function runUnifiedRouteFlow(params: {
   recipient: string;
   recipientLabel?: string;
 }): Promise<TransactionRecord> {
-  // Bridge then send
-  try {
-    const bridged = await runBridgeFlow({
-      amount: params.amount,
-      token: params.token,
-      fromChain: params.fromChain,
-      toChain: "Arc_Testnet",
-      preferLive: true,
-    });
-    if (bridged.status === "success") {
-      return runSendFlow({
-        amount: params.amount,
-        token: params.token,
-        chain: "Arc_Testnet",
-        recipient: params.recipient,
-        recipientLabel: params.recipientLabel,
-        preferLive: true,
-      });
-    }
-    return bridged;
-  } catch {
+  // Bridge then send — do not silently fall back to sending on Arc if the bridge fails
+  const bridged = await runBridgeFlow({
+    amount: params.amount,
+    token: params.token,
+    fromChain: params.fromChain,
+    toChain: "Arc_Testnet",
+    preferLive: true,
+  });
+  if (bridged.status === "success") {
     return runSendFlow({
       amount: params.amount,
       token: params.token,
@@ -1301,4 +1289,5 @@ export async function runUnifiedRouteFlow(params: {
       preferLive: true,
     });
   }
+  return bridged;
 }

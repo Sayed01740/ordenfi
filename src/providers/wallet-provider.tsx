@@ -255,6 +255,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         } else {
           // preserve current detected chain ID
           const currentId = usePilotStore.getState().walletChainId || ARC_CHAIN_ID;
+          if (accs[0].toLowerCase() !== address.toLowerCase()) {
+            setAuthLocal(false);
+            setAuthenticated(false);
+          }
           setWallet(accs[0], currentId);
         }
       };

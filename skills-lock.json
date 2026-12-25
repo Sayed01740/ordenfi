@@ -26,6 +26,11 @@
       "sourceType": "local",
       "computedHash": "c6a89f22646836c819a76eefef1941129112d480a1815867278ca33111028e4e"
     },
+    "gravitas": {
+      "source": "../../../../../Temp/Gravitas",
+      "sourceType": "local",
+      "computedHash": "5e25a663f10ba342216cbc68044f5b74aada957d5fb0755cc46978ccfa62a292"
+    },
     "pay-via-agent-wallet": {
       "source": "../../../../../Temp/circlefin-skills/skills-master",
       "sourceType": "local",

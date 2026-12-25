@@ -16,6 +16,10 @@ contracts/lib
 contracts/broadcast
 OrdenFi_Deck.html
 OrdenFi_Presentation.pptx
+*.rar
+*.zip
+CIRCLE-ALLIANCE-INTERVIEW-GUIDE.md
+CIRCLE-ALLIANCE-INTERVIEW-GUIDE.docx
 design-system
 .agents
 .augment

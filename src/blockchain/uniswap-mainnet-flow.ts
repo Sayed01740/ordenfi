@@ -100,7 +100,7 @@ async function fetchQuote(
 }
 
 export async function runMainnetUniswapSwap(params: MainnetSwapParams): Promise<TransactionRecord> {
-  const say = params.onStatus ?? (() => {});
+  const say = params.onStatus ?? (() => { });
   const tokenIn = canonicalToken(params.tokenIn);
   const tokenOut = canonicalToken(params.tokenOut);
   const amount = params.amount.trim();

@@ -2,6 +2,8 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
   "name": "agfusion",
+  "workers_dev": false,
+  "preview_urls": false,
   "compatibility_date": "2026-11-11",
   "compatibility_flags": [
     "nodejs_compat",

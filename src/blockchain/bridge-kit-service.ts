@@ -658,6 +658,7 @@ async function runBridgeKitFlowInternal(
           message: "Destination mint confirmed! USDC credited.",
         });
       } catch (destErr) {
+        mintTx = null;
         recordBridgeDebug("cctp.destination.mint.error", { error: String(destErr) }, debugId, "Destination receiveMessage error, marked as recoverable");
       }
     }
@@ -773,9 +774,12 @@ export async function runBridgeKitRecovery(params: {
           const receipt = await waitReceipt(provider, mintTx, 120_000, destination.chainId);
           if (String(receipt?.status).toLowerCase() === "0x1") {
             notifyBridgeStep(debugId, "COMPLETED", { approvalTxHash: existing?.approvalTxHash, burnTxHash: burnTx, destinationTxHash: mintTx, message: "Recovered and completed destination mint!" });
+          } else {
+            mintTx = null;
           }
         }
       } catch (err) {
+        mintTx = null;
         recordBridgeDebug("cctp.recovery.direct.failed", { error: String(err) }, debugId, "Direct receiveMessage during recovery failed, checking relayer mint");
       }
     }

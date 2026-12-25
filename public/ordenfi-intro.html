@@ -1,0 +1,517 @@
+2
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrdenFi — 30s Intro Video Studio</title>
+  <style>
+    :root {
+      --bg: #070a09;
+      --panel: #0f1512;
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #a3e635;
+      --cyan: #22d3ee;
+      --text: #f3f7f4;
+      --muted: #93a199;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #111b15 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      gap: 16px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 14px;
+      max-width: 960px;
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #071005;
+      border-color: var(--accent);
+    }
+
+    button.primary:hover {
+      filter: brightness(1.06);
+    }
+
+    button.active {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.12);
+    }
+
+    .stage-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      max-width: 960px;
+    }
+
+    canvas {
+      background: #050706;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+      max-width: 100%;
+      max-height: 75vh;
+      width: auto;
+      height: auto;
+    }
+
+    .status {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="toolbar">
+    <div class="group">
+      <button id="playBtn" class="primary">Play</button>
+      <button id="restartBtn">Restart</button>
+      <button id="ratio169" class="active">16:9 Landscape</button>
+      <button id="ratio916">9:16 Vertical</button>
+    </div>
+    <div class="group">
+      <span id="timeLabel" class="status">00.0s / 30.0s</span>
+      <button id="recordBtn">Record & Download .webm</button>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <canvas id="stage" width="1280" height="720"></canvas>
+  </div>
+
+  <div id="statusText" class="status">Ready · 30s OrdenFi Intro (Arc + Circle CCTP v2 + Kona AI)</div>
+
+  <script>
+    const canvas = document.getElementById("stage");
+    const ctx = canvas.getContext("2d");
+    const playBtn = document.getElementById("playBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const ratio169 = document.getElementById("ratio169");
+    const ratio916 = document.getElementById("ratio916");
+    const recordBtn = document.getElementById("recordBtn");
+    const timeLabel = document.getElementById("timeLabel");
+    const statusText = document.getElementById("statusText");
+
+    const DURATION = 30.0;
+    let isVertical = false;
+    let playing = true;
+    let elapsed = 0;
+    let lastTs = null;
+    let recorder = null;
+    let recordedChunks = [];
+
+    const assetPaths = {
+      ordenfi: "/brand/ordenfi-logo.png",
+      arc: "/brand/arc-logo.png",
+      kona: "/landing/kona-workspace.webp",
+      swap: "/landing/swap-workspace.webp",
+      bridge: "/landing/bridge-workspace.webp",
+      batch: "/landing/batch-review.webp",
+    };
+
+    const images = {};
+    for (const [k, src] of Object.entries(assetPaths)) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = src;
+      images[k] = img;
+    }
+
+    const scenes = [
+      {
+        start: 0,
+        end: 5.5,
+        tag: "ARC NETWORK · USDC NATIVE GAS",
+        title: "Stablecoin Ops.\nReimagined.",
+        sub: "Sub-second deterministic finality on Arc. Zero volatile gas tokens.",
+        img: null,
+        badge: "ordenfi.xyz",
+      },
+      {
+        start: 5.5,
+        end: 12,
+        tag: "KONA AI COPILOT",
+        title: "Plan First.\nConfirm in Your Wallet.",
+        sub: "Natural-language swaps, bridges & payments with non-custodial control.",
+        img: "kona",
+        badge: "Auto-Pilot & Manual Modes",
+      },
+      {
+        start: 12,
+        end: 18.5,
+        tag: "SWAP & BATCH PAYOUTS",
+        title: "USDC ↔ EURC FX\n& Disperse Payroll",
+        sub: "Uniswap V3 quotes, Permit2 execution & OrdenFiDisperse batch payouts.",
+        img: "swap",
+        badge: "~$0.001 USDC Gas",
+      },
+      {
+        start: 18.5,
+        end: 24.5,
+        tag: "CIRCLE CCTP V2 & GATEWAY",
+        title: "Native Cross-Chain\nUSDC Liquidity",
+        sub: "Burn-and-mint across Arc, Base, Ethereum, Arbitrum & Optimism.",
+        img: "bridge",
+        badge: "Circle CCTP v2 + Onramp",
+      },
+      {
+        start: 24.5,
+        end: 30.0,
+        tag: "LIVE ON ARC MAINNET & TESTNET",
+        title: "OrdenFi",
+        sub: "ordenfi.xyz  ·  x.com/ordenfi  ·  support@ordenfi.xyz",
+        img: null,
+        badge: "Start Moving USDC Today",
+      },
+    ];
+
+    function easeOutCubic(x) {
+      return 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+    }
+
+    function drawRoundedRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    function drawImageCover(img, x, y, w, h, radius) {
+      if (!img || !img.complete || !img.naturalWidth) return;
+      ctx.save();
+      drawRoundedRect(x, y, w, h, radius);
+      ctx.clip();
+      const ir = img.naturalWidth / img.naturalHeight;
+      const br = w / h;
+      let dw = w, dh = h, dx = x, dy = y;
+      if (ir > br) {
+        dh = h;
+        dw = h * ir;
+        dx = x - (dw - w) / 2;
+      } else {
+        dw = w;
+        dh = w / ir;
+        dy = y - (dh - h) / 2;
+      }
+      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.restore();
+    }
+
+    function render(t) {
+      const W = canvas.width;
+      const H = canvas.height;
+
+      // Background gradient + subtle moving glow
+      ctx.fillStyle = "#060908";
+      ctx.fillRect(0, 0, W, H);
+
+      const gx = W * (0.25 + 0.15 * Math.sin(t * 0.4));
+      const gy = H * (0.22 + 0.08 * Math.cos(t * 0.3));
+      const grad = ctx.createRadialGradient(gx, gy, 20, gx, gy, W * 0.65);
+      grad.addColorStop(0, "rgba(163, 230, 53, 0.16)");
+      grad.addColorStop(0.45, "rgba(34, 211, 238, 0.08)");
+      grad.addColorStop(1, "rgba(6, 9, 8, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle grid
+      ctx.strokeStyle = "rgba(255,255,255,0.03)";
+      ctx.lineWidth = 1;
+      const step = 64;
+      for (let x = 0; x < W; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+      for (let y = 0; y < H; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+
+      const scene = scenes.find((s) => t >= s.start && t < s.end) || scenes[scenes.length - 1];
+      const localT = t - scene.start;
+      const dur = scene.end - scene.start;
+      const enter = easeOutCubic(localT / 0.65);
+      const exit = t > DURATION - 0.5 ? 1 : easeOutCubic(Math.min(1, (dur - localT) / 0.35));
+      const alpha = Math.min(enter, exit);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Header brand bar
+      const pad = isVertical ? 54 : 64;
+      if (images.ordenfi.complete && images.ordenfi.naturalWidth) {
+        ctx.drawImage(images.ordenfi, pad, pad - 10, 38, 38);
+      }
+      ctx.fillStyle = "#f3f7f4";
+      ctx.font = "700 24px Inter, system-ui, sans-serif";
+      ctx.fillText("OrdenFi", pad + 50, pad + 17);
+
+      if (images.arc.complete && images.arc.naturalWidth) {
+        ctx.drawImage(images.arc, W - pad - 122, pad - 6, 26, 26);
+      }
+      ctx.fillStyle = "#93a199";
+      ctx.font = "600 15px Inter, system-ui, sans-serif";
+      ctx.fillText("Built on Arc", W - pad - 88, pad + 12);
+
+      const slideY = (1 - enter) * 28;
+
+      if (!scene.img) {
+        // Hero / Outro centered layout
+        const cx = W / 2;
+        const cy = H / 2 + slideY - 10;
+
+        // Pill tag
+        ctx.font = "700 14px ui-monospace, monospace";
+        const tagW = ctx.measureText(scene.tag).width + 32;
+        ctx.fillStyle = "rgba(163, 230, 53, 0.12)";
+        ctx.strokeStyle = "rgba(163, 230, 53, 0.35)";
+        drawRoundedRect(cx - tagW / 2, cy - 135, tagW, 34, 17);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#a3e635";
+        ctx.textAlign = "center";
+        ctx.fillText(scene.tag, cx, cy - 113);
+
+        // Title lines
+        const lines = scene.title.split("\n");
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `800 ${isVertical ? 64 : 78}px Inter, system-ui, sans-serif`;
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, cx, cy - 28 + idx * (isVertical ? 76 : 90));
+        });
+
+        // Subtitle
+        ctx.fillStyle = "#a7b5ad";
+        ctx.font = `500 ${isVertical ? 22 : 24}px Inter, system-ui, sans-serif`;
+        const subY = cy + (lines.length > 1 ? 108 : 34);
+        ctx.fillText(scene.sub, cx, subY, W - pad * 2);
+
+        // Bottom CTA pill
+        ctx.fillStyle = "#a3e635";
+        drawRoundedRect(cx - 140, subY + 42, 280, 48, 24);
+        ctx.fill();
+        ctx.fillStyle = "#061004";
+        ctx.font = "700 17px Inter, system-ui, sans-serif";
+        ctx.fillText(scene.badge, cx, subY + 72);
+        ctx.textAlign = "left";
+      } else if (isVertical) {
+        // Vertical 9:16 stacked layout
+        const textTop = 180 + slideY;
+        ctx.fillStyle = "#a3e635";
+        ctx.font = "700 15px ui-monospace, monospace";
+        ctx.fillText(scene.tag, pad, textTop);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "800 50px Inter, system-ui, sans-serif";
+        const lines = scene.title.split("\n");
+        lines.forEach((line, i) => ctx.fillText(line, pad, textTop + 56 + i * 58));
+
+        ctx.fillStyle = "#a7b5ad";
+        ctx.font = "500 21px Inter, system-ui, sans-serif";
+        ctx.fillText(scene.sub, pad, textTop + 170, W - pad * 2);
+
+        const imgY = textTop + 220;
+        const imgH = H - imgY - 120;
+        ctx.strokeStyle = "rgba(163, 230, 53, 0.3)";
+        ctx.lineWidth = 2;
+        drawRoundedRect(pad, imgY, W - pad * 2, imgH, 20);
+        ctx.stroke();
+        drawImageCover(images[scene.img], pad, imgY, W - pad * 2, imgH, 20);
+      } else {
+        // Landscape 16:9 split layout
+        const leftW = W * 0.43;
+        const textTop = 210 + slideY;
+
+        ctx.fillStyle = "#a3e635";
+        ctx.font = "700 14px ui-monospace, monospace";
+        ctx.fillText(scene.tag, pad, textTop);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "800 48px Inter, system-ui, sans-serif";
+        const lines = scene.title.split("\n");
+        lines.forEach((line, i) => ctx.fillText(line, pad, textTop + 56 + i * 58));
+
+        ctx.fillStyle = "#a7b5ad";
+        ctx.font = "500 20px Inter, system-ui, sans-serif";
+        const words = scene.sub.split(" ");
+        let lineBuf = "";
+        let ly = textTop + 178;
+        for (const w of words) {
+          const test = lineBuf ? `${lineBuf} ${w}` : w;
+          if (ctx.measureText(test).width > leftW - pad) {
+            ctx.fillText(lineBuf, pad, ly);
+            ly += 30;
+            lineBuf = w;
+          } else {
+            lineBuf = test;
+          }
+        }
+        if (lineBuf) ctx.fillText(lineBuf, pad, ly);
+
+        // Badge
+        ctx.fillStyle = "rgba(34, 211, 238, 0.12)";
+        ctx.strokeStyle = "rgba(34, 211, 238, 0.35)";
+        drawRoundedRect(pad, ly + 30, 260, 40, 20);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#22d3ee";
+        ctx.font = "600 15px Inter, system-ui, sans-serif";
+        ctx.fillText(scene.badge, pad + 20, ly + 55);
+
+        // Product screenshot card on right
+        const cardX = W * 0.48;
+        const cardY = 140 + slideY * 0.6;
+        const cardW = W - cardX - pad;
+        const cardH = H - 240;
+        ctx.strokeStyle = "rgba(163, 230, 53, 0.28)";
+        ctx.lineWidth = 2;
+        drawRoundedRect(cardX, cardY, cardW, cardH, 20);
+        ctx.stroke();
+        drawImageCover(images[scene.img], cardX, cardY, cardW, cardH, 20);
+      }
+
+      ctx.restore();
+
+      // Bottom timeline progress bar
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillRect(0, H - 6, W, 6);
+      ctx.fillStyle = "#a3e635";
+      ctx.fillRect(0, H - 6, W * (t / DURATION), 6);
+
+      timeLabel.textContent = `${t.toFixed(1)}s / ${DURATION.toFixed(1)}s`;
+    }
+
+    function tick(ts) {
+      if (lastTs === null) lastTs = ts;
+      const dt = (ts - lastTs) / 1000;
+      lastTs = ts;
+
+      if (playing) {
+        elapsed += dt;
+        if (elapsed >= DURATION) {
+          elapsed = DURATION;
+          playing = false;
+          playBtn.textContent = "Play";
+          if (recorder && recorder.state === "recording") {
+            recorder.stop();
+          }
+        }
+      }
+      render(elapsed);
+      requestAnimationFrame(tick);
+    }
+
+    playBtn.onclick = () => {
+      if (elapsed >= DURATION) elapsed = 0;
+      playing = !playing;
+      playBtn.textContent = playing ? "Pause" : "Play";
+    };
+
+    restartBtn.onclick = () => {
+      elapsed = 0;
+      playing = true;
+      playBtn.textContent = "Pause";
+    };
+
+    function setRatio(vertical) {
+      isVertical = vertical;
+      canvas.width = vertical ? 720 : 1280;
+      canvas.height = vertical ? 1280 : 720;
+      ratio169.classList.toggle("active", !vertical);
+      ratio916.classList.toggle("active", vertical);
+      render(elapsed);
+    }
+
+    ratio169.onclick = () => setRatio(false);
+    ratio916.onclick = () => setRatio(true);
+
+    recordBtn.onclick = () => {
+      if (recorder && recorder.state === "recording") return;
+      const stream = canvas.captureStream(60);
+      const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+        ? "video/webm;codecs=vp9"
+        : "video/webm";
+      recordedChunks = [];
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunks.push(e.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: "video/webm" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = isVertical ? "ordenfi-intro-9x16.webm" : "ordenfi-intro-16x9.webm";
+        a.click();
+        statusText.textContent = "Exported .webm video! Ready.";
+        recordBtn.textContent = "Record & Download .webm";
+      };
+      elapsed = 0;
+      playing = true;
+      playBtn.textContent = "Pause";
+      recordBtn.textContent = "Recording (30s)…";
+      statusText.textContent = "Recording 30s intro video… please wait until 30.0s finishes.";
+      recorder.start();
+    };
+
+    playBtn.textContent = "Pause";
+    requestAnimationFrame(tick);
+  </script>
+</body>
+
+</html>

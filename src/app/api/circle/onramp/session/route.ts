@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAppServerKit, KitError } from "@circle-fin/app-kit/server";
 import { getSessionUser } from "@/lib/session";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { readLimitedJson } from "@/lib/read-limited-json";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +47,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await request.json().catch(() => null);
+  const bodyResult = await readLimitedJson(request, 16 * 1024);
+  if (!bodyResult.ok) {
+    return NextResponse.json(
+      { error: bodyResult.reason === "too_large" ? "Payload too large." : "Invalid JSON body." },
+      { status: bodyResult.reason === "too_large" ? 413 : 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  const body = bodyResult.value;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json(
       { error: "Invalid JSON body." },

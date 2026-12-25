@@ -42,7 +42,9 @@ export async function POST(request: Request) {
     const session = await getSessionUser();
     const scopedWallet = session?.address || undefined;
     const event = redact(body.event);
-    const saved = await logBridgeDiagnosticEvent(event, body.sessionId, scopedWallet);
+    const saved = scopedWallet
+      ? await logBridgeDiagnosticEvent(event, body.sessionId, scopedWallet)
+      : false;
     console.info("[AGFUSION_BRIDGE_DIAGNOSTIC]", JSON.stringify({ sessionId: body.sessionId, event }));
     return NextResponse.json({ ok: true, saved, storage: saved ? "database" : "browser_only", receivedAt: new Date().toISOString() });
   } catch (error) {

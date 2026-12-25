@@ -485,7 +485,12 @@ export async function executeTool(
       }
 
       case "estimate_bridge": {
-        const amount = String(args.amount || "50");
+        const rawAmount = args.amount !== undefined && args.amount !== null ? String(args.amount).trim() : "";
+        const parsedBridgeAmount = Number(rawAmount);
+        if (!rawAmount || !Number.isFinite(parsedBridgeAmount) || parsedBridgeAmount <= 0) {
+          return { ok: false, summary: "Invalid bridge amount: must be a positive number." };
+        }
+        const amount = rawAmount;
         const fromChain = asChain(args.fromChain, defaultPeer);
         const toChain = asChain(args.toChain, defaultArc);
         const est: BridgeEstimate = estimateBridgeDemo(
@@ -501,7 +506,12 @@ export async function executeTool(
       }
 
       case "estimate_swap": {
-        const amount = String(args.amount || "50");
+        const rawAmount = args.amount !== undefined && args.amount !== null ? String(args.amount).trim() : "";
+        const parsedBridgeAmount = Number(rawAmount);
+        if (!rawAmount || !Number.isFinite(parsedBridgeAmount) || parsedBridgeAmount <= 0) {
+          return { ok: false, summary: "Invalid bridge amount: must be a positive number." };
+        }
+        const amount = rawAmount;
         const tokenIn = String(args.tokenIn || "USDC");
         const tokenOut = String(args.tokenOut || "EURC");
         const est: SwapEstimate = estimateSwapDemo(amount, tokenIn, tokenOut);
@@ -631,7 +641,12 @@ export async function executeTool(
         if (!gateMoney(args, ctx.userConfirmed)) {
           return blockedMoney("execute_bridge", args);
         }
-        const amount = String(args.amount || "50");
+        const rawAmount = args.amount !== undefined && args.amount !== null ? String(args.amount).trim() : "";
+        const parsedBridgeAmount = Number(rawAmount);
+        if (!rawAmount || !Number.isFinite(parsedBridgeAmount) || parsedBridgeAmount <= 0) {
+          return { ok: false, summary: "Invalid bridge amount: must be a positive number." };
+        }
+        const amount = rawAmount;
         const fromChain = asChain(args.fromChain, defaultPeer);
         const toChain = asChain(args.toChain, defaultArc);
         let bridgeRecipient: string | undefined;
@@ -711,7 +726,11 @@ export async function executeTool(
         if (!gateMoney(args, ctx.userConfirmed)) {
           return blockedMoney("execute_swap", args);
         }
-        const swapAmount = Number(args.amount || "50");
+        const rawSwapAmount = args.amount !== undefined && args.amount !== null ? String(args.amount).trim() : "";
+        const swapAmount = Number(rawSwapAmount);
+        if (!rawSwapAmount || !Number.isFinite(swapAmount) || swapAmount <= 0) {
+          return { ok: false, summary: "Invalid swap amount: must be a positive number." };
+        }
         if (ctx.wallet.liveBalanceUsdc) {
           const liveBal = Number(String(ctx.wallet.liveBalanceUsdc).replace(/,/g, ""));
           if (Number.isFinite(swapAmount) && Number.isFinite(liveBal) && liveBal < swapAmount + 0.005) {
@@ -731,7 +750,7 @@ export async function executeTool(
           };
         }
         const transaction = await runCircleSafeSwapFlow({
-          amount: String(args.amount || "50"),
+          amount: rawSwapAmount,
           tokenIn: String(args.tokenIn || "USDC"),
           tokenOut: String(args.tokenOut || "EURC"),
           chain: activeChain,
@@ -747,7 +766,11 @@ export async function executeTool(
         if (!gateMoney(args, ctx.userConfirmed)) {
           return blockedMoney("execute_send", args);
         }
-        const sendAmount = Number(args.amount || "25");
+        const rawSendAmount = args.amount !== undefined && args.amount !== null ? String(args.amount).trim() : "";
+        const sendAmount = Number(rawSendAmount);
+        if (!rawSendAmount || !Number.isFinite(sendAmount) || sendAmount <= 0) {
+          return { ok: false, summary: "Invalid send amount: must be a positive number." };
+        }
         if (ctx.wallet.liveBalanceUsdc) {
           const liveBal = Number(String(ctx.wallet.liveBalanceUsdc).replace(/,/g, ""));
           if (Number.isFinite(sendAmount) && Number.isFinite(liveBal) && liveBal < sendAmount + 0.005) {
@@ -771,7 +794,7 @@ export async function executeTool(
         }
         const activeChain = (ctx.wallet.chainId === 5042 || (IS_ARC_MAINNET && ctx.wallet.chainId !== 5042002)) ? "Arc_Mainnet" : "Arc_Testnet";
         const transaction = await runSendFlow({
-          amount: String(args.amount || "25"),
+          amount: rawSendAmount,
           token: "USDC",
           chain: activeChain,
           recipient: safeRecipient,
@@ -803,8 +826,13 @@ export async function executeTool(
             summary: e instanceof Error ? e.message : "Invalid recipient",
           };
         }
+        const rawRouteAmount = args.amount !== undefined && args.amount !== null ? String(args.amount).trim() : "";
+        const routeAmount = Number(rawRouteAmount);
+        if (!rawRouteAmount || !Number.isFinite(routeAmount) || routeAmount <= 0) {
+          return { ok: false, summary: "Invalid route amount: must be a positive number." };
+        }
         const transaction = await runUnifiedRouteFlow({
-          amount: String(args.amount || "100"),
+          amount: rawRouteAmount,
           token: "USDC",
           fromChain: asChain(args.fromChain, DEFAULT_PEER_CHAIN),
           recipient: routeRecipient,

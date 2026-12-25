@@ -124,7 +124,7 @@ export async function POST(req: Request) {
   };
 
   if (!wantStream) {
-    try { const result = await runSmartAgent({ message: body.message, execute: body.execute && body.confirmed, wallet }); await persistAndLog(result); return Response.json(scrubResult(result)); }
+    try { const result = await runSmartAgent({ message: body.message, execute: body.execute && body.confirmed, confirmedPreview: body.execute && body.confirmed ? body.confirmationPreview : undefined, wallet }); await persistAndLog(result); return Response.json(scrubResult(result)); }
     catch { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); return NextResponse.json({ error: "agent_failed" }, { status: 500 }); }
   }
 
@@ -141,7 +141,7 @@ export async function POST(req: Request) {
       if (event.type === "error") out = { type: "error", message: "Something went wrong. Try again." };
       controller.enqueue(encoder.encode(`data: ${JSON.stringify(out)}\n\n`));
     };
-    try { send({ type: "status", message: "Working…" }); const result = await runSmartAgent({ message: body.message, execute: body.execute && body.confirmed, wallet, onEvent: (e) => send(e) }); await persistAndLog(result); if (result.transaction) send({ type: "transaction", transaction: result.transaction }); }
+    try { send({ type: "status", message: "Working…" }); const result = await runSmartAgent({ message: body.message, execute: body.execute && body.confirmed, confirmedPreview: body.execute && body.confirmed ? body.confirmationPreview : undefined, wallet, onEvent: (e) => send(e) }); await persistAndLog(result); if (result.transaction) send({ type: "transaction", transaction: result.transaction }); }
     catch { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); send({ type: "error", message: "Something went wrong." }); }
     finally { controller.close(); }
   }});

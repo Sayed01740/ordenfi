@@ -9,7 +9,7 @@ import {
   isMoneyTool,
   type WalletContext,
 } from "@/ai/tools";
-import { runAgentLoop, type AgentEvent, type AgentRunResult } from "@/ai/agent-loop";
+import { runAgentLoop, assertToolMatchesConfirmedPreview, type AgentEvent, type AgentRunResult } from "@/ai/agent-loop";
 import { parseIntent } from "@/ai/intent";
 import type { ActionPreview, ChatMessage, CodeBlock, TransactionRecord } from "@/types";
 import {
@@ -224,7 +224,18 @@ async function runAnthropicAgentLoop(input: {
 
         // Authorization comes ONLY from the trusted application layer
         // (userConfirmed=execute). The LLM can never set confirmed itself.
-        void isMoneyTool;
+        if (execute && isMoneyTool(name)) {
+          const check = assertToolMatchesConfirmedPreview(name, args, (input as { confirmedPreview?: Record<string, unknown> }).confirmedPreview, Boolean(transaction));
+          if (!check.ok) {
+            onEvent?.({ type: "tool", name, summary: check.reason, ok: false });
+            (toolResults as Array<Record<string, unknown>>).push({
+              type: "tool_result",
+              tool_use_id: call.id,
+              content: JSON.stringify({ ok: false, summary: check.reason }),
+            });
+            continue;
+          }
+        }
 
         onEvent?.({ type: "status", message: `Tool · ${name}…` });
         const result = await executeTool(name, args, {
@@ -447,7 +458,19 @@ async function runOpenAiCompatAgentLoop(input: {
 
         // Authorization comes ONLY from the trusted application layer
         // (userConfirmed=execute). The LLM can never set confirmed itself.
-        void isMoneyTool;
+        if (execute && isMoneyTool(name)) {
+          const check = assertToolMatchesConfirmedPreview(name, args, (input as { confirmedPreview?: Record<string, unknown> }).confirmedPreview, Boolean(transaction));
+          if (!check.ok) {
+            onEvent?.({ type: "tool", name, summary: check.reason, ok: false });
+            messages.push({
+              role: "tool",
+              tool_call_id: call.id,
+              name,
+              content: JSON.stringify({ ok: false, summary: check.reason }),
+            });
+            continue;
+          }
+        }
 
         onEvent?.({ type: "status", message: `Tool · ${name}…` });
         const result = await executeTool(name, args, {
@@ -511,6 +534,7 @@ async function runOpenAiCompatAgentLoop(input: {
 export async function runLlmAgentLoop(input: {
   message: string;
   execute?: boolean;
+  confirmedPreview?: Record<string, unknown>;
   wallet?: WalletContext;
   onEvent?: (e: AgentEvent) => void;
 }): Promise<AgentRunResult | null> {
@@ -571,6 +595,7 @@ function isMoneyCommand(message: string): boolean {
 export async function runSmartAgent(input: {
   message: string;
   execute?: boolean;
+  confirmedPreview?: Record<string, unknown>;
   wallet?: WalletContext;
   onEvent?: (e: AgentEvent) => void;
 }): Promise<AgentRunResult> {

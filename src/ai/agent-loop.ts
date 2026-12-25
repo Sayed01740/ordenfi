@@ -6,6 +6,7 @@
 import { parseIntent } from "@/ai/intent";
 import {
   executeTool,
+  isMoneyTool,
   type ToolResult,
   type WalletContext,
 } from "@/ai/tools";
@@ -45,9 +46,41 @@ export type AgentEvent =
 export type AgentRunInput = {
   message: string;
   execute?: boolean;
+  confirmedPreview?: Record<string, unknown>;
   wallet?: WalletContext;
   onEvent?: (e: AgentEvent) => void;
 };
+
+/** Bind executed money tools to the user-confirmed ActionPreview. */
+export function assertToolMatchesConfirmedPreview(
+  name: string,
+  args: Record<string, unknown>,
+  confirmedPreview?: Record<string, unknown>,
+  alreadyExecuted?: boolean,
+): { ok: true } | { ok: false; reason: string } {
+  if (!isMoneyTool(name)) return { ok: true };
+  if (alreadyExecuted) {
+    return { ok: false, reason: "Only one money action can execute per confirmed preview." };
+  }
+  if (!confirmedPreview) return { ok: true };
+  const previewType = String(confirmedPreview.type || "").trim();
+  if (previewType && name !== `execute_${previewType}`) {
+    return { ok: false, reason: `Confirmed action is ${previewType}; cannot execute ${name}.` };
+  }
+  const expectedAmount = confirmedPreview.amount !== undefined && confirmedPreview.amount !== null ? Number(confirmedPreview.amount) : NaN;
+  const actualAmount = args.amount !== undefined && args.amount !== null ? Number(args.amount) : NaN;
+  if (Number.isFinite(expectedAmount) && expectedAmount > 0 && (!Number.isFinite(actualAmount) || Math.abs(actualAmount - expectedAmount) > 1e-9)) {
+    return { ok: false, reason: `Confirmed amount (${expectedAmount}) does not match requested amount (${actualAmount}).` };
+  }
+  const expectedRecipient = typeof confirmedPreview.recipient === "string" ? confirmedPreview.recipient.trim().toLowerCase() : "";
+  if (expectedRecipient) {
+    const actualRecipient = typeof args.recipient === "string" ? args.recipient.trim().toLowerCase() : "";
+    if (actualRecipient && actualRecipient !== expectedRecipient) {
+      return { ok: false, reason: "Confirmed recipient does not match requested recipient." };
+    }
+  }
+  return { ok: true };
+}
 
 export type AgentRunResult = {
   message: ChatMessage;
@@ -109,6 +142,13 @@ export async function runAgentLoop(
     name: string,
     args: Record<string, unknown>,
   ): Promise<ToolResult> => {
+    if (execute && isMoneyTool(name)) {
+      const check = assertToolMatchesConfirmedPreview(name, args, input.confirmedPreview, Boolean(transaction));
+      if (!check.ok) {
+        onEvent?.({ type: "tool", name, summary: check.reason, ok: false });
+        return { ok: false, summary: check.reason };
+      }
+    }
     const r = await runTool(name, args, wallet, execute, onEvent);
     toolTrace.push({ name, summary: r.summary, ok: r.ok });
     if (r.transaction) {

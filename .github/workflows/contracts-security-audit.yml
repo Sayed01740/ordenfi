@@ -22,12 +22,12 @@ jobs:
     name: Foundry Unit, Fuzz & Invariant Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
 
       - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
 
       - name: Install forge-std if missing
         run: |
@@ -42,12 +42,12 @@ jobs:
     name: Slither Static Analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
 
       - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
 
       - name: Install forge-std if missing
         run: |
@@ -56,7 +56,7 @@ jobs:
           fi
 
       - name: Run Slither on contracts
-        uses: crytic/slither-action@v0.4.1
+        uses: crytic/slither-action@4fd765aeef19915d04ddf0be90c2930036a774d8 # v0.4.1
         with:
           target: contracts
           slither-args: "--filter-paths flattened\\.sol --exclude-dependencies"
@@ -65,7 +65,7 @@ jobs:
 
       - name: Upload Slither SARIF
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
         with:
           sarif_file: slither-results.sarif
         continue-on-error: true
@@ -74,12 +74,12 @@ jobs:
     name: Aderyn Static Analysis (Cyfrin)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
 
       - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
 
       - name: Install forge-std if missing
         run: |
@@ -89,15 +89,18 @@ jobs:
 
       - name: Install and run Aderyn
         run: |
-          curl -L https://raw.githubusercontent.com/Cyfrin/aderyn/dev/cyfrinup/install | bash
-          export PATH="$HOME/.cyfrin/bin:$PATH"
-          cyfrinup
-          aderyn contracts --output aderyn-report.md
+          ADERYN_TAG="aderyn-v0.6.8"
+          BASE_URL="https://github.com/Cyfrin/aderyn/releases/download/${ADERYN_TAG}"
+          curl -fsSL -o aderyn.tar.xz "${BASE_URL}/aderyn-x86_64-unknown-linux-gnu.tar.xz"
+          curl -fsSL -o aderyn.tar.xz.sha256 "${BASE_URL}/aderyn-x86_64-unknown-linux-gnu.tar.xz.sha256"
+          echo "$(awk '{print $1}' aderyn.tar.xz.sha256)  aderyn.tar.xz" | sha256sum -c -
+          tar -xf aderyn.tar.xz
+          ./aderyn contracts --output aderyn-report.md
         continue-on-error: true
 
       - name: Upload Aderyn report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aderyn-report
           path: aderyn-report.md
@@ -107,14 +110,14 @@ jobs:
     name: Semgrep API & TypeScript SAST
     runs-on: ubuntu-latest
     container:
-      image: semgrep/semgrep
+      image: semgrep/semgrep:canary-nonroot@sha256:450e7629f8bf35e13a25f1a0824c8cfebdebd08e7325823d8ac2cc8be189de45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Run Semgrep on API routes
         run: semgrep scan --config p/typescript --config p/nextjs --config p/owasp-top-ten src/app/api --sarif --output semgrep.sarif || true
       - name: Upload Semgrep SARIF
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
         with:
           sarif_file: semgrep.sarif
         continue-on-error: true
@@ -123,8 +126,8 @@ jobs:
     name: API Security Boundary Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - run: npm ci --legacy-peer-deps

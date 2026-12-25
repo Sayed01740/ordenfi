@@ -380,6 +380,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
     }
 
     if (!useOrdenFiRouter) {
+      const priorMinOut = quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n;
       // Target not allowlisted or custom recipient/native value — fall back cleanly to direct LI.FI.
       quote = await fetchLifiQuote({
         fromChain: params.fromChain,
@@ -393,7 +394,12 @@ export async function runLifiBridgeOrSwapFlow(params: {
         amount: params.amount,
         fromAddress: sender,
         toAddress: recipient,
+        ...(typeof params.slippageBps === "number" ? { slippage: params.slippageBps / 10_000 } : {}),
       });
+      const fallbackMinOut = quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n;
+      if (fallbackMinOut <= 0n || (priorMinOut > 0n && fallbackMinOut < priorMinOut)) {
+        throw new Error("LI.FI direct quote degraded below the reviewed minimum output.");
+      }
     }
   }
 
@@ -538,6 +544,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
           }
           steps.push({ name: `${fromToken} Approval`, state: "success", txHash: approveTx });
           say("Approval confirmed ✓ Refreshing LI.FI route…");
+          const preApproveMinOut = quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n;
           quote = await fetchLifiQuote({
             fromChain: params.fromChain,
             toChain: params.toChain,
@@ -550,7 +557,12 @@ export async function runLifiBridgeOrSwapFlow(params: {
             amount: params.amount,
             fromAddress: useOrdenFiRouter ? candidateRouter! : sender,
             toAddress: useOrdenFiRouter ? candidateRouter! : recipient,
+            ...(typeof params.slippageBps === "number" ? { slippage: params.slippageBps / 10_000 } : {}),
           });
+          const refreshedMinOut = quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n;
+          if (refreshedMinOut <= 0n || (preApproveMinOut > 0n && refreshedMinOut < preApproveMinOut)) {
+            throw new Error("Refreshed LI.FI quote degraded below the reviewed minimum output.");
+          }
         }
       }
     }
@@ -562,7 +574,13 @@ export async function runLifiBridgeOrSwapFlow(params: {
   } else {
     say(`Sign & send LI.FI route (${toolName})…`);
     const txReq = quote.transactionRequest!;
+    if (!txReq.to || !/^0x[a-fA-F0-9]{40}$/.test(txReq.to) || !txReq.data || !/^0x[a-fA-F0-9]{8,}$/.test(txReq.data)) {
+      throw new Error("LI.FI quote returned invalid transactionRequest target or calldata.");
+    }
     const rawVal = txReq.value ? BigInt(txReq.value) : 0n;
+    if (src.chainId === dst.chainId && src.tokenAddress.toLowerCase() !== NATIVE_ZERO.toLowerCase() && rawVal > 0n) {
+      throw new Error("LI.FI same-chain ERC-20 swap unexpectedly requested native gas value.");
+    }
     const txTo = useOrdenFiRouter ? candidateRouter! : txReq.to!;
     const txData = useOrdenFiRouter
       ? isV3Router

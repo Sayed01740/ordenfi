@@ -162,9 +162,18 @@ export async function runKyberSwapFlow(params: {
 
   const swapCalldata = buildJson.data.data as Hex;
   const targetRouter = (buildJson.data.routerAddress || kyberRouter) as Address;
+  if (!/^0x[a-fA-F0-9]{40}$/.test(targetRouter) || targetRouter.toLowerCase() !== kyberRouter.toLowerCase()) {
+    throw new Error("KyberSwap build returned an unexpected router address.");
+  }
+  if (!/^0x[a-fA-F0-9]{8,}$/.test(swapCalldata)) {
+    throw new Error("KyberSwap build returned invalid swap calldata.");
+  }
   const execTo = useRouter && candidateRouter ? candidateRouter : targetRouter;
   const quotedOut = BigInt(buildJson.data.amountOut || routeData.routeSummary.amountOut || "0");
   const minOut = (quotedOut * BigInt(10_000 - params.slippageBps)) / 10_000n;
+  if (quotedOut <= 0n || minOut <= 0n) {
+    throw new Error("KyberSwap quote returned zero minimum output.");
+  }
   const execData =
     useRouter && candidateRouter
       ? isV3Router

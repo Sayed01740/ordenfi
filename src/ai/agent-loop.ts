@@ -62,10 +62,12 @@ export function assertToolMatchesConfirmedPreview(
   if (alreadyExecuted) {
     return { ok: false, reason: "Only one money action can execute per confirmed preview." };
   }
-  if (!confirmedPreview) return { ok: true };
+  if (!confirmedPreview) {
+    return { ok: false, reason: "A confirmed ActionPreview is required to execute money actions." };
+  }
   const previewType = String(confirmedPreview.type || "").trim();
-  if (previewType && name !== `execute_${previewType}`) {
-    return { ok: false, reason: `Confirmed action is ${previewType}; cannot execute ${name}.` };
+  if (!previewType || name !== `execute_${previewType}`) {
+    return { ok: false, reason: `Confirmed action (${previewType || "none"}) does not match ${name}.` };
   }
   const expectedAmount = confirmedPreview.amount !== undefined && confirmedPreview.amount !== null ? Number(confirmedPreview.amount) : NaN;
   const actualAmount = args.amount !== undefined && args.amount !== null ? Number(args.amount) : NaN;
@@ -75,9 +77,27 @@ export function assertToolMatchesConfirmedPreview(
   const expectedRecipient = typeof confirmedPreview.recipient === "string" ? confirmedPreview.recipient.trim().toLowerCase() : "";
   if (expectedRecipient) {
     const actualRecipient = typeof args.recipient === "string" ? args.recipient.trim().toLowerCase() : "";
-    if (actualRecipient && actualRecipient !== expectedRecipient) {
+    if (!actualRecipient || actualRecipient !== expectedRecipient) {
       return { ok: false, reason: "Confirmed recipient does not match requested recipient." };
     }
+  }
+  const norm = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : "");
+  const expFrom = norm(confirmedPreview.fromChain);
+  if (expFrom && args.fromChain !== undefined && norm(args.fromChain) !== expFrom) {
+    return { ok: false, reason: "Confirmed source chain does not match requested fromChain." };
+  }
+  const expTo = norm(confirmedPreview.toChain);
+  if (expTo && args.toChain !== undefined && norm(args.toChain) !== expTo) {
+    return { ok: false, reason: "Confirmed destination chain does not match requested toChain." };
+  }
+  const expTokIn = norm(confirmedPreview.tokenIn ?? confirmedPreview.token);
+  const actTokIn = norm(args.tokenIn ?? args.token);
+  if (expTokIn && actTokIn && actTokIn !== expTokIn) {
+    return { ok: false, reason: "Confirmed input token does not match requested token." };
+  }
+  const expTokOut = norm(confirmedPreview.tokenOut);
+  if (expTokOut && args.tokenOut !== undefined && norm(args.tokenOut) !== expTokOut) {
+    return { ok: false, reason: "Confirmed output token does not match requested tokenOut." };
   }
   return { ok: true };
 }

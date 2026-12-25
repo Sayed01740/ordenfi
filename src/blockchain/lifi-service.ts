@@ -292,6 +292,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
   toTokenDecimals?: number;
   recipient?: string;
   slippageBps?: number;
+  minReviewedAmountOut?: string;
   expectedWalletAddress?: string | null;
   txId?: string;
   onStatus?: (message: string) => void;
@@ -474,7 +475,23 @@ export async function runLifiBridgeOrSwapFlow(params: {
           args: [approvalSpender, approvalAmount],
         });
         const initialReq = quote.transactionRequest!;
+        if (!initialReq.to || !/^0x[a-fA-F0-9]{40}$/.test(initialReq.to) || !initialReq.data || !/^0x[a-fA-F0-9]{8,}$/.test(initialReq.data)) {
+          throw new Error("LI.FI quote returned invalid transactionRequest target or calldata.");
+        }
         const initialRawVal = initialReq.value ? BigInt(initialReq.value) : 0n;
+        if (src.chainId === dst.chainId && src.tokenAddress.toLowerCase() !== NATIVE_ZERO.toLowerCase() && initialRawVal > 0n) {
+          throw new Error("LI.FI same-chain ERC-20 swap unexpectedly requested native gas value.");
+        }
+        const initialMinOut = quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n;
+        if (initialMinOut <= 0n) {
+          throw new Error("LI.FI quote returned zero minimum output.");
+        }
+        if (params.minReviewedAmountOut) {
+          const reviewedMin = parseUnits(params.minReviewedAmountOut.trim(), dst.decimals);
+          if (reviewedMin > 0n && initialMinOut < reviewedMin) {
+            throw new Error("LI.FI quote degraded below the reviewed minimum output.");
+          }
+        }
         const initialTxTo = useOrdenFiRouter ? candidateRouter! : initialReq.to!;
         const initialTxData = useOrdenFiRouter
           ? isV3Router
@@ -578,6 +595,19 @@ export async function runLifiBridgeOrSwapFlow(params: {
       throw new Error("LI.FI quote returned invalid transactionRequest target or calldata.");
     }
     const rawVal = txReq.value ? BigInt(txReq.value) : 0n;
+    if (src.chainId === dst.chainId && src.tokenAddress.toLowerCase() !== NATIVE_ZERO.toLowerCase() && rawVal > 0n) {
+      throw new Error("LI.FI same-chain ERC-20 swap unexpectedly requested native gas value.");
+    }
+    const finalMinOut = quote.estimate?.toAmountMin ? BigInt(quote.estimate.toAmountMin) : 0n;
+    if (finalMinOut <= 0n) {
+      throw new Error("LI.FI quote returned zero minimum output.");
+    }
+    if (params.minReviewedAmountOut) {
+      const reviewedMin = parseUnits(params.minReviewedAmountOut.trim(), dst.decimals);
+      if (reviewedMin > 0n && finalMinOut < reviewedMin) {
+        throw new Error("LI.FI quote degraded below the reviewed minimum output.");
+      }
+    }
     if (src.chainId === dst.chainId && src.tokenAddress.toLowerCase() !== NATIVE_ZERO.toLowerCase() && rawVal > 0n) {
       throw new Error("LI.FI same-chain ERC-20 swap unexpectedly requested native gas value.");
     }

@@ -50,28 +50,55 @@ function safeEqualHex(a: string, b: string): boolean {
   }
 }
 
+function parseAuthorityHost(authority: string): string | null {
+  const trimmed = authority.trim().toLowerCase();
+  if (!/^[a-z0-9.-]+(?::\d{1,5})?$/.test(trimmed)) return null;
+  const colonIdx = trimmed.indexOf(":");
+  return colonIdx >= 0 ? trimmed.slice(0, colonIdx) : trimmed;
+}
+
 export function resolveSiweOrigin(req: Request): SiweOrigin {
   const headers = req.headers;
+  const envDomain = process.env.NEXT_PUBLIC_APP_DOMAIN?.trim();
+  const envUri = process.env.NEXT_PUBLIC_APP_URL?.trim();
+
+  if (process.env.NODE_ENV === "production" && envUri) {
+    try {
+      const u = new URL(envUri);
+      const parsedHost = parseAuthorityHost(u.host);
+      if (parsedHost && isAllowedSiweDomain(u.host)) {
+        return { domain: u.host, uri: envUri.replace(/\/$/, "") };
+      }
+    } catch {
+      // Fall through to header resolution if envUri is invalid.
+    }
+  }
+
   const forwardedHost = headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host =
+  const rawHost =
+    (process.env.NODE_ENV === "production" && envDomain) ||
     forwardedHost ||
     headers.get("host")?.trim() ||
-    process.env.NEXT_PUBLIC_APP_DOMAIN?.trim() ||
+    envDomain ||
     "localhost:3000";
+  const host = parseAuthorityHost(rawHost) ? rawHost : "localhost:3000";
 
   const protoHeader = headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const proto =
-    protoHeader ||
-    (host.includes("localhost") || host.startsWith("127.") ? "http" : "https");
+    protoHeader === "http" || protoHeader === "https"
+      ? protoHeader
+      : host.includes("localhost") || host.startsWith("127.")
+        ? "http"
+        : "https";
 
   const domain = host;
-  const envUri = process.env.NEXT_PUBLIC_APP_URL?.trim();
   let uri = `${proto}://${host}`;
 
   if (envUri) {
     try {
       const u = new URL(envUri);
-      if (u.host === host || u.hostname === host.split(":")[0]) {
+      const hostName = parseAuthorityHost(host);
+      if (u.host === host || (hostName && u.hostname === hostName)) {
         uri = envUri.replace(/\/$/, "");
       }
     } catch {
@@ -83,7 +110,8 @@ export function resolveSiweOrigin(req: Request): SiweOrigin {
 }
 
 export function isAllowedSiweDomain(domain: string): boolean {
-  const d = domain.toLowerCase().split(":")[0];
+  const d = parseAuthorityHost(domain);
+  if (!d) return false;
   const allowed = new Set<string>([
     "ordenfi.xyz",
     "www.ordenfi.xyz",
@@ -95,7 +123,10 @@ export function isAllowedSiweDomain(domain: string): boolean {
     allowed.add("127.0.0.1");
   }
   const envDomain = process.env.NEXT_PUBLIC_APP_DOMAIN?.toLowerCase().trim();
-  if (envDomain) allowed.add(envDomain.split(":")[0]);
+  if (envDomain) {
+    const parsedEnv = parseAuthorityHost(envDomain);
+    if (parsedEnv) allowed.add(parsedEnv);
+  }
 
   return allowed.has(d);
 }
@@ -281,12 +312,9 @@ export async function verifySiwe(params: {
   }
 
   if (params.expectedDomain) {
-    const expected = params.expectedDomain.toLowerCase();
-    const actual = domain.toLowerCase();
-    if (
-      expected !== actual &&
-      expected.split(":")[0] !== actual.split(":")[0]
-    ) {
+    const expected = parseAuthorityHost(params.expectedDomain);
+    const actual = parseAuthorityHost(domain);
+    if (!expected || !actual || expected !== actual) {
       return { ok: false, error: "Domain mismatch" };
     }
   }

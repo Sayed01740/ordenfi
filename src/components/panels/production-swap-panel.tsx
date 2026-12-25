@@ -882,6 +882,11 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       setNeedsTokenApproval(false);
       setNotice("Approval confirmed ✓ Refreshing quote & continuing…");
       const refreshedQuote = await fetchMainnetQuotePayload(account);
+      const prevMinOut = Number(activeQuote.minimumAmountOut || 0);
+      const nextMinOut = Number(refreshedQuote.minimumAmountOut || 0);
+      if (Number.isFinite(prevMinOut) && prevMinOut > 0 && (!Number.isFinite(nextMinOut) || nextMinOut < prevMinOut)) {
+        throw new Error("Refreshed quote output dropped below your reviewed minimum output. Please re-quote.");
+      }
       setQuote(refreshedQuote);
       activeQuote = refreshedQuote;
     }
@@ -1139,6 +1144,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           toTokenAddress: outMeta?.address,
           toTokenDecimals: outMeta?.decimals,
           slippageBps,
+          minReviewedAmountOut: quote?.minimumAmountOut,
           expectedWalletAddress: walletAddress,
           onStatus: (m) => setNotice(m),
         });
@@ -1175,6 +1181,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           tokenOutAddress: outTok.address as Address,
           tokenOutDecimals: outTok.decimals,
           slippageBps,
+          minReviewedAmountOut: quote?.minimumAmountOut,
           expectedWalletAddress: walletAddress,
           onStatus: (m) => setNotice(m),
         });

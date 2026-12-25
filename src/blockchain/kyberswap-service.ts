@@ -84,6 +84,7 @@ export async function runKyberSwapFlow(params: {
   tokenOutAddress: Address;
   tokenOutDecimals: number;
   slippageBps: number;
+  minReviewedAmountOut?: string;
   expectedWalletAddress?: string | null;
   includedSources?: string;
   routeLabel?: string;
@@ -173,6 +174,12 @@ export async function runKyberSwapFlow(params: {
   const minOut = (quotedOut * BigInt(10_000 - params.slippageBps)) / 10_000n;
   if (quotedOut <= 0n || minOut <= 0n) {
     throw new Error("KyberSwap quote returned zero minimum output.");
+  }
+  if (params.minReviewedAmountOut) {
+    const reviewedMinUnits = parseUnits(params.minReviewedAmountOut.trim(), params.tokenOutDecimals);
+    if (reviewedMinUnits > 0n && minOut < reviewedMinUnits) {
+      throw new Error("KyberSwap output degraded below the reviewed minimum output.");
+    }
   }
   const execData =
     useRouter && candidateRouter

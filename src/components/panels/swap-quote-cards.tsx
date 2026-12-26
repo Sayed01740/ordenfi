@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { CheckCircle2, ChevronDown, Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   prettyAmount,
@@ -33,6 +34,9 @@ export function SwapQuoteSummaryCard({
   swapBusy: boolean;
   onApprovalModeChange: (mode: "exact" | "unlimited") => void;
 }) {
+  const [compareOpen, setCompareOpen] = useState(false);
+  const impact = quote.priceImpactPct;
+  const highImpact = typeof impact === "number" && Number.isFinite(impact) && impact > 1;
   return (
     <div className="rounded-xl border border-accent/25 bg-accent/[0.04] p-3.5 space-y-2.5">
       <div className="flex items-center justify-between gap-3">
@@ -67,8 +71,58 @@ export function SwapQuoteSummaryCard({
           <ShieldCheck className="h-3.5 w-3.5 text-accent" />
           {isMainnet ? "Server-validated quote" : "Verified on-chain"}
         </span>
-        <span className="font-semibold text-accent">{slippage}% slippage</span>
+        <div className="flex items-center gap-3">
+          {typeof impact === "number" && Number.isFinite(impact) && (
+            <span className={highImpact ? "font-semibold text-amber-400" : "text-muted-foreground"}>
+              Impact {impact < 0.01 ? "<0.01%" : `${impact.toFixed(2)}%`}
+            </span>
+          )}
+          <span className="font-semibold text-accent">{slippage}% slippage</span>
+        </div>
       </div>
+      {quote.comparedQuotes && quote.comparedQuotes.length > 1 && (
+        <div className="rounded-lg border border-white/[0.06] bg-black/20 px-2.5 py-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setCompareOpen((v) => !v)}
+            className="flex w-full items-center justify-between text-left text-[11px] font-medium text-slate-300 hover:text-white"
+          >
+            <span>Compare {quote.comparedQuotes.length} routes (Net output)</span>
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${compareOpen ? "rotate-180" : ""}`} />
+          </button>
+          {compareOpen && (
+            <div className="mt-2 space-y-1.5 border-t border-white/[0.06] pt-2">
+              {quote.comparedQuotes.map((entry) => (
+                <div
+                  key={entry.engine}
+                  className="flex items-center justify-between gap-2 text-[11px]"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className={entry.isBest ? "font-semibold text-white" : "text-muted-foreground"}>
+                      {entry.label}
+                    </span>
+                    {entry.isBest && (
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-400">
+                        Best
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 tabular-nums">
+                    {entry.gasUsd && (
+                      <span className="text-[10px] text-muted-foreground">
+                        ~${Number(entry.gasUsd).toFixed(3)} gas
+                      </span>
+                    )}
+                    <span className={entry.isBest ? "font-semibold text-emerald-300" : "text-slate-300"}>
+                      {prettyAmount(entry.amountOut)} {tokenOut}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {isMainnet && tokenIn !== "USDC" && (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/20 px-2.5 py-2 text-xs">
           <span className="flex items-center gap-1.5 text-slate-300">

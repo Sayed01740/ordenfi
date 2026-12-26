@@ -191,7 +191,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   onDraftSubmitted?: () => void;
 } = {}) {
   const { openConnectModal } = useWallet();
-  const { addTransaction, setActiveTx, setThinking, walletAddress, walletChainId, networkMode, liveBalanceUsdc, autoPilotMaxPerTx } = usePilotStore();
+  const { addTransaction, setActiveTx, setThinking, walletAddress, walletChainId, networkMode, liveBalanceUsdc, autoPilotMaxPerTx, autoPilotEnabled } = usePilotStore();
   const effectiveChainId = initialPlan
     ? initialPlan.chain === "Arc_Mainnet" ? 5042 : 5042002
     : walletChainId === 5042 || walletChainId === 5042002
@@ -670,9 +670,24 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             const best = candidates[0];
             const runnerUp = candidates[1];
             const savingsPct = runnerUp && runnerUp.outNum > 0 ? ((best.outNum - runnerUp.outNum) / runnerUp.outNum) * 100 : 0;
+            const inNum = Number(amount);
+            const isStablePair = /^(USDC|EURC|USDT|USDE|DAI|PYUSD)$/i.test(tokenIn) && isStableOut;
+            const impactPct =
+              isStablePair && Number.isFinite(inNum) && inNum > 0 && best.outNum < inNum
+                ? ((inNum - best.outNum) / inNum) * 100
+                : null;
+            const comparedQuotes = candidates.map((c, idx) => ({
+              engine: c.engine,
+              label: c.engine === "native" ? "Uniswap V3" : c.engine === "kyberswap" ? "KyberSwap" : "LI.FI",
+              amountOut: c.quote.amountOut || "0",
+              gasUsd: c.quote.estimatedGasUsd ?? null,
+              isBest: idx === 0,
+            }));
             setQuote({
               ...best.quote,
               bestRateBadge: savingsPct >= 0.01 ? `Best rate · Save +${savingsPct.toFixed(2)}%` : "Best rate",
+              comparedQuotes,
+              priceImpactPct: impactPct,
             });
             return;
           }
@@ -852,6 +867,25 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     if (canQuote) void getQuote();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoQuote, canQuote, walletAddress]);
+
+  useEffect(() => {
+    if (!autoPilotEnabled || !walletAddress || !orders.length) return;
+    const timer = window.setInterval(() => {
+      if (quoteBusy || swapBusy) return;
+      const liveRateNum = quote?.amountOut && Number(amount) > 0 ? Number(quote.amountOut) / Number(amount) : null;
+      const dueOrder = orders.find(
+        (o) =>
+          o.tokenIn === tokenIn &&
+          o.tokenOut === tokenOut &&
+          (autoPilotMaxPerTx <= 0 || Number(o.amount) <= autoPilotMaxPerTx) &&
+          isSwapOrderReady(o, liveRateNum),
+      );
+      if (dueOrder) {
+        setNotice(`Auto-Pilot ${dueOrder.kind.toUpperCase()} order (${dueOrder.amount} ${dueOrder.tokenIn} → ${dueOrder.tokenOut}) is ready — click Run now to sign.`);
+      }
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [autoPilotEnabled, walletAddress, orders, quoteBusy, swapBusy, quote?.amountOut, amount, tokenIn, tokenOut, autoPilotMaxPerTx]);
 
   // Automatic debounced live quote on both Arc Mainnet and Arc Testnet
   // whenever amount, token pair, slippage, wallet, or network changes.

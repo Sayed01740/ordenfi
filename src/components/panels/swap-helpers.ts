@@ -19,6 +19,14 @@ export type ArcSwapToken = "USDC" | "EURC" | "cirBTC";
 export const ARC_SWAP_TOKENS: ArcSwapToken[] = ["USDC", "EURC", "cirBTC"];
 export const SLIPPAGE_PRESETS = ["0.5", "1", "1.5", "2", "3"];
 
+export type QuoteComparisonEntry = {
+  engine: "native" | "lifi" | "kyberswap";
+  label: string;
+  amountOut: string;
+  gasUsd?: string | null;
+  isBest?: boolean;
+};
+
 export type SwapQuote = {
   amountOut?: string;
   minimumAmountOut?: string;
@@ -30,6 +38,8 @@ export type SwapQuote = {
   estimatedGasUsd?: string | null;
   resolvedEngine?: "native" | "lifi" | "kyberswap";
   bestRateBadge?: string;
+  comparedQuotes?: QuoteComparisonEntry[];
+  priceImpactPct?: number | null;
 };
 
 export type PreparedMainnetTransaction = {

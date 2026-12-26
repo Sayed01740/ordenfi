@@ -28,6 +28,8 @@ export type SwapQuote = {
   quoteSessionExpiresAt?: number;
   permitData?: Record<string, unknown> | null;
   estimatedGasUsd?: string | null;
+  resolvedEngine?: "native" | "lifi" | "kyberswap";
+  bestRateBadge?: string;
 };
 
 export type PreparedMainnetTransaction = {

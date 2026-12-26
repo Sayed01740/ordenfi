@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, Loader2, RefreshCw } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, Clock, Loader2, Pause, Play, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import {
+  isSwapOrderReady,
+  loadSwapOrders,
+  saveSwapOrders,
+  type SwapAutomationOrder,
+} from "@/lib/swap-automation";
 import { encodeFunctionData, formatUnits, maxUint256, parseUnits, type Address } from "viem";
 import {
   fetchLifiQuote,
@@ -185,7 +191,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   onDraftSubmitted?: () => void;
 } = {}) {
   const { openConnectModal } = useWallet();
-  const { addTransaction, setActiveTx, setThinking, walletAddress, walletChainId, networkMode, liveBalanceUsdc } = usePilotStore();
+  const { addTransaction, setActiveTx, setThinking, walletAddress, walletChainId, networkMode, liveBalanceUsdc, autoPilotMaxPerTx } = usePilotStore();
   const effectiveChainId = initialPlan
     ? initialPlan.chain === "Arc_Mainnet" ? 5042 : 5042002
     : walletChainId === 5042 || walletChainId === 5042002
@@ -195,7 +201,21 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         : 5042002;
   const meta = getArcNetworkMeta(effectiveChainId);
 
-  const [swapEngine, setSwapEngine] = useState<"native" | "lifi" | "kyberswap">("lifi");
+  const [swapEngine, setSwapEngine] = useState<"auto" | "native" | "lifi" | "kyberswap">("auto");
+  const [orderMode, setOrderMode] = useState<"instant" | "dca" | "limit">("instant");
+  const [dcaIntervalHours, setDcaIntervalHours] = useState<number>(24);
+  const [dcaMaxRuns, setDcaMaxRuns] = useState<string>("5");
+  const [limitTargetRate, setLimitTargetRate] = useState<string>("");
+  const [orders, setOrders] = useState<SwapAutomationOrder[]>([]);
+
+  useEffect(() => {
+    setOrders(loadSwapOrders(walletAddress));
+  }, [walletAddress]);
+
+  const updateOrders = (next: SwapAutomationOrder[]) => {
+    setOrders(next);
+    saveSwapOrders(walletAddress, next);
+  };
   const [lifiTokens, setLifiTokens] = useState<LifiTokenOption[]>([]);
   const [tokenIn, setTokenIn] = useState<string>(initialPlan?.tokenIn ?? "USDC");
   const [tokenOut, setTokenOut] = useState<string>(initialPlan?.tokenOut ?? "EURC");
@@ -529,6 +549,191 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     setPendingApproval(null);
     setQuote(null);
     try {
+      if (swapEngine === "auto") {
+        setNeedsTokenApproval(false);
+        if (meta.isMainnet) {
+          const inTok = resolveBalanceToken(tokenIn) || getToken(tokenIn, true);
+          const outTok = resolveBalanceToken(tokenOut) || getToken(tokenOut, true);
+          const amountInUnits = parseUnits(amount.trim(), inTok.decimals).toString();
+          const inMeta = resolveBalanceToken(tokenIn) || lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase());
+          const outMeta = resolveBalanceToken(tokenOut) || lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase());
+
+          const [lifiRes, uniRes, kyberRes] = await Promise.allSettled([
+            fetchLifiQuote({
+              fromChain: "Arc_Mainnet",
+              toChain: "Arc_Mainnet",
+              fromToken: tokenIn,
+              toToken: tokenOut,
+              fromTokenAddress: inMeta?.address,
+              fromTokenDecimals: inMeta?.decimals,
+              toTokenAddress: outMeta?.address,
+              toTokenDecimals: outMeta?.decimals,
+              amount,
+              fromAddress: walletAddress,
+              slippage: slippageBps / 10_000,
+            }),
+            fetchKyberQuote({
+              tokenInAddress: inTok.address,
+              tokenOutAddress: outTok.address,
+              amountInBaseUnits: amountInUnits,
+              includedSources: "unitflow-v3",
+            }),
+            fetchKyberQuote({
+              tokenInAddress: inTok.address,
+              tokenOutAddress: outTok.address,
+              amountInBaseUnits: amountInUnits,
+            }),
+          ]);
+
+          type Candidate = {
+            engine: "lifi" | "native" | "kyberswap";
+            outNum: number;
+            score: number;
+            quote: SwapQuote;
+          };
+          const candidates: Candidate[] = [];
+          const isStableOut = /^(USDC|EURC|USDT|USDE|DAI|PYUSD)$/i.test(tokenOut);
+
+          if (lifiRes.status === "fulfilled" && lifiRes.value.estimate?.toAmount) {
+            const lq = lifiRes.value;
+            const outDec = outMeta?.decimals ?? lq.action?.toToken?.decimals ?? 6;
+            const outStr = formatUnits(BigInt(lq.estimate!.toAmount!), outDec);
+            const outNum = Number(outStr);
+            const gasUsd = Number(lq.estimate?.gasCosts?.[0]?.amountUSD || 0.02);
+            if (Number.isFinite(outNum) && outNum > 0) {
+              candidates.push({
+                engine: "lifi",
+                outNum,
+                score: isStableOut && Number.isFinite(gasUsd) ? outNum - gasUsd : outNum,
+                quote: {
+                  amountOut: outStr,
+                  minimumAmountOut: lq.estimate?.toAmountMin ? formatUnits(BigInt(lq.estimate.toAmountMin), outDec) : undefined,
+                  route: `Auto → LI.FI (${lq.toolDetails?.name || lq.tool || "Aggregator"})`,
+                  network: "mainnet",
+                  resolvedEngine: "lifi",
+                },
+              });
+            }
+          }
+
+          if (uniRes.status === "fulfilled" && uniRes.value.routeSummary?.amountOut) {
+            const uq = uniRes.value;
+            const rawOut = BigInt(uq.routeSummary.amountOut || "0");
+            const minOut = (rawOut * BigInt(10_000 - slippageBps)) / 10_000n;
+            const outStr = formatUnits(rawOut, outTok.decimals);
+            const outNum = Number(outStr);
+            const gasUsd = Number(uq.routeSummary.gasUsd || 0.02);
+            if (Number.isFinite(outNum) && outNum > 0) {
+              candidates.push({
+                engine: "native",
+                outNum,
+                score: isStableOut && Number.isFinite(gasUsd) ? outNum - gasUsd : outNum,
+                quote: {
+                  amountOut: outStr,
+                  minimumAmountOut: formatUnits(minOut, outTok.decimals),
+                  route: "Auto → Uniswap V3 (OrdenFiRouterV3)",
+                  network: "mainnet",
+                  estimatedGasUsd: uq.routeSummary.gasUsd || null,
+                  resolvedEngine: "native",
+                },
+              });
+            }
+          }
+
+          if (kyberRes.status === "fulfilled" && kyberRes.value.routeSummary?.amountOut) {
+            const kq = kyberRes.value;
+            const rawOut = BigInt(kq.routeSummary.amountOut || "0");
+            const minOut = (rawOut * BigInt(10_000 - slippageBps)) / 10_000n;
+            const outStr = formatUnits(rawOut, outTok.decimals);
+            const outNum = Number(outStr);
+            const gasUsd = Number(kq.routeSummary.gasUsd || 0.02);
+            const dexName = kq.routeSummary.route?.[0]?.[0]?.exchange || "Aggregator";
+            if (Number.isFinite(outNum) && outNum > 0) {
+              candidates.push({
+                engine: "kyberswap",
+                outNum,
+                score: isStableOut && Number.isFinite(gasUsd) ? outNum - gasUsd : outNum,
+                quote: {
+                  amountOut: outStr,
+                  minimumAmountOut: formatUnits(minOut, outTok.decimals),
+                  route: `Auto → KyberSwap (${dexName})`,
+                  network: "mainnet",
+                  estimatedGasUsd: kq.routeSummary.gasUsd || null,
+                  resolvedEngine: "kyberswap",
+                },
+              });
+            }
+          }
+
+          if (candidates.length > 0) {
+            candidates.sort((a, b) => b.score - a.score);
+            const best = candidates[0];
+            const runnerUp = candidates[1];
+            const savingsPct = runnerUp && runnerUp.outNum > 0 ? ((best.outNum - runnerUp.outNum) / runnerUp.outNum) * 100 : 0;
+            setQuote({
+              ...best.quote,
+              bestRateBadge: savingsPct >= 0.01 ? `Best rate · Save +${savingsPct.toFixed(2)}%` : "Best rate",
+            });
+            return;
+          }
+          throw new Error("No live Auto-Router quote available for this pair right now.");
+        } else {
+          const [lifiRes, nativeRes] = await Promise.allSettled([
+            fetchLifiQuote({
+              fromChain: "Arc_Testnet",
+              toChain: "Arc_Testnet",
+              fromToken: tokenIn,
+              toToken: tokenOut,
+              amount,
+              fromAddress: walletAddress,
+              slippage: slippageBps / 10_000,
+            }),
+            getArcDexSwapQuote({ amount, tokenIn, tokenOut, chain: "Arc_Testnet", slippageBps }),
+          ]);
+          const bestTestnet: Array<{ engine: "lifi" | "native"; outNum: number; quote: SwapQuote }> = [];
+          if (lifiRes.status === "fulfilled" && lifiRes.value.estimate?.toAmount) {
+            const lq = lifiRes.value;
+            const outDec = lq.action?.toToken?.decimals ?? 6;
+            const outStr = formatUnits(BigInt(lq.estimate!.toAmount!), outDec);
+            bestTestnet.push({
+              engine: "lifi",
+              outNum: Number(outStr),
+              quote: {
+                amountOut: outStr,
+                minimumAmountOut: lq.estimate?.toAmountMin ? formatUnits(BigInt(lq.estimate.toAmountMin), outDec) : undefined,
+                route: `Auto → LI.FI (${lq.toolDetails?.name || lq.tool || "Aggregator"})`,
+                network: "testnet",
+                resolvedEngine: "lifi",
+              },
+            });
+          }
+          if (nativeRes.status === "fulfilled") {
+            bestTestnet.push({
+              engine: "native",
+              outNum: Number(nativeRes.value.amountOut),
+              quote: {
+                amountOut: nativeRes.value.amountOut,
+                minimumAmountOut: nativeRes.value.minimumAmountOut,
+                route: `Auto → ${nativeRes.value.route}`,
+                network: "testnet",
+                resolvedEngine: "native",
+              },
+            });
+          }
+          if (bestTestnet.length > 0) {
+            bestTestnet.sort((a, b) => b.outNum - a.outNum);
+            const best = bestTestnet[0];
+            const runnerUp = bestTestnet[1];
+            const savingsPct = runnerUp && runnerUp.outNum > 0 ? ((best.outNum - runnerUp.outNum) / runnerUp.outNum) * 100 : 0;
+            setQuote({
+              ...best.quote,
+              bestRateBadge: savingsPct >= 0.01 ? `Best rate · Save +${savingsPct.toFixed(2)}%` : "Best rate",
+            });
+            return;
+          }
+          throw new Error("Unable to obtain an Arc Testnet quote.");
+        }
+      }
       if (swapEngine === "lifi") {
         setNeedsTokenApproval(false);
         const arcChain = meta.isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
@@ -1129,7 +1334,11 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     setError(null);
     setNotice(null);
     try {
-      if (swapEngine === "lifi") {
+      const activeEngine =
+        swapEngine === "auto"
+          ? quote?.resolvedEngine || (meta.isMainnet ? "kyberswap" : "native")
+          : swapEngine;
+      if (activeEngine === "lifi") {
         const arcChain = meta.isMainnet ? "Arc_Mainnet" : "Arc_Testnet";
         const inMeta = resolveBalanceToken(tokenIn) || lifiTokens.find((t) => t.symbol.toUpperCase() === tokenIn.toUpperCase());
         const outMeta = resolveBalanceToken(tokenOut) || lifiTokens.find((t) => t.symbol.toUpperCase() === tokenOut.toUpperCase());
@@ -1169,7 +1378,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         void outBal.refresh();
         return;
       }
-      if (swapEngine === "kyberswap") {
+      if (activeEngine === "kyberswap") {
         const inTok = resolveBalanceToken(tokenIn) || getToken(tokenIn, true);
         const outTok = resolveBalanceToken(tokenOut) || getToken(tokenOut, true);
         const tx = await runKyberSwapFlow({
@@ -1266,8 +1475,52 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       {/* Modern Horizontal Swap Board matching mockup */}
       <div className="rounded-3xl border border-white/[0.08] bg-[#16181a] p-5 sm:p-7 space-y-6 shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted-foreground">Route engine</span>
           <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#111315] p-1 text-xs">
+            {(
+              [
+                { id: "instant", label: "Instant" },
+                { id: "dca", label: "DCA" },
+                { id: "limit", label: "Limit" },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                disabled={quoteBusy || swapBusy}
+                onClick={() => {
+                  setOrderMode(m.id);
+                  setError(null);
+                  setNotice(null);
+                }}
+                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                  orderMode === m.id ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex flex-wrap rounded-xl border border-white/[0.08] bg-[#111315] p-1 text-xs">
+            <button
+              type="button"
+              disabled={quoteBusy || swapBusy}
+              onClick={() => {
+                setSwapEngine("auto");
+                setQuote(null);
+                setPrepared(null);
+                setPendingApproval(null);
+                setNeedsTokenApproval(false);
+                setFlowStep("idle");
+                setError(null);
+                setNotice(null);
+              }}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                swapEngine === "auto" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              Auto (Best)
+            </button>
             <button
               type="button"
               disabled={quoteBusy || swapBusy}
@@ -1511,7 +1764,98 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             </div>
           </div>
 
-          {!walletAddress ? (
+          {orderMode !== "instant" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {orderMode === "dca" ? (
+                <>
+                  <select
+                    value={dcaIntervalHours}
+                    onChange={(e) => setDcaIntervalHours(Number(e.target.value))}
+                    className="rounded-xl border border-white/[0.12] bg-[#111315] px-2.5 py-2 text-xs text-white"
+                    aria-label="DCA frequency"
+                  >
+                    <option value={1}>Every 1h</option>
+                    <option value={24}>Daily</option>
+                    <option value={168}>Weekly</option>
+                  </select>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={dcaMaxRuns}
+                    onChange={(e) => setDcaMaxRuns(e.target.value)}
+                    className="w-16 rounded-xl border border-white/[0.12] bg-[#111315] px-2.5 py-2 text-xs text-white tabular-nums"
+                    placeholder="Runs"
+                    aria-label="Max DCA runs"
+                  />
+                </>
+              ) : (
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={limitTargetRate}
+                  onChange={(e) => setLimitTargetRate(e.target.value)}
+                  className="w-36 rounded-xl border border-white/[0.12] bg-[#111315] px-3 py-2 text-xs text-white tabular-nums"
+                  placeholder={rate ? `Target ≥ ${rate}` : `1 ${tokenIn} in ${tokenOut}`}
+                  aria-label="Limit target rate"
+                />
+              )}
+              <Button
+                type="button"
+                size="lg"
+                disabled={!walletAddress || !canQuote || swapBusy}
+                onClick={() => {
+                  const amt = Number(amount);
+                  if (!Number.isFinite(amt) || amt <= 0) {
+                    setError("Enter a valid positive amount for this order.");
+                    return;
+                  }
+                  if (autoPilotMaxPerTx > 0 && amt > autoPilotMaxPerTx) {
+                    setError(`Order amount (${amt} USDC) exceeds Auto-Pilot per-tx cap (${autoPilotMaxPerTx} USDC).`);
+                    return;
+                  }
+                  if (orderMode === "limit") {
+                    const tr = Number(limitTargetRate);
+                    if (!Number.isFinite(tr) || tr <= 0) {
+                      setError(`Enter a valid target rate (1 ${tokenIn} in ${tokenOut}).`);
+                      return;
+                    }
+                  }
+                  const now = new Date();
+                  const nextRunAt =
+                    orderMode === "dca"
+                      ? new Date(now.getTime() + dcaIntervalHours * 3600_000).toISOString()
+                      : undefined;
+                  const newOrder: SwapAutomationOrder = {
+                    id: uid("ord"),
+                    kind: orderMode,
+                    tokenIn,
+                    tokenOut,
+                    amount,
+                    ...(orderMode === "dca"
+                      ? { intervalHours: dcaIntervalHours, maxRuns: Math.max(1, Number(dcaMaxRuns) || 5) }
+                      : { targetRate: Number(limitTargetRate) }),
+                    runsCompleted: 0,
+                    status: "active",
+                    createdAt: now.toISOString(),
+                    nextRunAt,
+                  };
+                  updateOrders([newOrder, ...orders]);
+                  setError(null);
+                  setNotice(
+                    orderMode === "dca"
+                      ? `Auto-Pilot DCA created: ${amount} ${tokenIn} → ${tokenOut} every ${dcaIntervalHours}h.`
+                      : `Auto-Pilot Limit Order created: ${amount} ${tokenIn} → ${tokenOut} at ≥ ${limitTargetRate}.`,
+                  );
+                }}
+                className="min-h-12 px-6 rounded-2xl bg-accent text-accent-foreground font-bold hover:bg-accent/90 transition-all text-sm gap-2 shadow-lg"
+              >
+                <Clock className="h-4 w-4" />
+                Create {orderMode.toUpperCase()}
+              </Button>
+            </div>
+          ) : !walletAddress ? (
             <Button
               type="button"
               size="lg"
@@ -1634,6 +1978,116 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           <Button data-assistant-refresh-quote type="button" className="w-full" disabled={quoteBusy || swapBusy || !canQuote} onClick={() => void getQuote()}>
             <RefreshCw aria-hidden="true" className="h-4 w-4" /> Refresh quote
           </Button>
+        </div>
+      )}
+      {orders.length > 0 && !embedded && (
+        <div className="rounded-2xl border border-white/[0.08] bg-[#16181a] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-accent">
+              Auto-Pilot Orders ({orders.length})
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              Policy cap: {autoPilotMaxPerTx} USDC / tx
+            </span>
+          </div>
+          <div className="space-y-2">
+            {orders.map((ord) => {
+              const liveRateNum = rate ? Number(rate.replace(/,/g, "")) : null;
+              const ready =
+                ord.tokenIn === tokenIn &&
+                ord.tokenOut === tokenOut &&
+                isSwapOrderReady(ord, Number.isFinite(liveRateNum) ? liveRateNum : null);
+              return (
+                <div
+                  key={ord.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#111315] px-3 py-2 text-xs"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2 font-medium text-white">
+                      <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent">
+                        {ord.kind}
+                      </span>
+                      <span>
+                        {ord.amount} {ord.tokenIn} → {ord.tokenOut}
+                      </span>
+                      {ready && (
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                          Ready
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {ord.kind === "dca"
+                        ? `Every ${ord.intervalHours}h · Runs ${ord.runsCompleted}/${ord.maxRuns ?? "∞"}`
+                        : `Target ≥ ${ord.targetRate} ${ord.tokenOut}/${ord.tokenIn}`}
+                      {` · ${ord.status}`}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {ord.status !== "completed" && (
+                      <button
+                        type="button"
+                        disabled={swapBusy}
+                        onClick={() => {
+                          setTokenIn(ord.tokenIn);
+                          setTokenOut(ord.tokenOut);
+                          setAmount(ord.amount);
+                          setOrderMode("instant");
+                          setAutoQuote(true);
+                          const nextRuns = ord.runsCompleted + 1;
+                          const done = ord.kind === "limit" || (ord.maxRuns ? nextRuns >= ord.maxRuns : false);
+                          updateOrders(
+                            orders.map((o) =>
+                              o.id === ord.id
+                                ? {
+                                    ...o,
+                                    runsCompleted: nextRuns,
+                                    lastTriggeredAt: new Date().toISOString(),
+                                    status: done ? "completed" : o.status,
+                                    nextRunAt:
+                                      !done && o.kind === "dca" && o.intervalHours
+                                        ? new Date(Date.now() + o.intervalHours * 3600_000).toISOString()
+                                        : o.nextRunAt,
+                                  }
+                                : o,
+                            ),
+                          );
+                          setNotice(`Loaded ${ord.kind.toUpperCase()} order into Instant Swap — click Swap to sign.`);
+                        }}
+                        className="rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent hover:bg-accent/20"
+                      >
+                        Run now
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateOrders(
+                          orders.map((o) =>
+                            o.id === ord.id
+                              ? { ...o, status: o.status === "paused" ? "active" : "paused" }
+                              : o,
+                          ),
+                        )
+                      }
+                      className="rounded-lg border border-white/10 p-1 text-muted-foreground hover:text-white"
+                      title={ord.status === "paused" ? "Resume order" : "Pause order"}
+                    >
+                      {ord.status === "paused" ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateOrders(orders.filter((o) => o.id !== ord.id))}
+                      className="rounded-lg border border-white/10 p-1 text-muted-foreground hover:text-red-400"
+                      title="Delete order"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

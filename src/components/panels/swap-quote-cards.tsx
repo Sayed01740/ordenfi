@@ -49,7 +49,14 @@ export function SwapQuoteSummaryCard({
           </p>
         </div>
         <div className="rounded-lg border border-border bg-card/70 p-2">
-          <p className="text-muted-foreground text-xs">Route</p>
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-muted-foreground text-xs">Route</p>
+            {quote.bestRateBadge && (
+              <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+                {quote.bestRateBadge}
+              </span>
+            )}
+          </div>
           <p className="mt-0.5 text-foreground font-medium truncate">
             {quote.route || "Arc DEX"}
           </p>

@@ -8,6 +8,8 @@ import { isD1TxStoreConfigured, listTransactionsFromD1 } from "@/lib/d1-tx-store
 const LIVE_TX_CUTOFF = new Date("2026-12-18T00:00:00.000Z");
 const RECORDED_TX_TTL_MS = 8_000;
 const NOT_FOUND_TTL_MS = 60_000;
+/** Some RPC nodes answer "not found" for real transactions, so one miss proves nothing. */
+const MISSES_TO_REJECT = 5;
 
 /** Every USDC movement on Arc, native or ERC-20, is logged by one of these. */
 const USDC_LOG_DECIMALS: Record<string, number> = {
@@ -39,7 +41,7 @@ export interface TxUsdcProof {
 let rowsCache: { expiresAt: number; rows: RecordedLiveTx[] } | null = null;
 let lastGoodRows: RecordedLiveTx[] | null = null;
 const proofs = new Map<string, TxUsdcProof>();
-const notFoundUntil = new Map<string, number>();
+const misses = new Map<string, { count: number; retryAt: number }>();
 
 export function invalidateRecordedVolume(): void {
   rowsCache = null;
@@ -72,31 +74,30 @@ export function summarizeUsdcReceipt(receipt: {
   return { parties: [...parties], usdc: Math.max(0, ...flows.values()) };
 }
 
-/** Null when Arc has no successful transaction with this hash. */
-async function loadProof(hash: string): Promise<TxUsdcProof | null> {
+/**
+ * Null when Arc has no such transaction. Transactions reported as sent from Arc
+ * were verified when stored, so for those a miss throws until it has repeated
+ * enough to be believed.
+ */
+async function loadProof(hash: string, sentFromArc: boolean): Promise<TxUsdcProof | null> {
   const known = proofs.get(hash);
   if (known) return known;
-  if ((notFoundUntil.get(hash) ?? 0) > Date.now()) return null;
+  const missed = misses.get(hash);
+  if (missed && missed.retryAt > Date.now()) return null;
   try {
-    const proof = await durableChainFact(`usdc-proof:${hash}`, () =>
-      withArcRpc(async () => {
-        const receipt = await createArcReadClient()
-          .getTransactionReceipt({ hash: hash as Hex })
-          .catch((err) => {
-            if (err instanceof TransactionReceiptNotFoundError) return null;
-            throw err;
-          });
-        return receipt;
-      }).then((receipt) => {
-        if (!receipt) throw new TransactionReceiptNotFoundError({ hash: hash as Hex });
-        return receipt.status === "success" ? summarizeUsdcReceipt(receipt) : { parties: [], usdc: 0 };
-      }),
-    );
+    const proof = await durableChainFact(`usdc-proof:${hash}`, async () => {
+      const receipt = await withArcRpc(() => createArcReadClient().getTransactionReceipt({ hash: hash as Hex }));
+      return receipt.status === "success" ? summarizeUsdcReceipt(receipt) : { parties: [], usdc: 0 };
+    });
     proofs.set(hash, proof);
+    misses.delete(hash);
     return proof;
   } catch (err) {
     if (!(err instanceof TransactionReceiptNotFoundError)) throw err;
-    notFoundUntil.set(hash, Date.now() + NOT_FOUND_TTL_MS);
+    const count = (missed?.count ?? 0) + 1;
+    const believed = !sentFromArc || count >= MISSES_TO_REJECT;
+    misses.set(hash, { count, retryAt: believed ? Date.now() + NOT_FOUND_TTL_MS : 0 });
+    if (!believed) throw err;
     return null;
   }
 }
@@ -207,13 +208,13 @@ export async function getRecordedVolume(countedHashes: ReadonlySet<string>) {
   const uncounted = selectUncountedRows(rows, countedHashes);
   const proofByHash = new Map<string, TxUsdcProof>();
   await Promise.all(
-    [...uncounted.keys()].map(async (hash) => {
+    [...uncounted].map(async ([hash, reports]) => {
       try {
-        const proof = await loadProof(hash);
+        const proof = await loadProof(hash, reports.some((r) => isArcMainnetName(r.fromChain)));
         if (proof) proofByHash.set(hash, proof);
       } catch (err) {
         partial = true;
-        console.warn("[recorded-volume] receipt check failed", err);
+        console.warn("[recorded-volume] receipt check failed", hash, err instanceof Error ? err.name : err);
       }
     }),
   );

@@ -153,7 +153,7 @@ describe("live protocol volume", () => {
       record(hash(2), "1000000"),
       record(hash(3), "500"),
       record(hash(4), "9"),
-      record(hash(5), "7"),
+      { ...record(hash(5), "7"), fromChain: "Base" },
     ]);
     const { getArcMainnetProtocolVolume } = await load();
     const res = await getArcMainnetProtocolVolume();
@@ -175,6 +175,16 @@ describe("live protocol volume", () => {
     const { getArcMainnetProtocolVolume } = await load();
     expect(await getArcMainnetProtocolVolume()).toMatchObject({ partial: true, recordedUsdc: 0 });
     chain.receiptsDown = false;
+    const res = await getArcMainnetProtocolVolume();
+    expect(res?.recordedUsdc).toBe(3);
+    expect(res?.partial).toBeUndefined();
+  });
+
+  it("does not drop a verified transaction when a node says it is missing", async () => {
+    store.list.mockResolvedValue([record(hash(2), "3")]);
+    const { getArcMainnetProtocolVolume } = await load();
+    expect(await getArcMainnetProtocolVolume()).toMatchObject({ partial: true, recordedUsdc: 0 });
+    putReceipt(hash(2), 3n);
     const res = await getArcMainnetProtocolVolume();
     expect(res?.recordedUsdc).toBe(3);
     expect(res?.partial).toBeUndefined();

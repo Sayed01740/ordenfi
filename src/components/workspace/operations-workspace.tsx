@@ -8,6 +8,7 @@ import { assistantNetworkConflict, getKonaPageUrl, type KonaView } from "@/lib/a
 import { SWAP_HANDOFF_EVENT } from "@/lib/swap-handoff";
 import { ToolsWorkspace } from "@/components/panels/tools-workspace";
 import { TransactionProgress } from "@/components/tx/transaction-progress";
+import { StatementExport } from "@/components/tx/statement-export";
 import { LiveOperationPanel } from "@/components/tx/live-operation-panel";
 import { UserGuideCard } from "@/components/onboarding/user-guide";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CHAINS } from "@/lib/chains";
 import { explorerTxUrl } from "@/lib/arc-chain";
+import { receiptPath } from "@/lib/payment-receipt";
 import { isValidTxHash } from "@/lib/tx-verify";
 import { getInjectedProvider, switchToArcNetwork } from "@/sdk/wallet-adapter";
 import type { ChainId, TransactionRecord, TxStep } from "@/types";
@@ -79,6 +81,13 @@ function getTxExplorerHref(tx: TransactionRecord): string | null {
   const chain = tx.toChain || tx.fromChain;
   const explorer = chain ? CHAINS[chain]?.explorer : undefined;
   return explorer ? `${explorer}/tx/${tx.txHash}` : explorerTxUrl(tx.txHash, chain);
+}
+
+/** Only a confirmed payment on Arc has a receipt. */
+function getReceiptHref(tx: TransactionRecord): string | null {
+  if (tx.type !== "send" || tx.status !== "success" || tx.executionMode === "demo" || !tx.txHash || !isValidTxHash(tx.txHash)) return null;
+  if (tx.fromChain !== "Arc_Mainnet" && tx.fromChain !== "Arc_Testnet") return null;
+  return receiptPath({ hash: tx.txHash, network: tx.fromChain });
 }
 
 function KonaPageSync({ onChange }: { onChange: (full: boolean) => void }) {
@@ -314,6 +323,7 @@ export function OperationsWorkspace() {
               </div>
             </CardHeader>
             <CardContent className="space-y-2.5">
+              {walletAddress && <StatementExport wallet={walletAddress} />}
               {transactions.length === 0 && (
                 <p className="text-xs text-muted-foreground py-2">
                   No recent transactions.
@@ -325,6 +335,7 @@ export function OperationsWorkspace() {
                 const isBridgeError = tx.type === "bridge" && (tx.status === "error" || tx.retryable);
                 const childSteps = tx.type === "bridge" ? bridgeTxSteps(tx) : [];
                 const txExplorerHref = getTxExplorerHref(tx);
+                const receiptHref = getReceiptHref(tx);
                 return (
                   <div
                     key={tx.id}
@@ -371,6 +382,11 @@ export function OperationsWorkspace() {
                         <span className="truncate font-mono text-[11px] text-muted-foreground">
                           {tx.txHash ? `Tx: ${shortenAddress(tx.txHash, 4)}` : "On-chain receipt"}
                         </span>
+                        {receiptHref && (
+                          <a href={receiptHref} target="_blank" rel="noreferrer" className="ml-auto shrink-0 rounded-md px-2 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent/10 hover:underline">
+                            Receipt
+                          </a>
+                        )}
                         <a
                           href={txExplorerHref}
                           target="_blank"

@@ -11,6 +11,7 @@ import { arcPublicClient } from "@/lib/dapp/erc20";
 import { formatErrorMessage } from "@/lib/format-error";
 import { checkInvoice, createInvoiceLink, formatInvoiceDate, invoiceStatus, localDate, newInvoiceId, nextInvoiceNumber, type InvoiceStatus } from "@/lib/invoice";
 import { deleteInvoice, fetchInvoicePayments, loadInvoices, recordInvoicePayments, saveInvoice, type SavedInvoice } from "@/lib/invoice-store";
+import { receiptPath } from "@/lib/payment-receipt";
 import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
 
@@ -201,7 +202,8 @@ export function InvoicePanel() {
                       Received {received} USDC{payments.length > 1 && ` in ${payments.length} payments`} · {formatInvoiceDate(last.paidAt)} ·{" "}
                       <a className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline" href={explorerTxUrl(last.txHash, 5042)} target="_blank" rel="noreferrer">
                         View transaction <ArrowUpRight aria-hidden="true" className="size-3" />
-                      </a>
+                      </a>{" "}·{" "}
+                      <a className="text-accent underline-offset-2 hover:underline" href={receiptPath({ hash: last.txHash, network: "Arc_Mainnet", to: last.to })} target="_blank" rel="noreferrer">Receipt</a>
                     </p>
                   )}
                   <div className="flex flex-wrap items-center gap-2">

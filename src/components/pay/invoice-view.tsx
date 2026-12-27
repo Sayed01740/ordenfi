@@ -11,6 +11,7 @@ import { explorerTxUrl } from "@/lib/arc-chain";
 import { formatErrorMessage } from "@/lib/format-error";
 import { formatInvoiceDate, invoiceRef, invoiceStatus, invoiceTag, localDate, parseInvoiceHash, paymentsFor, type Invoice, type InvoicePayment } from "@/lib/invoice";
 import { fetchInvoicePayments } from "@/lib/invoice-store";
+import { receiptPath } from "@/lib/payment-receipt";
 import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
 
@@ -133,7 +134,7 @@ export function InvoiceView() {
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-10">
-      <article className="money-tool-flow rounded-2xl border border-border bg-card p-5 sm:p-7 print:fixed print:inset-0 print:z-50 print:rounded-none print:border-0 print:bg-white print:[&_*]:!bg-white print:[&_*]:!text-black">
+      <article className="print-sheet money-tool-flow rounded-2xl border border-border bg-card p-5 sm:p-7">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="break-words text-2xl font-semibold">Invoice {invoice.number}</h1>
@@ -160,7 +161,8 @@ export function InvoiceView() {
             {formatUnits(BigInt(payment.amount), 18)} USDC paid on {formatInvoiceDate(payment.paidAt)}.{" "}
             <a className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline" href={explorerTxUrl(payment.txHash, 5042)} target="_blank" rel="noreferrer">
               View transaction <ArrowUpRight aria-hidden="true" className="size-3" />
-            </a>
+            </a>{" "}
+            <a className="text-accent underline-offset-2 hover:underline print:hidden" href={receiptPath({ hash: payment.txHash, network: "Arc_Mainnet", to: payment.to })} target="_blank" rel="noreferrer">Receipt</a>
           </p>
         ))}
 

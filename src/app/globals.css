@@ -1,3 +1,13 @@
 /* Hallmark · v2.0.0 · theme: console · scope: app */
 /* Critique: one shared token system, no decorative effects. */
 @import "./ordenfi-theme.css";
+
+/* Invoices and receipts print as a plain page without the app around them. */
+@media print {
+  body:has(.print-sheet) .ordenfi-shell > :not(main) { display: none; }
+  html:has(.print-sheet) { color-scheme: light; background: #fff !important; }
+  body:has(.print-sheet), body:has(.print-sheet) .ordenfi-shell { background: #fff !important; }
+  .print-sheet { border: 0; padding: 0; }
+  .print-sheet, .print-sheet * { background: #fff !important; color: #000 !important; }
+  .print-sheet li { break-inside: avoid; }
+}

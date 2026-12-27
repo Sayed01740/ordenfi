@@ -40,7 +40,7 @@ const NAV_GROUPS: Array<{
       { id: "receive", label: "Receive USDC", keywords: "qr link invoice request" },
       { id: "batch-payroll", label: "Batch payments", keywords: "csv disperse payroll 200 recipients" },
       { id: "kona", label: "Kona AI & Vaults", keywords: "assistant autopilot circle developer wallet mcp claude chatgpt cursor connector" },
-      { id: "activity", label: "Track transactions", keywords: "pending confirmed recovery timeline explorer" },
+      { id: "activity", label: "Track transactions", keywords: "pending confirmed recovery timeline explorer receipt pdf csv statement accountant" },
     ],
   },
   {
@@ -353,6 +353,8 @@ export function DocsShell() {
 
           <DocsSection id="activity" title="Track transactions">
             <p>Monitor live status in the <strong>Activity timeline</strong> and on <Link href="/analytics" className="font-semibold text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent">Analytics</Link>. Submitted hashes show <strong>Pending</strong>, mined transactions link directly to the block explorer, and interrupted CCTP transfers offer one-click <strong>Resume recovery</strong>.</p>
+            <p>Confirmed payments have a <strong>Receipt</strong> link. The receipt is read from Arc each time it opens, and you can print it or save it as a PDF. A batch payment has one receipt for the whole batch and a separate one for each recipient.</p>
+            <p>Choose a month under <strong>Monthly statement</strong> to download a CSV for your accountant. It lists payments, swaps, bridges and network fees made in Ordenfi on Arc Mainnet, plus paid invoices, with amounts taken from Arc. Other transfers in the same wallet are not included.</p>
           </DocsSection>
 
           <DocsSection id="developers" title="Developer API reference">

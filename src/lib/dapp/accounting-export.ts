@@ -4,7 +4,7 @@
  */
 import type { TransactionRecord } from "@/types";
 
-function csvSafe(value: unknown): string {
+export function csvSafe(value: unknown): string {
   const s = value === null || value === undefined ? "" : String(value);
   const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   return `"${safe.replace(/"/g, '""')}"`;

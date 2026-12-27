@@ -3,32 +3,10 @@ import { isAddress } from "viem";
 import { z } from "zod";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
+import { kyberBaseUrl } from "@/lib/kyberswap-api";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function kyberBaseUrl(): { base: string; headers: Record<string, string> } {
-  const apiKey = process.env.KYBERSWAP_API_KEY?.trim();
-  const clientId = process.env.KYBERSWAP_CLIENT_ID?.trim() || "ordenfi";
-  if (apiKey) {
-    return {
-      base: "https://api.kyberswap.com/swap/arc/api/v1",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-      },
-    };
-  }
-  return {
-    base: "https://aggregator-api.kyberswap.com/arc/api/v1",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "x-client-id": clientId,
-    },
-  };
-}
 
 const buildSchema = z.object({
   routeSummary: z.record(z.string(), z.unknown()),

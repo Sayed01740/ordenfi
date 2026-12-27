@@ -39,7 +39,7 @@ const NAV_GROUPS: Array<{
     items: [
       { id: "receive", label: "Receive USDC", keywords: "qr link invoice request" },
       { id: "batch-payroll", label: "Batch payments", keywords: "csv disperse payroll 200 recipients" },
-      { id: "kona", label: "Kona AI & Vaults", keywords: "assistant autopilot circle developer wallet" },
+      { id: "kona", label: "Kona AI & Vaults", keywords: "assistant autopilot circle developer wallet mcp claude chatgpt cursor connector" },
       { id: "activity", label: "Track transactions", keywords: "pending confirmed recovery timeline explorer" },
     ],
   },
@@ -340,6 +340,13 @@ export function DocsShell() {
 
           <DocsSection id="kona" title="Kona AI & Auto-Pilot Vaults">
             <p>Open <strong>Ask Kona</strong> to plan and execute sends, swaps, and bridges in natural language. Optional <strong>Auto-Pilot Vaults</strong> use isolated Circle Developer-Controlled sub-wallets capped by per-transaction USDC limits, with 1-click withdrawal back to your primary wallet.</p>
+            <h3 className="font-medium text-foreground">Use Ordenfi from Claude, ChatGPT or Cursor</h3>
+            <p>In an AI app that supports remote MCP servers, add this URL as a custom connector. No sign-in or API key is needed.</p>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-black/40 p-3.5">
+              <code className="break-all text-xs text-foreground">https://ordenfi.xyz/api/mcp</code>
+              <CopyBtn value="https://ordenfi.xyz/api/mcp" label="Copy URL" />
+            </div>
+            <p>Ask it to check balances, quote a swap, or prepare a payment, payroll or escrow. It replies with a link that opens the filled-in form here. The assistant cannot send money: you check every address and amount, then sign in your own wallet.</p>
           </DocsSection>
 
           <DocsSection id="activity" title="Track transactions">

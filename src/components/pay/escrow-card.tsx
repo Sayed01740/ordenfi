@@ -19,8 +19,9 @@ import {
 import { shortenAddress } from "@/lib/utils";
 import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
+import type { EscrowDraft } from "@/lib/action-draft";
 
-export function EscrowCard() {
+export function EscrowCard({ initialDraft }: { initialDraft?: EscrowDraft } = {}) {
   const walletAddress = usePilotStore((s) => s.walletAddress);
   const walletChainId = usePilotStore((s) => s.walletChainId);
   const networkMode = usePilotStore((s) => s.networkMode);
@@ -36,11 +37,12 @@ export function EscrowCard() {
   const networkReady = walletChainId === expectedChainId;
   const escrowAddress = getEscrowAddress(isMainnet);
 
-  const [agent, setAgent] = useState("");
-  const [amount, setAmount] = useState("");
-  const [tokenSymbol, setTokenSymbol] = useState<"USDC" | "EURC">("USDC");
-  const [durationHours, setDurationHours] = useState("24");
-  const [details, setDetails] = useState("");
+  const [draftChain, setDraftChain] = useState(initialDraft?.chain);
+  const [agent, setAgent] = useState(initialDraft?.agent ?? "");
+  const [amount, setAmount] = useState(initialDraft?.amount ?? "");
+  const [tokenSymbol, setTokenSymbol] = useState<"USDC" | "EURC">(initialDraft?.token ?? "USDC");
+  const [durationHours, setDurationHours] = useState(String(initialDraft?.durationHours ?? 24));
+  const [details, setDetails] = useState(initialDraft?.details ?? "");
   const [tasks, setTasks] = useState<OnChainEscrowTask[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -75,8 +77,12 @@ export function EscrowCard() {
       openConnectModal();
       return;
     }
-    setError(null);
     setNotice(null);
+    if (draftChain && draftChain !== (isMainnet ? "Arc_Mainnet" : "Arc_Testnet")) {
+      setError(`This escrow was prepared for ${draftChain === "Arc_Mainnet" ? "Arc Mainnet" : "Arc Testnet"}. Switch to that network first.`);
+      return;
+    }
+    setError(null);
     setBusyAction("create");
     setThinking(true, { title: "Escrow", amount, token: tokenSymbol });
     try {
@@ -94,6 +100,7 @@ export function EscrowCard() {
       setAgent("");
       setAmount("");
       setDetails("");
+      setDraftChain(undefined);
       setNotice(tx.message || "Escrow funded on-chain.");
       await loadTasks();
     } catch (err) {
@@ -157,6 +164,11 @@ export function EscrowCard() {
       )}
 
       <form onSubmit={handleCreate} className="space-y-3">
+        {draftChain && (
+          <p className="money-tool-note">
+            Assistant draft · {draftChain === "Arc_Mainnet" ? "Arc Mainnet" : "Arc Testnet"}. Nothing has been sent. Check the address, amount and deadline before you sign.
+          </p>
+        )}
         <div>
           <label htmlFor={`${fieldId}-agent`} className="money-tool-label">
             Agent / Recipient Address

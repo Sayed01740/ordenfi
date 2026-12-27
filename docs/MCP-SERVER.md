@@ -1,53 +1,42 @@
-# OrdenFi MCP Server — Arc Network AI Integration
+# Ordenfi MCP server
 
-The **OrdenFi MCP Server** implements the open [Model Context Protocol (MCP)](https://modelcontextprotocol.io) to allow AI coding assistants and autonomous agents (such as Claude Desktop, Cursor, Antigravity, and custom LLM loops) to interact directly with **Arc Network** (Chain ID: `5042002`).
+`https://ordenfi.xyz/api/mcp` lets Claude, ChatGPT, Cursor and other [MCP](https://modelcontextprotocol.io) apps work with Ordenfi on Arc. Streamable HTTP, stateless, no sign-in.
 
----
+**It cannot move money.** It holds no keys. The `prepare_` tools return a link that opens the filled-in form on Ordenfi, where the user checks it and signs with their own wallet.
 
-## Capabilities / Tools Exposed
+## Connect
 
-| Tool Name | What it does |
-|-----------|--------------|
-| `arc_get_network_info` | Returns Arc Network parameters, RPC, native USDC gas config, contract addresses, and ArcScan links. |
-| `arc_get_balance` | Fetches live native USDC balance for any EVM address on Arc Testnet. |
-| `arc_estimate_gas_savings` | Computes live gas cost in USDC and compares savings against Ethereum L1 (typically >99.9% savings). |
-| `arc_prepare_batch_disperse` | Generates execution plan for `OrdenFiDisperse` (single-signature batch token sends). |
-| `arc_escrow_query` | Queries status of on-chain AI Agent milestone escrows in `OrdenFiEscrow`. |
+- **Claude / ChatGPT:** add a custom connector with the URL above.
+- **Cursor:** `{ "mcpServers": { "ordenfi": { "url": "https://ordenfi.xyz/api/mcp" } } }`
+- **Claude Code:** `claude mcp add --transport http ordenfi https://ordenfi.xyz/api/mcp`
 
----
+## Tools
 
-## Configuration
+| Tool | What it does |
+|---|---|
+| `get_network_info` | Chain ID, explorer, gas token and official token addresses |
+| `get_balances` | USDC, EURC and cirBTC balances of an address |
+| `get_swap_quote` | Indicative Arc Mainnet quote (KyberSwap) |
+| `get_escrow` | Reads an escrow from the contract by task ID |
+| `prepare_swap` | Link to a filled-in swap (USDC, EURC, cirBTC) |
+| `prepare_payment` | Link to a filled-in USDC payment |
+| `prepare_payroll` | Link to a filled-in batch, about 40 payments per link |
+| `prepare_escrow` | Link to a filled-in USDC or EURC escrow |
 
-### 1. Claude Desktop
+`network` defaults to `mainnet`; pass `testnet` to practise.
 
-Add this block to your `claude_desktop_config.json`:
+## How links work
 
-* **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
-* **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+A draft is stored after `#draft=` in the URL. Browsers do not send that part to the server, so recipients and amounts stay out of our logs. The MCP request itself does contain them; the endpoint does not store or log them.
 
-```json
-{
-  "mcpServers": {
-    "ordenfi-arc": {
-      "command": "node",
-      "args": ["C:/Users/sayed/.grok/bin/ordenfi/mcp/server.mjs"]
-    }
-  }
-}
-```
+`src/lib/action-draft.ts` validates each draft twice: when the link is made and again when it is opened, because anyone can write a link. Addresses with a wrong checksum are rejected. A draft made for one network cannot be submitted on the other.
 
-### 2. Cursor / Antigravity IDE
+## Code
 
-In Cursor Settings → Features → MCP:
-- Name: `ordenfi-arc`
-- Type: `command`
-- Command: `node C:/Users/sayed/.grok/bin/ordenfi/mcp/server.mjs`
+- `src/app/api/mcp/route.ts`: transport and JSON-RPC
+- `src/lib/mcp/tools.ts`: tools
+- `src/lib/action-draft.ts`: draft validation and links
 
----
+## Local testnet server
 
-## Example Agent Prompts
-
-Once connected, your AI assistant can answer and execute tasks like:
-- *"Check the balance of 0x06B16942e9bcE49b38281704eDBeE4CAE28FD884 on Arc Mainnet."*
-- *"Estimate how much USDC gas I will save by batching 10 payroll transfers on Arc instead of Ethereum L1."*
-- *"Prepare a batch disperse payload to pay 3 contractor addresses 10 USDC each."*
+`node mcp/server.mjs` is an older stdio server for Arc Testnet with network, balance, gas and batch-plan helpers. Use the online server for anything else.

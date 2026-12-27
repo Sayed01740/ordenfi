@@ -59,6 +59,10 @@ OrdenFi is a non-custodial multi-engine DEX aggregator, cross-chain bridge, batc
 - `GET  /api/analytics/protocol-volume` — Live Arc protocol volume (`V1`, `V2`, `V3`, `no-store`)
 - `GET  /api/lifi/tokens?chains=5042` — Enriched Arc Mainnet token & logo feed
 
+### MCP server for AI apps
+
+Add `https://ordenfi.xyz/api/mcp` as a custom connector (Streamable HTTP, no sign-in). It reads balances, quotes and escrows, and prepares swaps, payments, payroll and escrow as links. It cannot sign or send: the user reviews the form and signs in their own wallet.
+
 ## 7. Version History (`V1` → `V2` → `V3`)
 - **V3 (`OrdenFiRouterV3`, Dec 20–21, 2026):** Unified Uniswap V3/V4 + KyberSwap Partner API + LI.FI routing, EIP-2612 gasless `permit()`, `SwapExecutedV2.grossOut` analytics accuracy, DefiLlama PR #12258 merged, KyberCross API proxy, HyperEVM & World Chain CCTP v2, and rebuilt `/docs` + `/llms.txt` + `/ordenfi-docs.md`.
 - **V2 (`OrdenFiRouterV2`, Dec 18–19, 2026):** `executeSwapV2`, partner fee splitting, Developer Swap API v1, KyberSwap integration, 1,000-unit bounded approval cap, exact error extraction.

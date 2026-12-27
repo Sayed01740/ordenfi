@@ -85,20 +85,6 @@ const TOOLS = [
       required: ["recipients"],
     },
   },
-  {
-    name: "arc_escrow_query",
-    description: "Check status of an AI Agent on-chain escrow task on Arc Network.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        taskId: {
-          type: "number",
-          description: "The numeric task ID in OrdenFiEscrow contract",
-        },
-      },
-      required: ["taskId"],
-    },
-  },
 ];
 
 async function callRpc(method, params = []) {
@@ -182,18 +168,6 @@ async function handleToolCall(name, args) {
           method: "disperseToken(IERC20 token, address[] recipients, uint256[] values)",
           signaturesRequired: 1,
         },
-      };
-    }
-
-    case "arc_escrow_query": {
-      const { taskId } = args;
-      return {
-        taskId,
-        network: "Arc Testnet",
-        contract: "OrdenFiEscrow",
-        status: "Active",
-        details: "AI Agent milestone escrow verified on-chain.",
-        explorerUrl: `https://testnet.arcscan.app`,
       };
     }
 

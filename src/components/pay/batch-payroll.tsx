@@ -21,6 +21,7 @@ import { getChainId, getInjectedProvider } from "@/sdk/wallet-adapter";
 import { usePilotStore } from "@/store/pilot-store";
 import { formatErrorMessage } from "@/lib/format-error";
 import type { PayrollRecipient } from "@/types";
+import type { BatchDraft } from "@/lib/action-draft";
 
 const EMPTY_ROW: PayrollRecipient = { label: "", address: "", amountUsdc: "" };
 const NETWORK_NAME = { Arc_Mainnet: "Arc Mainnet", Arc_Testnet: "Arc Testnet" };
@@ -46,14 +47,16 @@ function walletMatches(plan: BatchPlan) {
   return walletAddress?.toLowerCase() === plan.wallet.toLowerCase() && walletChainId === CHAIN_ID[plan.chain];
 }
 
-export function BatchPayrollCard() {
+export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft } = {}) {
   const walletAddress = usePilotStore(state => state.walletAddress);
   const walletChainId = usePilotStore(state => state.walletChainId);
   const networkMode = usePilotStore(state => state.networkMode);
   const isThinking = usePilotStore(state => state.isThinking);
   const { openConnectModal, switchToArc } = useWallet();
-  const [rows, setRows] = useState<PayrollRecipient[]>([EMPTY_ROW]);
-  const [label, setLabel] = useState("");
+  const [rows, setRows] = useState<PayrollRecipient[]>(initialDraft?.rows ?? [EMPTY_ROW]);
+  const [label, setLabel] = useState(initialDraft?.label ?? "");
+  // Cleared once this batch is done; until then the payments belong to the network they were prepared for.
+  const [draftChain, setDraftChain] = useState(initialDraft?.chain);
   const [plan, setPlan] = useState<BatchPlan | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [outcomes, setOutcomes] = useState<BatchOutcome[]>([]);
@@ -70,6 +73,7 @@ export function BatchPayrollCard() {
   const fieldId = useId();
   const chain = paymentChain(walletChainId, networkMode);
   const networkReady = walletChainId === CHAIN_ID[chain];
+  const wrongNetwork = draftChain !== undefined && draftChain !== chain;
   const draft = useMemo(() => reviewBatchRows(rows), [rows]);
   const issuesByRow = useMemo(() => {
     const issues = new Map<number, Partial<Record<keyof PayrollRecipient, string>>>();
@@ -92,7 +96,7 @@ export function BatchPayrollCard() {
       openConnectModal();
       return;
     }
-    if (!draft.rows.length || draft.issues.length || !networkReady || isThinking) return;
+    if (!draft.rows.length || draft.issues.length || !networkReady || wrongNetwork || isThinking) return;
     setNotice("");
     setPlan({ rows: draft.rows, wallet: walletAddress, chain, total: draft.total, label: label.trim() || "Batch payment" });
     setReviewOpen(true);
@@ -236,6 +240,7 @@ export function BatchPayrollCard() {
     setOutcomes([]);
     setRows([EMPTY_ROW]);
     setLabel("");
+    setDraftChain(undefined);
     setNotice("");
     requestAnimationFrame(() => labelInput.current?.focus());
   }
@@ -303,6 +308,11 @@ export function BatchPayrollCard() {
 
   return (
     <div className="money-tool-flow @container">
+      {draftChain && (
+        <p className="money-tool-note">
+          Assistant draft · {NETWORK_NAME[draftChain]}. Nothing has been sent. Check every address and amount before you sign.
+        </p>
+      )}
       <BatchFileImport draftCount={draft.rows.length} onImport={(imported, append) => {
         setRows(current => append ? [...current.filter(row => !isBlankBatchRow(row)), ...imported] : imported);
         setNotice("");
@@ -386,6 +396,7 @@ export function BatchPayrollCard() {
           </dl>
           {issuesByRow.size > 0 && <p className="text-xs text-danger">Correct {issuesByRow.size} {issuesByRow.size === 1 ? "row" : "rows"} before reviewing.</p>}
           {notice && <p role="alert" className="break-words text-sm text-warning">{notice}</p>}
+          {wrongNetwork && <p role="status" className="text-sm text-warning">These payments were prepared for {NETWORK_NAME[draftChain]}. Switch to that network to review them.</p>}
           {walletAddress && !networkReady ? (
             <Button type="button" className="money-tool-primary" disabled={busySwitching || isThinking} onClick={async () => {
               setBusySwitching(true);
@@ -399,7 +410,7 @@ export function BatchPayrollCard() {
               }
             }}>Switch to {NETWORK_NAME[chain]}</Button>
           ) : (
-            <Button type="button" className="money-tool-primary" disabled={Boolean(walletAddress) && (!draft.rows.length || issuesByRow.size > 0 || isThinking)}
+            <Button type="button" className="money-tool-primary" disabled={Boolean(walletAddress) && (!draft.rows.length || issuesByRow.size > 0 || wrongNetwork || isThinking)}
               onClick={reviewBatch}>{walletAddress ? "Review batch" : "Connect wallet to review"}</Button>
           )}
         </div>

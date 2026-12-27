@@ -24,6 +24,7 @@ import { SwapCard } from "@/components/dapp/swap-card";
 import { AutopilotFundPanel } from "@/components/panels/autopilot-fund-panel";
 import { SWAP_HANDOFF_EVENT } from "@/lib/swap-handoff";
 import { ASSISTANT_PLAN_EVENT, type AssistantPlan } from "@/lib/assistant-plan";
+import { parseDraftHash, type BatchDraft, type EscrowDraft } from "@/lib/action-draft";
 import { ASSISTANT_GUIDE_EVENT, assistantGuides, assistantNetworkConflict, type AssistantGuide } from "@/lib/assistant-tools";
 import { useAssistantWorkspace } from "@/components/workspace/assistant-workspace-context";
 import { Button } from "@/components/ui/button";
@@ -124,6 +125,10 @@ export function ToolsWorkspace({
   const [tab, setTab] = useState<TabId>(defaultTab);
   const [compactNavigation, setCompactNavigation] = useState(false);
   const [draft, setDraft] = useState<{ plan: AssistantPlan; revision: number } | null>(null);
+  // Kept apart from `draft`: Batch Payments stays mounted, and remounting it would lose a running batch.
+  const [batchDraft, setBatchDraft] = useState<{ plan: BatchDraft; revision: number } | null>(null);
+  const [escrowDraft, setEscrowDraft] = useState<{ plan: EscrowDraft; revision: number } | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [guide, setGuide] = useState<{ target: AssistantGuide } | null>(null);
   const { setPlanChain } = useAssistantWorkspace() ?? {};
   const walletAddress = usePilotStore((state) => state.walletAddress);
@@ -188,7 +193,11 @@ export function ToolsWorkspace({
 
   function chooseTab(next: TabId) {
     setGuide(null);
-    if (next !== tab) setDraft(null);
+    if (next !== tab) {
+      setDraft(null);
+      setEscrowDraft(null);
+    }
+    setLinkError(null);
     setTab(next);
   }
 
@@ -226,6 +235,33 @@ export function ToolsWorkspace({
     }
     window.addEventListener(ASSISTANT_PLAN_EVENT, reviewPlan);
     return () => window.removeEventListener(ASSISTANT_PLAN_EVENT, reviewPlan);
+  }, []);
+
+  // A link from an outside assistant (MCP) fills in a form. The user still reviews and signs.
+  useEffect(() => {
+    function openDraftLink() {
+      const { hash, pathname, search } = window.location;
+      if (!hash.startsWith("#draft=")) return;
+      window.history.replaceState(window.history.state, "", `${pathname}${search}`);
+      try {
+        const next = parseDraftHash(hash);
+        if (!next) return;
+        if (usePilotStore.getState().isThinking) throw new Error("Wait for the current action to finish, then open the link again.");
+        setLinkError(null);
+        setGuide(null);
+        setDraft(null);
+        if (next.type === "batch") setBatchDraft(current => ({ plan: next, revision: (current?.revision ?? 0) + 1 }));
+        else if (next.type === "escrow") setEscrowDraft(current => ({ plan: next, revision: (current?.revision ?? 0) + 1 }));
+        else setDraft(current => ({ plan: next, revision: (current?.revision ?? 0) + 1 }));
+        setTab(next.type);
+      } catch (error) {
+        setLinkError(error instanceof Error ? error.message : "This link could not be opened.");
+      }
+      document.getElementById("tools")?.scrollIntoView({ block: "start" });
+    }
+    openDraftLink();
+    window.addEventListener("hashchange", openDraftLink);
+    return () => window.removeEventListener("hashchange", openDraftLink);
   }, []);
 
   useEffect(() => {
@@ -349,6 +385,8 @@ export function ToolsWorkspace({
           {needsSigning && <span className="text-right text-xs text-muted-foreground">Review before signing</span>}
         </div>
 
+      {linkError && <p role="alert" className="break-words px-5 pt-4 text-sm text-warning">{linkError}</p>}
+
       {tabs.map((t) => (
         <div key={t.id} id={`tools-panel-${t.id}`} role="tabpanel" aria-labelledby={`tools-tab-${t.id}`} hidden={tab !== t.id} tabIndex={0} className="trade-body focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset">
           {(tab === t.id || t.id === "batch" || t.id === "receive") && (
@@ -363,8 +401,8 @@ export function ToolsWorkspace({
             t.id === "swap" ? <SwapCard key={draft?.revision ?? 0} connected={Boolean(walletAddress)} initialPlan={plan?.type === "swap" ? plan : undefined} onDraftSubmitted={draft ? clearSubmittedDraft : undefined} /> :
             t.id === "bridge" ? <><BridgePanelBody /><RecoveryPanelBody /></> :
             t.id === "receive" ? <QrPayCard embedded /> :
-            t.id === "batch" ? <BatchPayrollCard /> :
-            t.id === "escrow" ? <EscrowCard /> :
+            t.id === "batch" ? <BatchPayrollCard key={batchDraft?.revision ?? 0} initialDraft={batchDraft?.plan} /> :
+            t.id === "escrow" ? <EscrowCard key={escrowDraft?.revision ?? 0} initialDraft={escrowDraft?.plan} /> :
             t.id === "buy-usdc" ? <OnrampCard embedded /> : <UnifiedBalanceCard embedded />
           )}
         </div>

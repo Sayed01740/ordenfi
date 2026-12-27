@@ -49,6 +49,7 @@
 - GET  https://ordenfi.xyz/api/analytics/protocol-volume
 - GET  https://ordenfi.xyz/api/lifi/tokens?chains=5042
 - GET  https://ordenfi.xyz/llms.txt
+- MCP  https://ordenfi.xyz/api/mcp (Streamable HTTP, no auth, read-only; prepares swaps, payments, payroll and escrow as links the user reviews and signs)
 
 ## Disclosure
 OrdenFi is a non-custodial routing interface and does not issue, custody, redeem, or endorse any third-party asset.

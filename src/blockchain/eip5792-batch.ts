@@ -1,5 +1,6 @@
 import { formatErrorMessage } from "@/lib/format-error";
 import { sleep } from "@/lib/utils";
+import { UnconfirmedSubmissionError } from "@/lib/dapp/arc-confirmation";
 
 export interface Eip5792Provider {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>;
@@ -91,7 +92,8 @@ async function supportsAtomicBatch(
  *
  * Returns `{ supported: false }` on standard EOA wallets so callers can
  * transparently fall back to the existing sequential `approve` -> `execute` flow.
- * Re-throws immediately if the user explicitly rejects in their wallet.
+ * Re-throws immediately if the user explicitly rejects in their wallet, and throws
+ * UnconfirmedSubmissionError once the batch was accepted but cannot be tracked.
  */
 export async function trySendBatchCalls(
   provider: Eip5792Provider,
@@ -140,7 +142,8 @@ export async function trySendBatchCalls(
       : sendResult && typeof sendResult === "object" && "id" in sendResult
         ? String((sendResult as { id: unknown }).id)
         : "";
-  if (!callId) return { supported: false };
+  // The wallet accepted the batch, so falling back would send it a second time.
+  if (!callId) throw new UnconfirmedSubmissionError();
 
   const deadline = Date.now() + (params.pollTimeoutMs ?? 90_000);
   const interval = params.pollIntervalMs ?? 1_000;
@@ -153,7 +156,7 @@ export async function trySendBatchCalls(
         params: [callId],
       });
     } catch (err) {
-      if (isUnsupportedRpcMethod(err)) return { supported: false };
+      if (isUnsupportedRpcMethod(err)) throw new UnconfirmedSubmissionError();
       await sleep(interval);
       continue;
     }
@@ -191,5 +194,5 @@ export async function trySendBatchCalls(
     await sleep(interval);
   }
 
-  throw new Error("Timed out waiting for batched wallet transaction confirmation.");
+  throw new UnconfirmedSubmissionError();
 }

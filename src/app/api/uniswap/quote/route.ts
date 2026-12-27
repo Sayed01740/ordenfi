@@ -76,7 +76,7 @@ export async function POST(req: Request) {
     rawAddress: unknown,
     rawDecimals: unknown,
   ): { address: string; decimals: number } | null => {
-    if (symbol in TOKENS) {
+    if (Object.hasOwn(TOKENS, symbol)) {
       return TOKENS[symbol as TokenSymbol];
     }
     const addr = typeof rawAddress === "string" ? rawAddress.trim() : "";

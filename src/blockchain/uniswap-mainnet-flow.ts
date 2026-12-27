@@ -23,6 +23,7 @@ import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
 import { getToken } from "@/lib/dapp/tokens";
 import { getChainId, getInjectedProvider } from "@/sdk/wallet-adapter";
 import { uid } from "@/lib/utils";
+import { PENDING_FINALITY_MESSAGE, confirmArcTransaction, sendFundsTransaction } from "@/lib/dapp/arc-confirmation";
 
 const ERC20_APPROVE_ABI = [
   {
@@ -252,37 +253,31 @@ export async function runMainnetUniswapSwap(params: MainnetSwapParams): Promise<
 
   // Step 4: wallet prompt to broadcast the swap.
   say("Step 3/3 · Confirm the swap transaction in your wallet…");
-  const txHash = String(await provider.request({ method: "eth_sendTransaction", params: [txParams] }));
+  let txHash: string = await sendFundsTransaction(provider, txParams);
 
   say(`Swap broadcast (${txHash.slice(0, 10)}…). Waiting for Arc Mainnet confirmation…`);
-  const receipt = await arcPublicClient(true).waitForTransactionReceipt({
-    hash: txHash as `0x${string}`,
-    timeout: 90_000,
-  });
-  if (receipt.status !== "success") throw new Error(`Swap transaction reverted on Arc Mainnet (${txHash}).`);
+  const confirmation = await confirmArcTransaction(txHash, true);
+  if (confirmation.status === "reverted") throw new Error(`Swap transaction reverted on Arc Mainnet (${txHash}).`);
+  txHash = confirmation.hash;
+  const pending = confirmation.status === "pending";
 
   const ticket = typeof data.receiptVerificationTicket === "string" ? data.receiptVerificationTicket : undefined;
-  if (ticket) {
+  if (ticket && !pending) {
+    // The receipt already proves settlement, so a failed audit call must not report a failed swap.
     const verifyRes = await fetch("/api/uniswap/receipt", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ receiptVerificationTicket: ticket, transactionHash: txHash }),
       cache: "no-store",
-    });
-    const verifyData: unknown = await verifyRes.json().catch(() => null);
-    if (!verifyRes.ok || !isRecord(verifyData) || verifyData.ok !== true) {
-      throw new Error(
-        isRecord(verifyData) && typeof verifyData.detail === "string"
-          ? verifyData.detail
-          : "Swap confirmed on-chain, but receipt verification failed.",
-      );
-    }
+    }).catch(() => null);
+    if (!verifyRes?.ok) console.warn("[Ordenfi] Receipt verification warning", { status: verifyRes?.status });
   }
 
   return {
     id: uid("tx"),
     type: "swap",
-    status: "success",
+    status: pending ? "retryable" : "success",
+    retryable: pending,
     amount,
     token: tokenIn,
     tokenOut,
@@ -292,12 +287,12 @@ export async function runMainnetUniswapSwap(params: MainnetSwapParams): Promise<
     txHash,
     explorerUrl: explorerTxUrl(txHash, 5042),
     createdAt: new Date().toISOString(),
-    message: `Swapped ${amount} ${tokenIn} → ${quote.amountOut || ""} ${tokenOut} on Arc Mainnet`,
+    message: `Swapped ${amount} ${tokenIn} → ${quote.amountOut || ""} ${tokenOut} on Arc Mainnet${pending ? ` · ${PENDING_FINALITY_MESSAGE}` : ""}`,
     executionMode: "live",
     steps: [
       { name: "Quote & Permit2", state: "success" },
       { name: "Broadcast Swap", state: "success", txHash },
-      { name: "Arc Mainnet Finality", state: "success", txHash },
+      { name: "Arc Mainnet Finality", state: pending ? "pending" : "success", txHash },
     ],
   } as TransactionRecord;
 }

@@ -14,7 +14,6 @@ export function SwapCard({
 }) {
   return (
     <ProductionSwapPanel
-      embedded
       initialPlan={initialPlan}
       onDraftSubmitted={onDraftSubmitted}
     />

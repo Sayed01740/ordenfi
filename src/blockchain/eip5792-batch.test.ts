@@ -82,4 +82,20 @@ describe("trySendBatchCalls (EIP-5792)", () => {
       ),
     ).rejects.toMatchObject({ code: 4001 });
   });
+
+  it("never reports an accepted batch as unsupported, so callers cannot send it twice", async () => {
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      if (method === "wallet_getCapabilities") return { [CHAIN]: { atomic: { status: "supported" } } };
+      if (method === "wallet_sendCalls") return { id: "batch-123" };
+      throw { code: -32601, message: "Method not found" };
+    });
+    await expect(
+      trySendBatchCalls({ request }, {
+        chainIdHex: CHAIN,
+        from: FROM,
+        calls: [{ to: FROM, data: "0x01" }, { to: FROM, data: "0x02" }],
+        pollIntervalMs: 1,
+      }),
+    ).rejects.toMatchObject({ name: "UnconfirmedSubmissionError" });
+  });
 });

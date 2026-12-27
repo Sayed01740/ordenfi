@@ -2,7 +2,7 @@
 
 import { ExternalLink, Check, Circle, RotateCcw, X, Loader2 } from "lucide-react";
 import type { TransactionRecord } from "@/types";
-import { cn, shortenAddress } from "@/lib/utils";
+import { cn, shortenAddress, transactionStatusLabel } from "@/lib/utils";
 import { formatUsdc } from "@/lib/fees";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +50,7 @@ export function TransactionProgress({ tx, onRetry }: { tx: TransactionRecord; on
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="capitalize text-sm">{tx.type.replace("_", " ")} · {tx.amount} {tx.token}{tx.tokenOut ? ` → ${tx.tokenOut}` : ""}</CardTitle>
-          <div className="flex items-center gap-1.5"><Badge variant={tx.executionMode === "live" ? "cyan" : "outline"}>{tx.executionMode === "live" ? "Live" : "Demo"}</Badge><Badge variant={tx.status === "success" ? "success" : tx.status === "error" ? "warning" : "cyan"}>{tx.status}</Badge></div>
+          <div className="flex items-center gap-1.5"><Badge variant={tx.executionMode === "live" ? "cyan" : "outline"}>{tx.executionMode === "live" ? "Live" : "Demo"}</Badge><Badge variant={tx.status === "success" ? "success" : tx.status === "error" ? "warning" : "cyan"}>{transactionStatusLabel(tx.status)}</Badge></div>
         </div>
         {tx.recipientLabel && <p className="text-xs text-muted-foreground">To {tx.recipientLabel}{tx.recipient ? ` (${shortenAddress(tx.recipient)})` : ""}</p>}
         {tx.message && <p className="mt-0.5 text-xs text-slate-500">{tx.message}</p>}

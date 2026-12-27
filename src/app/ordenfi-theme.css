@@ -427,7 +427,7 @@ select.money-tool-control--with-icon { padding-inline: 40px 32px; }
   .trade-toolbar { padding: 20px var(--space-md) 0; }
   .trade-assurance { padding: var(--space-md) 12px; font-size: 11px; }
   .trade-body .uniswap-glass-module { padding: var(--space-md); }
-  input:not([type="checkbox"]):not([type="radio"]):not(.money-tool-amount), textarea, select { font-size: max(16px, 1em); min-height: 44px; }
+  input:not([type="checkbox"]):not([type="radio"]):not(.money-tool-amount):not(.swap-amount), textarea, select { font-size: max(16px, 1em); min-height: 44px; }
   .trade-body .uniswap-glass-module input, .trade-body .uniswap-glass-module .text-3xl { font-size: 32px; }
   .assistant-surface { height: 560px; }
   .ordenfi-chat-header, .ordenfi-chat [aria-label="Agent conversation"] { padding: 20px; }

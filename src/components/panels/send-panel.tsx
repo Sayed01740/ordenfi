@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { TokenMark } from "@/components/brand/token-mark";
+import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
 import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { executeSend } from "@/lib/client-actions";
@@ -40,6 +41,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const amountId = useId();
+  const { openConnectModal } = useWallet();
   const mode = executionMode();
   const feeQuote = quoteSendFee(amount);
 
@@ -86,6 +88,23 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
       setBusy(false);
       setThinking(false);
     }
+  }
+
+  function review() {
+    if (!walletAddress) {
+      openConnectModal();
+      return;
+    }
+    if (!(Number(amount) > 0)) {
+      setError("Enter a valid amount");
+      return;
+    }
+    if (!/^0x[a-fA-F0-9]{40}$/.test(to.trim())) {
+      setError("Paste a full 0x address (42 characters). Names are not resolved on-chain.");
+      return;
+    }
+    setError(null);
+    setConfirm(true);
   }
 
   return (
@@ -208,9 +227,9 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
           type="button"
           className="money-tool-primary"
           disabled={busy}
-          onClick={() => setConfirm(true)}
+          onClick={review}
         >
-          {busy ? "Sending…" : <>Review payment <ArrowRight className="size-4" aria-hidden="true" /></>}
+          {busy ? "Sending…" : !walletAddress ? "Connect wallet" : <>Review payment <ArrowRight className="size-4" aria-hidden="true" /></>}
         </Button>
       </div>
 

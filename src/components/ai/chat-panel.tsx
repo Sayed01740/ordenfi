@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePilotStore } from "@/store/pilot-store";
-import { uid } from "@/lib/utils";
+import { uid, transactionStatusLabel } from "@/lib/utils";
 import { formatErrorMessage } from "@/lib/format-error";
 import type { ActionPreview, ChatMessage, TransactionRecord } from "@/types";
 import { ActionPreviewCard } from "@/components/ai/action-preview";
@@ -24,6 +24,7 @@ import { runAgentStream } from "@/lib/agent-client";
 import { runUnifiedRouteFlow } from "@/blockchain/appkit-service";
 import { requireSafeRecipient } from "@/lib/balances-empty";
 import { sanitizeAgentText } from "@/lib/sanitize";
+import { UnconfirmedSubmissionError } from "@/lib/dapp/arc-confirmation";
 import { publishSwapHandoff } from "@/lib/swap-handoff";
 import type { Address } from "viem";
 import { runMainnetUniswapSwap } from "@/blockchain/uniswap-mainnet-flow";
@@ -122,14 +123,18 @@ function renderMarkdownish(text: string) {
   // Defense in depth: escape all HTML special characters before applying
   // constrained markdown formatting so payloads like <svg/onload=...> cannot execute.
   const safeText = escapeHtml(sanitizeAgentText(text));
-  return safeText.split("\n").map((line, i) => {
-    let html = line
+  return safeText.split("\n").map((rawLine, i) => {
+    const line = rawLine.trimStart();
+    if (/^(-{3,}|\*{3,})\s*$/.test(line)) return <hr key={i} className="my-2 border-border" />;
+    const heading = /^#{1,6}\s+(.+)$/.exec(line);
+    let html = (heading ? `**${heading[1].replace(/\*\*/g, "")}**` : line)
       .replace(/\*\*(.+?)\*\*/g, "<strong class=\"text-foreground font-semibold\">$1</strong>")
       .replace(
         /`([^`]+)`/g,
         '<code class="rounded bg-muted border border-border/60 px-1.5 py-0.5 text-[12px] font-mono text-accent">$1</code>',
-      );
-    if (line.startsWith("• ") || line.startsWith("- ")) {
+      )
+      .replace(/(^|[\s(])\*([^*\s](?:[^*]*[^*\s])?)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>");
+    if (/^[•*-] /.test(line)) {
       html = `<span class="text-accent font-medium mr-1.5">•</span>${html.slice(2)}`;
     }
     return (
@@ -183,7 +188,8 @@ async function executeKonaMainnetSwap(params: {
         onStatus,
       });
     } catch (err) {
-      if (isUserWalletRejection(err)) throw err;
+      // Another route would be a second swap if this one may already be on its way.
+      if (isUserWalletRejection(err) || err instanceof UnconfirmedSubmissionError) throw err;
     }
   }
 
@@ -195,10 +201,11 @@ async function executeKonaMainnetSwap(params: {
       toChain: "Arc_Mainnet",
       fromToken: tokenIn,
       toToken: tokenOut,
+      expectedWalletAddress: walletAddress,
       onStatus,
     });
   } catch (lifiErr) {
-    if (isUserWalletRejection(lifiErr)) throw lifiErr;
+    if (isUserWalletRejection(lifiErr) || lifiErr instanceof UnconfirmedSubmissionError) throw lifiErr;
     const uniswapSupported = new Set(["USDC", "EURC", "CIRBTC"]);
     const isUniswapPair =
       uniswapSupported.has(tokenIn.toUpperCase()) &&
@@ -528,7 +535,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
             id: msgId,
             role: "assistant",
             content: [
-              `✅ **Auto-Pilot Executed (${isMainnetActive ? "Arc Mainnet" : "Arc Testnet"})**`,
+              `${tx.status === "success" ? "✅ **Auto-Pilot Executed" : "⏳ **Auto-Pilot sent, waiting for confirmation"} (${isMainnetActive ? "Arc Mainnet" : "Arc Testnet"})**`,
               "",
               `• **Action:** ${turn.preview.title}`,
               `• **Amount:** ${tx.amount} ${tx.token}${tx.tokenOut ? ` → ${tx.tokenOut}` : ""}`,
@@ -789,6 +796,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
               onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
             });
           } catch (swapErr) {
+            if (swapErr instanceof UnconfirmedSubmissionError) throw swapErr;
             // Fall back to the Swap tab (pre-filled + live quote) so the user can finish manually.
             publishSwapHandoff({
               amount,
@@ -892,7 +900,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         content: [
           tx.status === "success"
             ? `✅ **${preview.title} completed**`
-            : `**${preview.title}** status: ${tx.status}`,
+            : `**${preview.title}** status: ${transactionStatusLabel(tx.status)}`,
           "",
           `${tx.amount} ${tx.token}${tx.tokenOut ? ` → ${tx.tokenOut}` : ""}`,
           tx.txHash ? `Tx: \`${tx.txHash}\`` : "",

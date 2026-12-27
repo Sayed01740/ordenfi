@@ -6,10 +6,12 @@ import { TokenMark } from "@/components/brand/token-mark";
 import { Button } from "@/components/ui/button";
 import { cn, shortenAddress } from "@/lib/utils";
 import { usePilotStore } from "@/store/pilot-store";
+import { useWallet } from "@/providers/wallet-provider";
 import { getAppKit } from "@/sdk/appkit-client";
 
 export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
   const { walletAddress } = usePilotStore();
+  const { openConnectModal } = useWallet();
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"popup" | "inline">("popup");
   const [status, setStatus] = useState<string | null>(null);
@@ -116,8 +118,8 @@ export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
 
       <Button
         type="button"
-        disabled={busy || !walletAddress}
-        onClick={launchOnramp}
+        disabled={busy}
+        onClick={walletAddress ? launchOnramp : openConnectModal}
         className="money-tool-primary"
       >
         {busy ? (
@@ -125,7 +127,7 @@ export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
         ) : mode === "popup" && walletAddress ? (
           <ExternalLink aria-hidden="true" className="size-4" />
         ) : null}
-        {busy ? "Opening Circle Onramp…" : walletAddress ? "Buy USDC" : "Connect wallet first"}
+        {busy ? "Opening Circle Onramp…" : walletAddress ? "Buy USDC" : "Connect wallet"}
       </Button>
 
       {status && (

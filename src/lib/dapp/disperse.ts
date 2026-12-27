@@ -20,6 +20,7 @@ import { explorerTxUrl, getArcNetworkMeta } from "@/lib/arc-chain";
 import { arcPublicClient, encodeApprove, readAllowance } from "@/lib/dapp/erc20";
 import { estimateGasWithBuffer } from "@/lib/dapp/gas";
 import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
+import { UnconfirmedSubmissionError } from "@/lib/dapp/arc-confirmation";
 import {
   getDisperseAddress,
   isAddress,
@@ -213,6 +214,7 @@ export async function runBatchDisperse(params: {
         steps[2].state = "success";
       }
     } catch (e) {
+      if (e instanceof UnconfirmedSubmissionError) throw e;
       const msg = e instanceof Error ? e.message : String(e);
       if (/4001|reject|denied|cancel/i.test(msg)) throw new Error("Approval cancelled in wallet.");
       throw new Error(msg || "Token approval failed.");
@@ -246,6 +248,7 @@ export async function runBatchDisperse(params: {
         }),
       ) as `0x${string}`;
     } catch (e) {
+      if (e instanceof UnconfirmedSubmissionError) throw e;
       const msg = e instanceof Error ? e.message : String(e);
       if (/4001|reject|denied|cancel/i.test(msg)) throw new Error("Batch cancelled in wallet.");
       throw new Error(msg || "Batch send failed.");

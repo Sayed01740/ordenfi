@@ -26,6 +26,7 @@ import { getActiveWalletMeta } from "@/sdk/active-wallet";
 import { getInjectedProvider, requestAccounts, switchToChainId, type InjectedProvider } from "@/sdk/wallet-adapter";
 import { uid } from "@/lib/utils";
 import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
+import { PENDING_FINALITY_MESSAGE, confirmArcTransaction, sendFundsTransaction } from "@/lib/dapp/arc-confirmation";
 import { resolveApprovalAmount } from "@/blockchain/approval-policy";
 import {
   assertWalletMatches,
@@ -453,7 +454,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
       });
 
       if (src.chainId === 5042 && useOrdenFiRouter && isV3Router && candidateRouter) {
-        say(`Checking gasless EIP-2612 permit for ${fromToken}…`);
+        say(`Sign the ${fromToken} permission in your wallet (no gas)…`);
         signedPermit = await trySignEip2612Permit({
           provider,
           chainId: src.chainId,
@@ -671,33 +672,39 @@ export async function runLifiBridgeOrSwapFlow(params: {
       },
       txReq.gasLimit ? BigInt(txReq.gasLimit) : 480_000n,
     );
-    txHash = (await provider.request({
-      method: "eth_sendTransaction",
-      params: [
-        {
-          chainId: srcChainHex,
-          from: sender,
-          to: txTo,
-          data: txData,
-          value: `0x${rawVal.toString(16)}`,
-          ...(txGas ? { gas: txGas } : {}),
-        },
-      ],
-    })) as string;
+    txHash = await sendFundsTransaction(provider, {
+      chainId: srcChainHex,
+      from: sender,
+      to: txTo,
+      data: txData,
+      value: `0x${rawVal.toString(16)}`,
+      ...(txGas ? { gas: txGas } : {}),
+    });
   }
 
   say(`Source transaction submitted (${txHash.slice(0, 10)}…). Waiting for confirmation…`);
-  const srcReceipt = await waitReceipt(provider, txHash, src.chainId);
-  if (String(srcReceipt.status).toLowerCase() !== "0x1") {
-    throw new Error(`LI.FI source transaction reverted (${txHash}).`);
+  let sourcePending = false;
+  if (src.chainId === 5042 || src.chainId === 5042002) {
+    const confirmation = await confirmArcTransaction(txHash, src.chainId === 5042);
+    if (confirmation.status === "reverted") {
+      throw new Error(`LI.FI source transaction reverted (${txHash}).`);
+    }
+    txHash = confirmation.hash;
+    sourcePending = confirmation.status === "pending";
+  } else {
+    const srcReceipt = await waitReceipt(provider, txHash, src.chainId).catch(() => null);
+    if (srcReceipt && String(srcReceipt.status).toLowerCase() !== "0x1") {
+      throw new Error(`LI.FI source transaction reverted (${txHash}).`);
+    }
+    sourcePending = !srcReceipt;
   }
-  steps.push({ name: `LI.FI (${toolName})`, state: "success", txHash });
+  steps.push({ name: `LI.FI (${toolName})`, state: sourcePending ? "pending" : "success", txHash });
 
-  let finalStatus: "success" | "retryable" = "success";
+  let finalStatus: "success" | "retryable" = sourcePending ? "retryable" : "success";
   let explorerUrl = explorerTxUrl(txHash, src.chainId);
-  let statusMsg = `Completed via LI.FI (${toolName})`;
+  let statusMsg = sourcePending ? `Sent via LI.FI (${toolName})` : `Completed via LI.FI (${toolName})`;
 
-  if (src.chainId !== dst.chainId) {
+  if (src.chainId !== dst.chainId && !sourcePending) {
     say(`Waiting for LI.FI cross-chain settlement on ${params.toChain.replace(/_/g, " ")}…`);
     let settled = false;
     for (let i = 0; i < 15; i++) {
@@ -764,7 +771,7 @@ export async function runLifiBridgeOrSwapFlow(params: {
     txHash,
     explorerUrl,
     createdAt: new Date().toISOString(),
-    message: outFormatted ? `${statusMsg} (est. ${outFormatted} ${toToken})` : statusMsg,
+    message: `${statusMsg}${outFormatted ? ` (est. ${outFormatted} ${toToken})` : ""}${sourcePending ? ` · ${PENDING_FINALITY_MESSAGE}` : ""}`,
     executionMode: "live",
   };
 }

@@ -36,3 +36,8 @@ export function sleep(ms: number) {
 export function uid(prefix = "id") {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
+
+/** "retryable" means submitted but not confirmed yet; showing that word invites a second payment. */
+export function transactionStatusLabel(status: string): string {
+  return status === "retryable" ? "pending" : status;
+}

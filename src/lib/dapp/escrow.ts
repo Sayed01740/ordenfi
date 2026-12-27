@@ -30,6 +30,7 @@ import {
 } from "@/sdk/wallet-adapter";
 import type { TransactionRecord, TxStep } from "@/types";
 import { uid } from "@/lib/utils";
+import { PENDING_FINALITY_MESSAGE, confirmArcTransaction, sendFundsTransaction } from "@/lib/dapp/arc-confirmation";
 
 export const ESCROW_STATUS_LABELS = [
   "Active",
@@ -183,12 +184,14 @@ function buildTxRecord(params: {
   chainId: 5042 | 5042002;
   steps: TxStep[];
   message: string;
+  pending: boolean;
 }): TransactionRecord {
   const chainName = params.chainId === 5042 ? "Arc_Mainnet" : "Arc_Testnet";
   return {
     id: uid("escrow"),
     type: "send",
-    status: "success",
+    status: params.pending ? "retryable" : "success",
+    retryable: params.pending,
     amount: params.amount,
     token: params.symbol,
     fromChain: chainName,
@@ -198,7 +201,7 @@ function buildTxRecord(params: {
     explorerUrl: explorerTxUrl(params.txHash, params.chainId),
     steps: params.steps,
     createdAt: new Date().toISOString(),
-    message: params.message,
+    message: params.pending ? `${params.message} · ${PENDING_FINALITY_MESSAGE}` : params.message,
     executionMode: "live",
   };
 }
@@ -295,7 +298,6 @@ export async function createEscrowTask(params: {
   }
 
   const escrowAddress = getEscrowAddress(params.isMainnet) as Address;
-  const publicClient = arcPublicClient(params.isMainnet);
   const steps: TxStep[] = [];
 
   if (params.tokenSymbol === "USDC") {
@@ -305,21 +307,17 @@ export async function createEscrowTask(params: {
       functionName: "createTaskNative",
       args: [params.agent.trim() as Address, BigInt(durationSeconds), details],
     });
-    const txHash = (await provider.request({
-      method: "eth_sendTransaction",
-      params: [
-        {
-          from: account,
-          to: escrowAddress,
-          value: `0x${value.toString(16)}`,
-          data,
-        },
-      ],
-    })) as `0x${string}`;
+    const submitted = await sendFundsTransaction(provider, {
+      from: account,
+      to: escrowAddress,
+      value: `0x${value.toString(16)}`,
+      data,
+    });
 
-    const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
-    if (receipt.status !== "success") throw new Error("Escrow creation reverted.");
-    steps.push({ name: "Create Escrow (USDC)", state: "success", txHash });
+    const { status, hash: txHash } = await confirmArcTransaction(submitted, params.isMainnet);
+    if (status === "reverted") throw new Error("Escrow creation reverted.");
+    const pending = status === "pending";
+    steps.push({ name: "Create Escrow (USDC)", state: pending ? "pending" : "success", txHash });
     return buildTxRecord({
       actionLabel: "Create Escrow",
       amount: params.amount.trim(),
@@ -329,6 +327,7 @@ export async function createEscrowTask(params: {
       chainId: expectedChainId,
       steps,
       message: `Funded ${params.amount.trim()} USDC escrow via OrdenFiEscrow.`,
+      pending,
     });
   }
 
@@ -348,8 +347,9 @@ export async function createEscrowTask(params: {
         },
       ],
     })) as `0x${string}`;
-    const approveReceipt = await publicClient.waitForTransactionReceipt({ hash: approveHash });
-    if (approveReceipt.status !== "success") throw new Error("EURC approval failed.");
+    const approval = await confirmArcTransaction(approveHash, params.isMainnet);
+    if (approval.status === "reverted") throw new Error("EURC approval failed.");
+    if (approval.status === "pending") throw new Error("Your EURC approval is still confirming. No funds moved; try again in a moment.");
     steps.push({ name: "Approve EURC", state: "success", txHash: approveHash });
   }
 
@@ -364,14 +364,11 @@ export async function createEscrowTask(params: {
       details,
     ],
   });
-  const txHash = (await provider.request({
-    method: "eth_sendTransaction",
-    params: [{ from: account, to: escrowAddress, data }],
-  })) as `0x${string}`;
-
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
-  if (receipt.status !== "success") throw new Error("Escrow creation reverted.");
-  steps.push({ name: "Create Escrow (EURC)", state: "success", txHash });
+  const submitted = await sendFundsTransaction(provider, { from: account, to: escrowAddress, data });
+  const { status, hash: txHash } = await confirmArcTransaction(submitted, params.isMainnet);
+  if (status === "reverted") throw new Error("Escrow creation reverted.");
+  const pending = status === "pending";
+  steps.push({ name: "Create Escrow (EURC)", state: pending ? "pending" : "success", txHash });
   return buildTxRecord({
     actionLabel: "Create Escrow",
     amount: params.amount.trim(),
@@ -381,6 +378,7 @@ export async function createEscrowTask(params: {
     chainId: expectedChainId,
     steps,
     message: `Funded ${params.amount.trim()} EURC escrow via OrdenFiEscrow.`,
+    pending,
   });
 }
 
@@ -395,15 +393,11 @@ async function runEscrowTaskMutation(params: {
   const expectedChainId: 5042 | 5042002 = params.isMainnet ? 5042 : 5042002;
   const escrowAddress = getEscrowAddress(params.isMainnet) as Address;
   const { provider, account } = await ensureWalletReady(expectedChainId, params.provider);
-  const publicClient = arcPublicClient(params.isMainnet);
 
-  const txHash = (await provider.request({
-    method: "eth_sendTransaction",
-    params: [{ from: account, to: escrowAddress, data: params.data }],
-  })) as `0x${string}`;
-
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
-  if (receipt.status !== "success") throw new Error(`${params.stepName} reverted on-chain.`);
+  const submitted = await sendFundsTransaction(provider, { from: account, to: escrowAddress, data: params.data });
+  const { status, hash: txHash } = await confirmArcTransaction(submitted, params.isMainnet);
+  if (status === "reverted") throw new Error(`${params.stepName} reverted on-chain.`);
+  const pending = status === "pending";
 
   return buildTxRecord({
     actionLabel: params.stepName,
@@ -412,8 +406,9 @@ async function runEscrowTaskMutation(params: {
     recipient: params.task.agent,
     txHash,
     chainId: expectedChainId,
-    steps: [{ name: params.stepName, state: "success", txHash }],
+    steps: [{ name: params.stepName, state: pending ? "pending" : "success", txHash }],
     message: params.message,
+    pending,
   });
 }
 

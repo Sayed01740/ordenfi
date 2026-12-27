@@ -14,6 +14,7 @@ import {
 } from "@/lib/dapp/router";
 import { getInjectedProvider, requestAccounts, switchToChainId } from "@/sdk/wallet-adapter";
 import { trySendBatchCalls } from "@/blockchain/eip5792-batch";
+import { PENDING_FINALITY_MESSAGE, confirmArcTransaction, sendFundsTransaction } from "@/lib/dapp/arc-confirmation";
 import { resolveApprovalAmount } from "@/blockchain/approval-policy";
 import { ARC_MIN_BASE_FEE_WEI, enforceArcMinBaseFee } from "@/blockchain/uniswap-permit2-preflight";
 import {
@@ -223,7 +224,7 @@ export async function runKyberSwapFlow(params: {
       tokenSymbol: params.tokenIn,
     });
     if (useRouter && isV3Router && candidateRouter) {
-      say(`Checking gasless EIP-2612 permit for ${params.tokenIn}…`);
+      say(`Sign the ${params.tokenIn} permission in your wallet (no gas)…`);
       signedPermit = await trySignEip2612Permit({
         provider,
         chainId: 5042,
@@ -327,33 +328,25 @@ export async function runKyberSwapFlow(params: {
         maxFee = ARC_MIN_BASE_FEE_WEI;
       }
     }
-    txHash = String(
-      await provider.request({
-        method: "eth_sendTransaction",
-        params: [
-          {
-            chainId: "0x13b2",
-            from: sender,
-            to: execTo,
-            data: finalExecData,
-            value: "0x0",
-            gas,
-            maxFeePerGas: `0x${maxFee.toString(16)}`,
-          },
-        ],
-      }),
-    );
+    txHash = await sendFundsTransaction(provider, {
+      chainId: "0x13b2",
+      from: sender,
+      to: execTo,
+      data: finalExecData,
+      value: "0x0",
+      gas,
+      maxFeePerGas: `0x${maxFee.toString(16)}`,
+    });
   }
 
   say(`Swap broadcast (${txHash.slice(0, 10)}…). Waiting for Arc confirmation…`);
-  const receipt = await arcPublicClient(true).waitForTransactionReceipt({
-    hash: txHash as Hex,
-    timeout: 90_000,
-  });
-  if (receipt.status !== "success") {
+  const confirmation = await confirmArcTransaction(txHash, true);
+  if (confirmation.status === "reverted") {
     throw new Error(`${label} transaction reverted (${txHash}).`);
   }
-  steps.push({ name: `${label} Execution`, state: "success", txHash });
+  txHash = confirmation.hash;
+  const pending = confirmation.status === "pending";
+  steps.push({ name: `${label} Execution`, state: pending ? "pending" : "success", txHash });
 
   const outStr = formatUnits(quotedOut, params.tokenOutDecimals);
   const outUsd =
@@ -366,7 +359,8 @@ export async function runKyberSwapFlow(params: {
   return {
     id: uid(),
     type: "swap",
-    status: "success",
+    status: pending ? "retryable" : "success",
+    retryable: pending,
     amount: params.amount,
     token: params.tokenIn,
     tokenOut: params.tokenOut,
@@ -379,7 +373,7 @@ export async function runKyberSwapFlow(params: {
     explorerUrl: explorerTxUrl(txHash, 5042),
     steps,
     createdAt: new Date().toISOString(),
-    message: `Swapped ${params.amount} ${params.tokenIn} → ${Number(outStr).toFixed(6).replace(/\.?0+$/, "")} ${params.tokenOut} via ${label}`,
+    message: `Swapped ${params.amount} ${params.tokenIn} → ${Number(outStr).toFixed(6).replace(/\.?0+$/, "")} ${params.tokenOut} via ${label}${pending ? ` · ${PENDING_FINALITY_MESSAGE}` : ""}`,
     executionMode: "live",
   };
 }

@@ -9,6 +9,7 @@ import {
   type DiscoveredWallet,
 } from "@/sdk/wallet-adapter";
 import { cn } from "@/lib/utils";
+import { isMobileBrowser, mobileWalletLinks } from "@/lib/mobile-wallet-links";
 
 const INSTALL_LINKS = [
   {
@@ -69,6 +70,7 @@ export function WalletModal({
   const [wallets, setWallets] = useState<DiscoveredWallet[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [appLinks, setAppLinks] = useState<Array<{ name: string; url: string }>>([]);
   const titleId = useId();
   const summaryId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -77,6 +79,9 @@ export function WalletModal({
     if (!open) return;
     setLoading(true);
     setSelectedId(null);
+    setAppLinks(
+      isMobileBrowser(navigator.userAgent, navigator.maxTouchPoints) ? mobileWalletLinks(window.location.href) : [],
+    );
     void discoverWallets()
       .then(setWallets)
       .finally(() => setLoading(false));
@@ -110,6 +115,22 @@ export function WalletModal({
             <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
               <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-accent motion-reduce:animate-none" />
               Detecting wallets…
+            </div>
+          ) : wallets.length === 0 && appLinks.length > 0 ? (
+            <div className="space-y-3 py-2">
+              <p role="status" className="text-sm text-muted-foreground">
+                Open Ordenfi inside your wallet app, then tap Connect wallet there.
+              </p>
+              {appLinks.map((w) => (
+                <a
+                  key={w.name}
+                  href={w.url}
+                  className="flex min-h-12 items-center justify-between rounded-xl border border-border bg-muted px-4 py-3 text-sm font-medium text-foreground transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none"
+                >
+                  Open in {w.name}
+                  <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
+                </a>
+              ))}
             </div>
           ) : wallets.length === 0 ? (
             <div className="space-y-3 py-2">
@@ -189,7 +210,7 @@ export function WalletModal({
 
           <p role="status" className="sr-only">{connecting ? "Connecting wallet. Check your wallet for a connection request." : ""}</p>
 
-          {error && (
+          {error && !(wallets.length === 0 && appLinks.length > 0) && (
             <p role="alert" className="text-xs text-danger whitespace-pre-wrap rounded-xl border border-danger/20 bg-danger/10 px-3 py-2">
               {error}
             </p>

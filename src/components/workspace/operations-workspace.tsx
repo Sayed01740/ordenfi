@@ -13,7 +13,7 @@ import { UserGuideCard } from "@/components/onboarding/user-guide";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { usePilotStore } from "@/store/pilot-store";
-import { cn, shortenAddress } from "@/lib/utils";
+import { cn, shortenAddress, transactionStatusLabel } from "@/lib/utils";
 import { History, ExternalLink } from "lucide-react";
 import { executeBridgeRecovery, executeSend } from "@/lib/client-actions";
 import { parsePaymentRequest, type PaymentRequest } from "@/lib/payment-tools";
@@ -345,7 +345,7 @@ export function OperationsWorkspace() {
                           {tx.type.replace("_", " ")} · {tx.amount} {tx.token}
                         </div>
                         <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {tx.status}
+                          {transactionStatusLabel(tx.status)}
                           {tx.type === "bridge" && tx.fromChain && tx.toChain
                             ? ` · ${tx.fromChain.replace(/_/g, " ")} → ${tx.toChain.replace(/_/g, " ")}`
                             : tx.toChain
@@ -363,7 +363,7 @@ export function OperationsWorkspace() {
                         variant={tx.status === "success" ? "success" : tx.status === "error" ? "danger" : "cyan"}
                         className="shrink-0 text-xs font-mono"
                       >
-                        {tx.status}
+                        {transactionStatusLabel(tx.status)}
                       </Badge>
                     </button>
                     {txExplorerHref && childSteps.length === 0 && (

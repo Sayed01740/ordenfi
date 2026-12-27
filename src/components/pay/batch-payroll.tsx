@@ -1,5 +1,6 @@
 "use client";
 
+import { UnconfirmedSubmissionError } from "@/lib/dapp/arc-confirmation";
 import { useId, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Download, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -176,7 +177,8 @@ export function BatchPayrollCard() {
           // Fall back to sequential sends only if Disperse isn't deployed/configured on this chain yet.
           if (!/not deployed on|not configured/i.test(msg)) {
             usedSingleSig = true;
-            setOutcomes(plan.rows.map(() => ({ status: "queued", detail: msg })));
+            const maybeSent = disperseErr instanceof UnconfirmedSubmissionError;
+            setOutcomes(plan.rows.map(() => ({ status: maybeSent ? "needs_review" : "queued", detail: msg })));
             setNotice(msg);
           }
         }

@@ -675,7 +675,7 @@ export function BridgePanelBody() {
 
         <dl className="money-tool-section grid gap-2">
           <div className="money-tool-meta">
-            <dt>Protocol</dt><dd>Circle {bridgeToken === "USDC" ? "CCTP" : "CCTPx"}</dd>
+            <dt>Protocol</dt><dd>{bridgeMode === "lifi" && !isSuiDestination ? "LI.FI" : bridgeToken === "USDC" ? "Circle CCTP" : "Circle CCTPx"}</dd>
           </div>
           <div className="money-tool-meta">
             <dt>{supportsSettlementChoice ? "Indicative fees" : "Fees"}</dt>

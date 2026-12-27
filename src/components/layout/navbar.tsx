@@ -127,7 +127,7 @@ export function Navbar() {
             title={autoPilotEnabled ? "Auto-Pilot is ON (Click to turn OFF)" : "Auto-Pilot is OFF (Click to turn ON)"}
           >
             <Bot aria-hidden="true" className={cn("h-4 w-4 shrink-0 transition-colors", autoPilotEnabled ? "text-accent" : "text-muted-foreground")} />
-            <span className="font-medium">Auto-Pilot</span>
+            <span className="hidden font-medium min-[440px]:inline">Auto-Pilot</span>
             <span
               className={cn(
                 "rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tracking-wide",

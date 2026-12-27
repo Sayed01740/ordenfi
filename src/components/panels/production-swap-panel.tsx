@@ -15,6 +15,7 @@ import {
   runLifiBridgeOrSwapFlow,
   type LifiTokenOption,
 } from "@/blockchain/lifi-service";
+import { PENDING_FINALITY_MESSAGE, UnconfirmedSubmissionError, confirmArcTransaction, sendFundsTransaction } from "@/lib/dapp/arc-confirmation";
 import { fetchKyberQuote, runKyberSwapFlow } from "@/blockchain/kyberswap-service";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -150,7 +151,7 @@ function SlippagePicker({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-white transition-colors cursor-pointer py-1"
+        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-white transition-colors cursor-pointer py-1 max-md:min-h-10"
       >
         <span>Slippage</span>
         <span className="font-semibold text-white">{slippage}%</span>
@@ -185,8 +186,7 @@ function SlippagePicker({
   );
 }
 
-export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubmitted }: {
-  embedded?: boolean;
+export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
   initialPlan?: AssistantSwapPlan;
   onDraftSubmitted?: () => void;
 } = {}) {
@@ -213,16 +213,28 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     setOrders(loadSwapOrders(walletAddress));
   }, [walletAddress]);
 
+  // Scheduled runs become due while the page sits open.
+  const [, setOrderClock] = useState(0);
+  useEffect(() => {
+    if (!orders.length) return;
+    const timer = window.setInterval(() => setOrderClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [orders.length]);
+
   const updateOrders = (next: SwapAutomationOrder[]) => {
     setOrders(next);
     saveSwapOrders(walletAddress, next);
   };
 
-  const completePendingOrder = () => {
+  /** A confirmed run advances the order; an unconfirmed one pauses it so it cannot run twice. */
+  const settlePendingOrder = (confirmed: boolean) => {
     if (!pendingOrderId) return;
     const ord = orders.find((o) => o.id === pendingOrderId);
-    if (!ord) {
-      setPendingOrderId(null);
+    setPendingOrderId(null);
+    // The user may have edited the form after loading the order: that swap is not the order.
+    if (!ord || ord.tokenIn !== tokenIn || ord.tokenOut !== tokenOut || ord.amount !== amount) return;
+    if (!confirmed) {
+      updateOrders(orders.map((o) => (o.id === ord.id ? { ...o, status: "paused" } : o)));
       return;
     }
     const nextRuns = ord.runsCompleted + 1;
@@ -243,7 +255,13 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           : o,
       ),
     );
-    setPendingOrderId(null);
+  };
+  /** Empty the form so a swap the wallet may have sent is not repeated by reflex. */
+  const clearMaybeSentSwap = () => {
+    settlePendingOrder(false);
+    setPrepared(null);
+    setQuote(null);
+    setAmount("");
   };
   const [lifiTokens, setLifiTokens] = useState<LifiTokenOption[]>([]);
   const [tokenIn, setTokenIn] = useState<string>(initialPlan?.tokenIn ?? "USDC");
@@ -1027,23 +1045,17 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       }
       if (!canUseQuote()) return;
 
-      const txHash = String(
-        await provider.request({
-          method: "eth_sendTransaction",
-          params: [txParams],
-        }),
-      );
+      let txHash: string = await sendFundsTransaction(provider, txParams);
 
       setNotice(`Swap broadcast (${txHash.slice(0, 10)}…). Waiting for Arc Mainnet confirmation…`);
-      const receipt = await arcPublicClient(true).waitForTransactionReceipt({
-        hash: txHash as `0x${string}`,
-        timeout: 90_000,
-      });
-      if (receipt.status !== "success") {
+      const confirmation = await confirmArcTransaction(txHash, true);
+      if (confirmation.status === "reverted") {
         throw new Error(`Swap transaction reverted on Arc Mainnet (${txHash}).`);
       }
+      txHash = confirmation.hash;
+      const pending = confirmation.status === "pending";
 
-      if (prepared.receiptVerificationTicket) {
+      if (prepared.receiptVerificationTicket && !pending) {
         const verifyRes = await fetch("/api/uniswap/receipt", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1052,9 +1064,9 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             transactionHash: txHash,
           }),
           cache: "no-store",
-        });
-        if (!verifyRes.ok && verifyRes.status !== 202) {
-          console.warn("[Ordenfi] Receipt verification warning", { status: verifyRes.status });
+        }).catch(() => null);
+        if (!verifyRes?.ok) {
+          console.warn("[Ordenfi] Receipt verification warning", { status: verifyRes?.status });
         }
       }
 
@@ -1068,7 +1080,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       addTransaction({
         id: txId,
         type: "swap",
-        status: "success",
+        status: pending ? "retryable" : "success",
+        retryable: pending,
         amount,
         token: tokenIn,
         tokenOut,
@@ -1081,18 +1094,21 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         steps: [
           { name: "Validate Quote & Permit2", state: "success" },
           { name: "Simulate Universal Router 2.1.2", state: "success" },
-          { name: "Broadcast Swap on Arc Mainnet", state: "success", txHash },
+          { name: "Broadcast Swap on Arc Mainnet", state: pending ? "pending" : "success", txHash },
         ],
         createdAt: new Date().toISOString(),
-        message: `Swapped ${amount} ${tokenIn} for ~${prettyAmount(quote?.amountOut)} ${tokenOut} on Arc Mainnet`,
+        message: `Swapped ${amount} ${tokenIn} for ~${prettyAmount(quote?.amountOut)} ${tokenOut} on Arc Mainnet${pending ? ` · ${PENDING_FINALITY_MESSAGE}` : ""}`,
         executionMode: "live",
       });
       setActiveTx(txId);
       onDraftSubmitted?.();
+      settlePendingOrder(!pending);
       setPrepared(null);
+      setAmount("");
       setQuote(null);
-      setNotice(`Swap confirmed on Arc Mainnet! Tx: ${txHash.slice(0, 14)}…`);
+      setNotice(pending ? PENDING_FINALITY_MESSAGE : `Swap confirmed on Arc Mainnet! Tx: ${txHash.slice(0, 14)}…`);
     } catch (e) {
+      if (e instanceof UnconfirmedSubmissionError) clearMaybeSentSwap();
       setError(formatErrorMessage(e, "Mainnet swap execution failed."));
     } finally {
       setSwapBusy(false);
@@ -1308,24 +1324,19 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     }
     if (!canUseQuote(activeQuote)) return;
 
-    const txHash = String(
-      await provider.request({
-        method: "eth_sendTransaction",
-        params: [txParams],
-      }),
-    );
+    let txHash: string = await sendFundsTransaction(provider, txParams);
 
     setNotice(`Swap broadcast (${txHash.slice(0, 10)}…). Waiting for Arc Mainnet confirmation…`);
-    const receipt = await arcPublicClient(true).waitForTransactionReceipt({
-      hash: txHash as `0x${string}`,
-      timeout: 90_000,
-    });
-    if (receipt.status !== "success") {
+    const confirmation = await confirmArcTransaction(txHash, true);
+    if (confirmation.status === "reverted") {
       throw new Error(`Swap transaction reverted on Arc Mainnet (${txHash}).`);
     }
+    txHash = confirmation.hash;
+    const pending = confirmation.status === "pending";
 
     const receiptTicket = typeof data.receiptVerificationTicket === "string" ? data.receiptVerificationTicket : undefined;
-    if (receiptTicket) {
+    // The receipt already proves settlement, so a failed audit call must not report a failed swap.
+    if (receiptTicket && !pending) {
       const verifyRes = await fetch("/api/uniswap/receipt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1334,15 +1345,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           transactionHash: txHash,
         }),
         cache: "no-store",
-      });
-      const verifyData: unknown = await verifyRes.json().catch(() => null);
-      if (!verifyRes.ok || !isRecord(verifyData) || verifyData.ok !== true) {
-        throw new Error(
-          isRecord(verifyData) && typeof verifyData.detail === "string"
-            ? verifyData.detail
-            : "Swap confirmed on-chain, but receipt verification failed.",
-        );
-      }
+      }).catch(() => null);
+      if (!verifyRes?.ok) console.warn("[Ordenfi] Receipt verification warning", { status: verifyRes?.status });
     }
 
     const txId = uid("tx");
@@ -1355,7 +1359,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     addTransaction({
       id: txId,
       type: "swap",
-      status: "success",
+      status: pending ? "retryable" : "success",
+      retryable: pending,
       amount,
       token: tokenIn,
       tokenOut,
@@ -1366,19 +1371,21 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       txHash,
       explorerUrl: explorerTxUrl(txHash, 5042),
       createdAt: new Date().toISOString(),
-      message: `Swapped ${amount} ${tokenIn} → ${activeQuote.amountOut || ""} ${tokenOut} on Arc Mainnet`,
+      message: `Swapped ${amount} ${tokenIn} → ${activeQuote.amountOut || ""} ${tokenOut} on Arc Mainnet${pending ? ` · ${PENDING_FINALITY_MESSAGE}` : ""}`,
       executionMode: "live",
       steps: [
         { name: "Quote & Permit2", state: "success" },
         { name: "Broadcast Swap", state: "success", txHash },
-        { name: "Arc Mainnet Finality", state: "success", txHash },
+        { name: "Arc Mainnet Finality", state: pending ? "pending" : "success", txHash },
       ],
     });
     setActiveTx(txId);
     onDraftSubmitted?.();
+    settlePendingOrder(!pending);
     setPrepared(null);
+    setAmount("");
     setQuote(null);
-    setNotice(`✅ Swap confirmed on Arc Mainnet! Tx: ${txHash.slice(0, 14)}…`);
+    setNotice(pending ? PENDING_FINALITY_MESSAGE : `✅ Swap confirmed on Arc Mainnet! Tx: ${txHash.slice(0, 14)}…`);
   }
 
   function canUseQuote(candidate = quote) {
@@ -1445,7 +1452,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         });
         if (tx.txHash || tx.status === "success") {
           onDraftSubmitted?.();
-          completePendingOrder();
+          settlePendingOrder(tx.status === "success");
         }
         setActiveTx(tx.id);
         setAmount("");
@@ -1474,7 +1481,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         addTransaction(tx);
         if (tx.txHash || tx.status === "success") {
           onDraftSubmitted?.();
-          completePendingOrder();
+          settlePendingOrder(tx.status === "success");
         }
         setActiveTx(tx.id);
         setAmount("");
@@ -1497,6 +1504,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             tokenOutAddress: outTok.address as Address,
             tokenOutDecimals: outTok.decimals,
             slippageBps,
+            minReviewedAmountOut: quote?.minimumAmountOut,
             expectedWalletAddress: walletAddress,
             includedSources: "unitflow-v3",
             routeLabel: "Uniswap V3",
@@ -1505,7 +1513,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           addTransaction(tx);
           if (tx.txHash || tx.status === "success") {
           onDraftSubmitted?.();
-          completePendingOrder();
+          settlePendingOrder(tx.status === "success");
         }
           setActiveTx(tx.id);
           setAmount("");
@@ -1520,7 +1528,10 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       }
       const tx = await executeSwap({ amount, tokenIn, tokenOut, chain: "Arc_Testnet", slippageBps });
       addTransaction(tx);
-      if (tx.txHash || tx.status === "success") onDraftSubmitted?.();
+      if (tx.txHash || tx.status === "success") {
+        onDraftSubmitted?.();
+        if (tx.status !== "error") settlePendingOrder(tx.status === "success");
+      }
       setActiveTx(tx.id);
       if (tx.status === "success") {
         setAmount("");
@@ -1534,6 +1545,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
         setError(tx.message || "Swap failed.");
       }
     } catch (e) {
+      if (e instanceof UnconfirmedSubmissionError) clearMaybeSentSwap();
       setError(formatErrorMessage(e, "Swap failed."));
     } finally {
       setFlowStep("idle");
@@ -1573,12 +1585,12 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 onClick={() => {
                   setOrderMode(m.id);
                   if (m.id === "limit" && !limitTargetRate && rate) {
-                    setLimitTargetRate(rate);
+                    setLimitTargetRate(rate.replace(/,/g, ""));
                   }
                   setError(null);
                   setNotice(null);
                 }}
-                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                className={`rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
                   orderMode === m.id ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
                 }`}
               >
@@ -1600,7 +1612,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 setError(null);
                 setNotice(null);
               }}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
                 swapEngine === "auto" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
               }`}
             >
@@ -1620,7 +1632,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 setError(null);
                 setNotice(null);
               }}
-              className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+              className={`rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
                 swapEngine === "lifi" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
               }`}
             >
@@ -1652,7 +1664,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 setError(null);
                 setNotice(null);
               }}
-              className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+              className={`rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
                 swapEngine === "native" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
               }`}
             >
@@ -1675,7 +1687,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                   setError(null);
                   setNotice(null);
                 }}
-                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                className={`rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
                   swapEngine === "kyberswap" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
                 }`}
               >
@@ -1705,7 +1717,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                   setNotice(null);
                 }}
                 placeholder="0.00"
-                className="w-full bg-transparent font-sans text-4xl sm:text-5xl font-bold tracking-tight text-white outline-none placeholder:text-muted-foreground/30 tabular-nums"
+                className="swap-amount w-full bg-transparent font-sans text-4xl sm:text-5xl font-bold tracking-tight text-white outline-none placeholder:text-muted-foreground/30 tabular-nums"
                 aria-label="Amount to pay"
               />
               <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -1725,7 +1737,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                       setError(null);
                       setNotice(null);
                     }}
-                    className="font-semibold text-accent hover:underline text-[11px] ml-1"
+                    className="font-semibold text-accent hover:underline text-[11px] ml-1 max-md:min-h-10 max-md:px-2"
                   >
                     Max
                   </button>
@@ -1773,7 +1785,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           <div className="space-y-3 min-w-0">
             <div className="text-xs font-medium text-muted-foreground">You receive</div>
             <div>
-              <div className="h-[48px] sm:h-[60px] flex items-center font-sans text-4xl sm:text-5xl font-bold tracking-tight text-white tabular-nums truncate">
+              <div className={`h-[48px] sm:h-[60px] flex items-center font-sans ${(quote?.amountOut?.length ?? 0) > 6 ? "text-2xl sm:text-[22px] xl:text-3xl" : "text-4xl sm:text-5xl"} font-bold tracking-tight text-white tabular-nums truncate`}>
                 {quoteBusy ? (
                   <Loader2 className="size-7 animate-spin text-accent" />
                 ) : (
@@ -1826,7 +1838,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                   setPolicyMode("capped");
                   setApprovalPolicyMode("capped");
                 }}
-                className={`rounded-lg px-2 py-1 font-medium transition-colors ${
+                className={`rounded-lg px-2 py-1 max-md:min-h-10 font-medium transition-colors ${
                   policyMode === "capped" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
                 }`}
                 title="Reuse a safe 1,000-unit stablecoin approval to skip repeat approval signatures"
@@ -1840,7 +1852,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                   setPolicyMode("exact");
                   setApprovalPolicyMode("exact");
                 }}
-                className={`rounded-lg px-2 py-1 font-medium transition-colors ${
+                className={`rounded-lg px-2 py-1 max-md:min-h-10 font-medium transition-colors ${
                   policyMode === "exact" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
                 }`}
                 title="Approve exact swap amount every time"
@@ -1939,8 +1951,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                   setError(null);
                   setNotice(
                     orderMode === "dca"
-                      ? `Auto-Pilot DCA created: ${amount} ${tokenIn} → ${tokenOut} every ${dcaIntervalHours}h.`
-                      : `Auto-Pilot Limit Order created: ${amount} ${tokenIn} → ${tokenOut} at ≥ ${limitTargetRate}.`,
+                      ? `Auto-Pilot DCA created: ${amount} ${tokenIn} → ${tokenOut} every ${dcaIntervalHours}h. It is listed below and marked Ready when due; you sign each run.`
+                      : `Auto-Pilot Limit Order created: ${amount} ${tokenIn} → ${tokenOut} at ≥ ${limitTargetRate}. It is listed below; press Run now when the rate is right and sign.`,
                   );
                 }}
                 className="min-h-12 px-6 rounded-2xl bg-accent text-accent-foreground font-bold hover:bg-accent/90 transition-all text-sm gap-2 shadow-lg"
@@ -2074,7 +2086,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           </Button>
         </div>
       )}
-      {orders.length > 0 && !embedded && (
+      {orders.length > 0 && (
         <div className="rounded-2xl border border-white/[0.08] bg-[#16181a] p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-accent">
@@ -2087,10 +2099,8 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           <div className="space-y-2">
             {orders.map((ord) => {
               const liveRateNum = rate ? Number(rate.replace(/,/g, "")) : null;
-              const ready =
-                ord.tokenIn === tokenIn &&
-                ord.tokenOut === tokenOut &&
-                isSwapOrderReady(ord, Number.isFinite(liveRateNum) ? liveRateNum : null);
+              const samePair = ord.tokenIn === tokenIn && ord.tokenOut === tokenOut;
+              const ready = isSwapOrderReady(ord, samePair && Number.isFinite(liveRateNum) ? liveRateNum : null);
               return (
                 <div
                   key={ord.id}
@@ -2134,11 +2144,12 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                           setAutoQuote(true);
                           setNotice(`Loaded ${ord.kind.toUpperCase()} order into Instant Swap — click Swap to sign.`);
                         }}
-                        className="rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent hover:bg-accent/20"
+                        className="rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 max-md:min-h-10 text-[11px] font-medium text-accent hover:bg-accent/20"
                       >
                         Run now
                       </button>
                     )}
+                    {ord.status !== "completed" && (
                     <button
                       type="button"
                       onClick={() =>
@@ -2150,16 +2161,19 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                           ),
                         )
                       }
-                      className="rounded-lg border border-white/10 p-1 text-muted-foreground hover:text-white"
+                      className="rounded-lg border border-white/10 p-1 max-md:min-h-10 max-md:min-w-10 inline-flex items-center justify-center text-muted-foreground hover:text-white"
                       title={ord.status === "paused" ? "Resume order" : "Pause order"}
+                      aria-label={ord.status === "paused" ? "Resume order" : "Pause order"}
                     >
                       {ord.status === "paused" ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
                     </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => updateOrders(orders.filter((o) => o.id !== ord.id))}
-                      className="rounded-lg border border-white/10 p-1 text-muted-foreground hover:text-red-400"
+                      className="rounded-lg border border-white/10 p-1 max-md:min-h-10 max-md:min-w-10 inline-flex items-center justify-center text-muted-foreground hover:text-red-400"
                       title="Delete order"
+                      aria-label="Delete order"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

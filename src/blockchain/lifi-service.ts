@@ -10,6 +10,7 @@ import {
 } from "viem";
 import type { ChainId, TransactionRecord, TxStep } from "@/types";
 import { getCctpConfig } from "@/lib/cctp-chains";
+import { pickTokenBySymbol } from "@/lib/token-safety";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
 import { estimateGasWithBuffer } from "@/lib/dapp/gas";
@@ -90,6 +91,7 @@ export interface LifiTokenOption {
   name?: string;
   decimals: number;
   logoURI?: string;
+  verificationStatus?: string;
 }
 
 export async function fetchLifiTokensForChains(
@@ -151,14 +153,19 @@ export function resolveLifiChainAndToken(
   if (!cfg) {
     throw new Error(`Chain ${chain} is not supported for LI.FI routing.`);
   }
-  if (override?.address && typeof override.decimals === "number") {
+  const sym = tokenSymbol.trim().toUpperCase();
+  // Token lists can carry lookalikes, so a listed address never replaces Circle's own.
+  const hasOfficialAddress =
+    sym === "USDC" ||
+    (sym === "EURC" && !!EURC_BY_CHAIN[chain]) ||
+    (sym === "CIRBTC" && !!CIRBTC_BY_CHAIN[chain]);
+  if (!hasOfficialAddress && override?.address && typeof override.decimals === "number") {
     return {
       chainId: cfg.chainId,
       tokenAddress: override.address,
       decimals: override.decimals,
     };
   }
-  const sym = tokenSymbol.trim().toUpperCase();
   if (sym === "USDC") {
     return { chainId: cfg.chainId, tokenAddress: cfg.usdc, decimals: 6 };
   }
@@ -273,7 +280,7 @@ async function resolveTokenWithLifiFallback(
     if (!cfg) throw err;
     const byChain = await fetchLifiTokensForChains([cfg.chainId]);
     const list = byChain[cfg.chainId] ?? [];
-    const hit = list.find((t) => t.symbol.toUpperCase() === symbol.trim().toUpperCase());
+    const hit = pickTokenBySymbol(list, symbol);
     if (hit) {
       return { chainId: cfg.chainId, tokenAddress: hit.address, decimals: hit.decimals };
     }

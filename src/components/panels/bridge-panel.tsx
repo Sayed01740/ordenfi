@@ -16,6 +16,7 @@ import { formatErrorMessage } from "@/lib/format-error";
 import { executeBridge } from "@/lib/client-actions";
 import { getEvmBridgeChains, getCircleBridgeChains, getCctpDestinationChains, getCctpConfig } from "@/lib/cctp-chains";
 import { isSuiAddress } from "@/blockchain/sui-cctp-service";
+import { unverifiedTokenWarning } from "@/lib/token-safety";
 import { fetchLifiTokensForChains, type LifiTokenOption } from "@/blockchain/lifi-service";
 import { quoteCctpxBridge } from "@/blockchain/appkit-service";
 import {
@@ -278,6 +279,19 @@ export function BridgePanelBody() {
       return true;
     });
   }, [toChainIdNum, lifiTokensByChain]);
+  const tokenWarnings =
+    bridgeMode === "lifi"
+      ? ([[fromChainIdNum, bridgeToken], [toChainIdNum, lifiToToken]] as const)
+          .map(([chainId, symbol]) =>
+            chainId
+              ? unverifiedTokenWarning(
+                  chainId,
+                  lifiTokensByChain[chainId]?.find((t) => t.symbol.toUpperCase() === symbol.toUpperCase()),
+                )
+              : null,
+          )
+          .filter((w): w is string => !!w)
+      : [];
   const settlementLabel =
     bridgeMode === "lifi"
       ? "LI.FI Best Route"
@@ -661,6 +675,10 @@ export function BridgePanelBody() {
             </div>
           </fieldset>
         )}
+
+        {tokenWarnings.map((warning) => (
+          <p key={warning} role="note" className="break-words rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5 text-xs leading-relaxed text-amber-200">{warning}</p>
+        ))}
 
         {bridgeToken !== "USDC" && (
           <label className="flex flex-wrap items-center justify-between gap-2">

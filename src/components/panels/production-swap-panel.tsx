@@ -27,6 +27,7 @@ import { useWallet } from "@/providers/wallet-provider";
 import { executeSwap } from "@/lib/client-actions";
 import { getArcDexSwapQuote } from "@/blockchain/production-swap";
 import { explorerTxUrl, getArcNetworkMeta } from "@/lib/arc-chain";
+import { isLookalikeToken, unverifiedTokenWarning } from "@/lib/token-safety";
 import { arcPublicClient, readAllowance } from "@/lib/dapp/erc20";
 import { getToken, getArcTokens } from "@/lib/dapp/tokens";
 import { useArcBalance, formatBalance } from "@/components/dapp/shared";
@@ -263,7 +264,14 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
     setQuote(null);
     setAmount("");
   };
-  const [lifiTokens, setLifiTokens] = useState<LifiTokenOption[]>([]);
+  const [listedTokens, setListedTokens] = useState<LifiTokenOption[]>([]);
+  const [importedTokens, setImportedTokens] = useState<Array<LifiTokenOption & { chainId: number }>>([]);
+  // A token pasted by address wins over a listed one that shares its symbol.
+  const lifiTokens = useMemo(() => {
+    const imported = importedTokens.filter((t) => t.chainId === effectiveChainId);
+    const symbols = new Set(imported.map((t) => t.symbol.toUpperCase()));
+    return [...imported, ...listedTokens.filter((t) => !symbols.has(t.symbol.toUpperCase()))];
+  }, [importedTokens, listedTokens, effectiveChainId]);
   const [tokenIn, setTokenIn] = useState<string>(initialPlan?.tokenIn ?? "USDC");
   const [tokenOut, setTokenOut] = useState<string>(initialPlan?.tokenOut ?? "EURC");
   const [amount, setAmount] = useState(initialPlan?.amount ?? "");
@@ -275,7 +283,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
     void fetchLifiTokensForChains([effectiveChainId]).then((map) => {
       const list = map[effectiveChainId];
       if (active && list?.length) {
-        setLifiTokens(list);
+        setListedTokens(list);
       }
     });
     return () => {
@@ -372,6 +380,15 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tokenOut, activeTokens, lifiTokens],
   );
+  const tokenWarnings = [resolvedInToken, resolvedOutToken]
+    .map((t) =>
+      t &&
+      unverifiedTokenWarning(
+        effectiveChainId,
+        lifiTokens.find((l) => l.address.toLowerCase() === t.address.toLowerCase()) ?? t,
+      ),
+    )
+    .filter((w): w is string => !!w);
   const inBal = useArcBalance(resolvedInToken, meta.isMainnet);
   const outBal = useArcBalance(resolvedOutToken, meta.isMainnet);
   const displayBalance =
@@ -463,8 +480,9 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
 
   async function importCustomToken(rawAddress: string, targetSide: "in" | "out") {
     const addr = rawAddress.trim() as Address;
-    const existing = lifiTokens.find((t) => t.address.toLowerCase() === addr.toLowerCase());
+    const existing = [...lifiTokens, ...listedTokens].find((t) => t.address.toLowerCase() === addr.toLowerCase());
     let sym = existing?.symbol;
+    let imported: LifiTokenOption | undefined = existing;
     if (!existing) {
       const client = arcPublicClient(meta.isMainnet);
       const erc20MetaAbi = [
@@ -482,17 +500,17 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
       if (!sym || !Number.isInteger(dec) || dec < 0 || dec > 18) {
         throw new Error("Address is not a valid ERC-20 token on Arc.");
       }
-      setLifiTokens((prev) => [
-        ...prev,
-        {
-          address: addr,
-          symbol: sym!,
-          name: String(onchainName || sym),
-          decimals: dec,
-        },
-      ]);
+      imported = { address: addr, symbol: sym, name: String(onchainName || sym), decimals: dec };
     }
-    if (!sym) return;
+    if (!sym || !imported) return;
+    if (isLookalikeToken(effectiveChainId, { symbol: sym, address: addr })) {
+      throw new Error(`This token calls itself ${sym} but is not the official ${sym} on Arc.`);
+    }
+    const next = { ...imported, chainId: effectiveChainId };
+    setImportedTokens((prev) => [
+      next,
+      ...prev.filter((t) => t.chainId !== effectiveChainId || t.symbol.toUpperCase() !== next.symbol.toUpperCase()),
+    ]);
     if (targetSide === "in") {
       if (sym === tokenOut) setTokenOut(tokenIn);
       setTokenIn(sym);
@@ -2020,6 +2038,9 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
         </div>
       </div>
 
+      {tokenWarnings.map((warning) => (
+        <div key={warning} role="note" className="break-words rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5 text-xs leading-relaxed text-amber-200">{warning}</div>
+      ))}
       {notice && <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/10 px-3 py-2.5 text-xs leading-relaxed text-cyan-200">{notice}</div>}
       {error && (
         <div className="rounded-xl border border-red-400/15 bg-red-400/[0.04] px-3 py-2.5 text-xs leading-relaxed text-red-200 whitespace-pre-wrap space-y-2">

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { isLookalikeToken } from "@/lib/token-safety";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -201,6 +202,7 @@ export async function GET(req: NextRequest) {
               symbol: kt.symbol,
               name: kt.name || kt.symbol,
               decimals: kt.decimals,
+              verificationStatus: "verified",
               ...(kt.logoURI ? { logoURI: kt.logoURI } : {}),
             });
           }
@@ -208,6 +210,14 @@ export async function GET(req: NextRequest) {
       } catch {
         // Non-blocking KyberSwap token enrichment
       }
+    }
+
+    // Pool data includes tokens that reuse Circle's symbols (e.g. a memecoin called "USDC").
+    for (const [chainId, list] of Object.entries(tokensMap ?? {})) {
+      if (!tokensMap || !Array.isArray(list)) continue;
+      tokensMap[chainId] = list.filter(
+        (t) => !isLookalikeToken(Number(chainId), { symbol: String(t.symbol ?? ""), address: String(t.address ?? "") }),
+      );
     }
 
     return NextResponse.json(data, {

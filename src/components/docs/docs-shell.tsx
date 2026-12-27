@@ -336,6 +336,7 @@ export function DocsShell() {
 
           <DocsSection id="batch-payroll" title="Batch payments">
             <p>Upload a CSV/TSV or paste rows to pay up to <strong>200 recipients in a single wallet signature</strong> via <code>OrdenFiDisperse</code> on both Arc Mainnet and Testnet, with automatic sequential fallback and exportable results.</p>
+            <p>Give the batch a label and choose <strong>Save list</strong> to reuse it next month. Saved lists show when they were last paid, suggest known addresses as you type, and warn you if a known name has a new address. They stay in your browser for that wallet, so they do not appear on other devices and are lost if you clear site data.</p>
           </DocsSection>
 
           <DocsSection id="kona" title="Kona AI & Auto-Pilot Vaults">

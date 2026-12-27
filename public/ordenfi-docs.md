@@ -20,7 +20,7 @@ OrdenFi is a non-custodial multi-engine DEX aggregator, cross-chain bridge, batc
 - **Unified Swaps (`OrdenFiRouterV3`):** Routes **Uniswap V3/V4**, **KyberSwap** (authenticated partner API), and **LI.FI** through `0xa207bb7c8550311a5d255eb6f78207935f2e7523`.
 - **Gasless Approvals:** EIP-2612 `permit()` on USDC & EURC swaps (eliminates separate on-chain `approve` tx and gas on EOAs) + EIP-5792 single-signature batching on compatible smart wallets.
 - **Send & Cross-Asset Pay:** Native USDC, EURC, and cross-asset payments via `OrdenFiRouter`.
-- **Batch Payments (`OrdenFiDisperse`):** Up to 200 recipients in 1 wallet signature.
+- **Batch Payments (`OrdenFiDisperse`):** Up to 200 recipients in 1 wallet signature. Lists can be saved in the browser, per wallet, and paid again.
 - **Milestone Escrow (`OrdenFiEscrow`):** On-chain USDC/EURC task escrow with dispute arbitration.
 - **Bridging (Circle CCTP v2 + CCTPx + LI.FI):** Native USDC burn-and-mint across Arc, Base, Ethereum, Arbitrum, Optimism, Avalanche, HyperEVM, World Chain, and Sui.
 - **Kona AI & Auto-Pilot Vaults:** Natural-language execution with policy-capped Circle Developer-Controlled sub-wallets.

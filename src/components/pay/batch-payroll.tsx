@@ -1,13 +1,18 @@
 "use client";
 
 import { UnconfirmedSubmissionError } from "@/lib/dapp/arc-confirmation";
-import { useId, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Download, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, Bookmark, Download, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FeeLineItems } from "@/components/ui/fee-line-items";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { BatchFileImport, downloadBatchCsv } from "@/components/pay/batch-file-import";
+import { SavedPayrollLists, describeRun } from "@/components/pay/saved-payroll-lists";
+import {
+  changedContactAddress, deletePayrollList, findPayrollList, loadPayrollLists, payrollContacts, payrollRunStatus, savePayrollList, setPayrollListRun,
+  type PayrollList, type PayrollRun,
+} from "@/lib/payroll-lists";
 import { BATCH_RECIPIENT_LIMIT, buildBatchReportCsv, buildUnsentCsv, isBlankBatchRow, reviewBatchRows, type BatchOutcome } from "@/lib/batch-import";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { quotePayrollBatchFee } from "@/lib/fees";
@@ -20,6 +25,7 @@ import { useWallet } from "@/providers/wallet-provider";
 import { getChainId, getInjectedProvider } from "@/sdk/wallet-adapter";
 import { usePilotStore } from "@/store/pilot-store";
 import { formatErrorMessage } from "@/lib/format-error";
+import { shortenAddress } from "@/lib/utils";
 import type { PayrollRecipient } from "@/types";
 import type { BatchDraft } from "@/lib/action-draft";
 
@@ -41,6 +47,10 @@ type BatchPlan = {
   total: string;
   label: string;
 };
+
+function samePayments(a: PayrollRecipient[], b: PayrollRecipient[]) {
+  return a.length === b.length && a.every((row, i) => row.address === b[i].address && row.amountUsdc === b[i].amountUsdc && row.label === b[i].label);
+}
 
 function walletMatches(plan: BatchPlan) {
   const { walletAddress, walletChainId } = usePilotStore.getState();
@@ -64,6 +74,12 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
   const [busySwitching, setBusySwitching] = useState(false);
   const [stopPending, setStopPending] = useState(false);
   const [notice, setNotice] = useState("");
+  const [lists, setLists] = useState<PayrollList[]>([]);
+  const [activeListId, setActiveListId] = useState<string | null>(null);
+  const [listNotice, setListNotice] = useState("");
+  const [listError, setListError] = useState("");
+  /** What the active list said before this batch started, so an unsent batch can put it back. */
+  const listRun = useRef<{ before: PayrollRun | undefined; at: string } | null>(null);
   const started = useRef(false);
   const stopRequested = useRef(false);
   const reportHeading = useRef<HTMLHeadingElement>(null);
@@ -84,11 +100,85 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
   }, [draft.issues]);
   const confirmed = outcomes.filter(result => result.status === "confirmed").length;
   const unsent = outcomes.filter(result => result.status === "queued").length;
+  const contacts = useMemo(() => payrollContacts(lists), [lists]);
+  const activeList = lists.find(list => list.id === activeListId);
+  const matchesActiveList = Boolean(activeList) && samePayments(activeList?.rows ?? [], draft.rows);
   const hasUnresolved = outcomes.some(result => result.status === "needs_review");
 
-  function updateRow(index: number, field: keyof PayrollRecipient, value: string) {
-    setRows(current => current.map((row, i) => i === index ? { ...row, [field]: value } : row));
+  const refreshLists = useCallback(() => {
+    setLists(walletAddress ? loadPayrollLists(walletAddress) : []);
+  }, [walletAddress]);
+  useEffect(() => {
+    refreshLists();
+    // Another tab may save or delete a list.
+    window.addEventListener("storage", refreshLists);
+    return () => window.removeEventListener("storage", refreshLists);
+  }, [refreshLists]);
+
+  // Note on the list as soon as a payment may be out, so closing the tab cannot hide it.
+  useEffect(() => {
+    if (!plan || !outcomes.length || !activeListId) return;
+    listRun.current ??= { before: loadPayrollLists(plan.wallet).find(list => list.id === activeListId)?.lastRun, at: new Date().toISOString() };
+    const { before, at } = listRun.current;
+    const status = payrollRunStatus(outcomes);
+    try {
+      setPayrollListRun(plan.wallet, activeListId, status ? { at, total: plan.total, chain: plan.chain, status } : before);
+    } catch {
+      // The payment result on screen and the Activity timeline still show it.
+    }
+    refreshLists();
+  }, [plan, outcomes, activeListId, refreshLists]);
+
+  function loadList(list: PayrollList) {
+    setRows(list.rows);
+    setLabel(list.name);
+    setDraftChain(undefined);
+    setActiveListId(list.id);
     setNotice("");
+    setListError("");
+    setListNotice(`Loaded ${list.name}.${list.lastRun ? ` ${describeRun(list.lastRun)}.` : ""} Check the amounts before you pay.`);
+  }
+
+  function removeList(list: PayrollList) {
+    if (!walletAddress) return;
+    try {
+      deletePayrollList(walletAddress, list.id);
+      if (list.id === activeListId) setActiveListId(null);
+      setListError("");
+      setListNotice(`Deleted ${list.name}.`);
+    } catch (error) {
+      setListError(formatErrorMessage(error, "Could not delete the list."));
+    }
+    refreshLists();
+  }
+
+  function saveList(wallet: string, name: string, payments: PayrollRecipient[]) {
+    setListNotice("");
+    setListError("");
+    if (!name.trim()) {
+      setListError("Add a batch label first. It becomes the list name.");
+      labelInput.current?.focus();
+      return;
+    }
+    try {
+      const saved = savePayrollList(wallet, name, payments);
+      setActiveListId(saved.id);
+      setListNotice(`Saved ${saved.name}.`);
+    } catch (error) {
+      setListError(formatErrorMessage(error, "Could not save the list."));
+    }
+    refreshLists();
+  }
+
+  function updateRow(index: number, field: keyof PayrollRecipient, value: string) {
+    setRows(current => current.map((row, i) => {
+      if (i !== index) return row;
+      const next = { ...row, [field]: value };
+      const contact = field === "address" && !row.label.trim() && contacts.find(({ address }) => address.toLowerCase() === value.trim().toLowerCase());
+      return contact ? { ...next, label: contact.name } : next;
+    }));
+    setNotice("");
+    setListNotice("");
   }
 
   function reviewBatch() {
@@ -98,6 +188,8 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
     }
     if (!draft.rows.length || draft.issues.length || !networkReady || wrongNetwork || isThinking) return;
     setNotice("");
+    setListNotice("");
+    setListError("");
     setPlan({ rows: draft.rows, wallet: walletAddress, chain, total: draft.total, label: label.trim() || "Batch payment" });
     setReviewOpen(true);
   }
@@ -236,6 +328,10 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
 
   function newBatch() {
     started.current = false;
+    listRun.current = null;
+    setActiveListId(null);
+    setListNotice("");
+    setListError("");
     setPlan(null);
     setOutcomes([]);
     setRows([EMPTY_ROW]);
@@ -250,7 +346,15 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
     setPlan(null);
   }
 
+  const listMessages = (
+    <>
+      {listNotice && <p role="status" className="money-tool-note">{listNotice}</p>}
+      {listError && <p role="alert" className="break-words text-sm text-warning">{listError}</p>}
+    </>
+  );
+
   if (plan && outcomes.length > 0) {
+    const savedList = findPayrollList(lists, plan.label);
     return (
       <section aria-label="Batch results" className="money-tool-flow @container">
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -285,6 +389,7 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
             );
           })}
         </ol>
+        {listMessages}
         <div className="money-tool-section grid gap-2 @min-[26rem]:flex @min-[26rem]:flex-wrap">
           {busy ? (
             <Button type="button" size="sm" variant="outline" className="whitespace-normal" disabled={stopPending} onClick={() => { stopRequested.current = true; setStopPending(true); }}>
@@ -296,6 +401,11 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
                 <Download aria-hidden="true" className="size-3.5" /> Download report
               </Button>
               {unsent > 0 && <Button type="button" size="sm" variant="outline" onClick={() => downloadBatchCsv("ordenfi-unsent-payments.csv", buildUnsentCsv(plan.rows, outcomes))}>Download {unsent} unsent</Button>}
+              {!savedList && (
+                <Button type="button" size="sm" variant="outline" onClick={() => saveList(plan.wallet, plan.label, plan.rows)}>
+                  <Bookmark aria-hidden="true" className="size-3.5" /> Save list for next time
+                </Button>
+              )}
               <Button type="button" size="sm" variant="ghost" onClick={newBatch}>New batch</Button>
             </>
           )}
@@ -313,8 +423,13 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
           Assistant draft · {NETWORK_NAME[draftChain]}. Nothing has been sent. Check every address and amount before you sign.
         </p>
       )}
+      {walletAddress && lists.length > 0 && (
+        <SavedPayrollLists lists={lists} activeId={activeListId} hasDraft={draft.rows.length > 0 && !matchesActiveList} onUse={loadList} onDelete={removeList} />
+      )}
       <BatchFileImport draftCount={draft.rows.length} onImport={(imported, append) => {
         setRows(current => append ? [...current.filter(row => !isBlankBatchRow(row)), ...imported] : imported);
+        if (!append) setActiveListId(null);
+        setListNotice("");
         setNotice("");
       }} />
       <section className="money-tool-section grid min-w-0 gap-3" aria-labelledby={`${fieldId}-payment-list`}>
@@ -330,10 +445,16 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
           <Input id={`${fieldId}-label`} ref={labelInput} aria-label="Batch label" value={label}
             maxLength={80} onChange={event => setLabel(event.target.value)} />
         </div>
+        {contacts.length > 0 && (
+          <datalist id={`${fieldId}-contacts`}>
+            {contacts.map(contact => <option key={contact.address} value={contact.address}>{contact.name}</option>)}
+          </datalist>
+        )}
         <div className="max-h-[28rem] min-w-0 space-y-2 overflow-y-auto rounded-xl border border-border bg-inset p-2">
           {rows.map((row, index) => {
             const issues = issuesByRow.get(index);
             const rowId = `${fieldId}-${index}`;
+            const savedAddress = issues?.address ? null : changedContactAddress(contacts, row);
             return (
               <fieldset key={index} className="min-w-0 p-2 first:pt-0 not-first:border-t not-first:border-[var(--rule-soft)]">
                 <legend className="sr-only">Recipient {index + 1}</legend>
@@ -347,11 +468,12 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
                 <div className="grid min-w-0 gap-3 @min-[30rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.25fr)]">
                   <div className="grid min-w-0 content-start gap-1">
                     <label htmlFor={`${rowId}-address-input`} className="money-tool-label">Wallet address</label>
-                    <Input id={`${rowId}-address-input`} aria-label={`Recipient ${index + 1} address`} value={row.address} placeholder="0x…"
+                    <Input id={`${rowId}-address-input`} aria-label={`Recipient ${index + 1} address`} value={row.address} placeholder="0x…" list={contacts.length > 0 ? `${fieldId}-contacts` : undefined}
                       className="font-mono" spellCheck={false} autoComplete="off" autoCapitalize="none"
                       aria-invalid={Boolean(issues?.address)} aria-describedby={issues?.address ? `${rowId}-address` : undefined}
                       onChange={event => updateRow(index, "address", event.target.value)} />
                     {issues?.address && <p id={`${rowId}-address`} className="text-xs text-danger">{issues.address}</p>}
+                    {savedAddress && <p role="status" className="text-xs text-warning">{row.label.trim()} is saved with {shortenAddress(savedAddress, 4)}. Confirm this new address with them before paying.</p>}
                   </div>
                   <div className="grid min-w-0 content-start gap-1">
                     <label htmlFor={`${rowId}-amount-input`} className="money-tool-label">Amount (USDC)</label>
@@ -396,6 +518,12 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
           </dl>
           {issuesByRow.size > 0 && <p className="text-xs text-danger">Correct {issuesByRow.size} {issuesByRow.size === 1 ? "row" : "rows"} before reviewing.</p>}
           {notice && <p role="alert" className="break-words text-sm text-warning">{notice}</p>}
+          {listMessages}
+          {walletAddress && draft.rows.length > 0 && !draft.issues.length && !(matchesActiveList && activeList?.name === label.trim()) && (
+            <Button type="button" size="sm" variant="outline" className="justify-self-start" onClick={() => saveList(walletAddress, label, draft.rows)}>
+              <Bookmark aria-hidden="true" className="size-3.5" /> {label.trim() && findPayrollList(lists, label) ? "Update saved list" : "Save list"}
+            </Button>
+          )}
           {wrongNetwork && <p role="status" className="text-sm text-warning">These payments were prepared for {NETWORK_NAME[draftChain]}. Switch to that network to review them.</p>}
           {walletAddress && !networkReady ? (
             <Button type="button" className="money-tool-primary" disabled={busySwitching || isThinking} onClick={async () => {

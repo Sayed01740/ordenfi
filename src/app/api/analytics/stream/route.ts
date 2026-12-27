@@ -7,6 +7,10 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/** Viewers on one instance share a single chain scan per refresh window. */
+const REFRESH_MS = 5_000;
 
 export async function GET(req: Request) {
   const rl = rateLimit(`analytics-stream:${clientIp(req)}`, { windowMs: 60_000, max: 30 });
@@ -36,7 +40,7 @@ export async function GET(req: Request) {
 
       const maybeEmitSummary = (summary: ProtocolVolumeSummary | null) => {
         if (!summary || closed) return;
-        const sig = `${summary.lastScannedBlock}:${summary.totalUsdc}:${summary.totalEvents}`;
+        const sig = `${summary.lastScannedBlock}:${summary.totalUsdc}:${summary.totalEvents}:${Boolean(summary.degraded)}`;
         if (sig === lastSignature) return;
         lastSignature = sig;
         sendEvent("protocol-volume", summary);
@@ -49,12 +53,12 @@ export async function GET(req: Request) {
       const refreshTimer = setInterval(async () => {
         if (closed) return;
         try {
-          const fresh = await getArcMainnetProtocolVolume({ fast: true });
+          const fresh = await getArcMainnetProtocolVolume();
           maybeEmitSummary(fresh);
         } catch {
           // Ignore transient RPC errors
         }
-      }, 10_000);
+      }, REFRESH_MS);
 
       const pingTimer = setInterval(() => {
         if (closed) return;
@@ -89,6 +93,7 @@ export async function GET(req: Request) {
       try {
         const initial = await getArcMainnetProtocolVolume({ fast: true });
         maybeEmitSummary(initial);
+        maybeEmitSummary(await getArcMainnetProtocolVolume());
       } catch {
         // Keep stream open for retries
       }

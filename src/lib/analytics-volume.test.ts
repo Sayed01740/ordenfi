@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { TransactionRecord } from "@/types";
 import {
+  computeSuccessRate,
   computeTxUsdVolume,
   filterCompletedUsdcTransactions,
   filterCompletedUsdTransactions,
   isUsdcInputTx,
+  selectAnalyticsTransactions,
 } from "./analytics-volume";
 
 function makeTx(overrides: Partial<TransactionRecord>): TransactionRecord {
@@ -62,5 +64,20 @@ describe("analytics-volume", () => {
 
     const usdTxs = filterCompletedUsdTransactions(txs, "mainnet");
     expect(usdTxs.map((t) => t.id)).toEqual(["usdc_send", "eurc_swap"]);
+  });
+
+  it("scopes wallet statistics to live activity on the selected network", () => {
+    const main = makeTx({ id: "a" });
+    const test = makeTx({ id: "b", fromChain: "Arc_Testnet", toChain: "Arc_Testnet" });
+    const demo = makeTx({ id: "tx_demo_1", executionMode: "demo" });
+    expect(selectAnalyticsTransactions([main, test, demo], "mainnet")).toEqual([main]);
+    expect(selectAnalyticsTransactions([main, test, demo], "testnet")).toEqual([test]);
+    expect(selectAnalyticsTransactions([demo], "mainnet")).toEqual([demo]);
+  });
+
+  it("does not count pending transactions as failures", () => {
+    const txs = [makeTx({}), makeTx({ status: "pending" }), makeTx({ status: "error" })];
+    expect(computeSuccessRate(txs)).toEqual({ succeeded: 1, finished: 2, rate: 50 });
+    expect(computeSuccessRate([makeTx({ status: "pending" })]).rate).toBeNull();
   });
 });

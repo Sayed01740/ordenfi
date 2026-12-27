@@ -1,5 +1,6 @@
 {
   "framework": "nextjs",
   "buildCommand": "npm run vercel-build",
-  "installCommand": "npm install --legacy-peer-deps --include=dev"
+  "installCommand": "npm install --legacy-peer-deps --include=dev",
+  "crons": [{ "path": "/api/analytics/protocol-volume?sync=1", "schedule": "17 3 * * *" }]
 }

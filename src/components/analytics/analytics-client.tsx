@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePilotStore } from "@/store/pilot-store";
 import { formatUsd } from "@/lib/utils";
+import { useProtocolVolume, type ProtocolFeedStatus } from "@/components/analytics/use-protocol-volume";
 import {
+  computeSuccessRate,
   computeTxUsdVolume,
   filterCompletedUsdTransactions,
-  isSuccessTx,
   parseTxDate,
+  selectAnalyticsTransactions,
 } from "@/lib/analytics-volume";
 import type { ProtocolVolumeSummary } from "@/lib/protocol-volume";
 
@@ -54,123 +56,52 @@ function shortChain(id?: string | null): string {
   return id.replace(/_/g, " ").split(" ")[0] || "Other";
 }
 
-const PROTOCOL_CACHE_KEY = "ordenfi_protocol_volume_v1";
+const HISTORY_REFRESH_MS = 30_000;
+
+const FEED_BADGE: Record<ProtocolFeedStatus, { label: string; tone: string; dot: string }> = {
+  connecting: { label: "Connecting", tone: "border-border bg-muted text-muted-foreground", dot: "bg-muted-foreground" },
+  live: { label: "Live", tone: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400", dot: "bg-emerald-400 animate-pulse" },
+  syncing: { label: "Syncing", tone: "border-amber-500/30 bg-amber-500/10 text-amber-400", dot: "bg-amber-400 animate-pulse" },
+  delayed: { label: "Delayed", tone: "border-amber-500/30 bg-amber-500/10 text-amber-400", dot: "bg-amber-400" },
+};
 
 export function AnalyticsClient({
   initialProtocolVolume,
 }: {
   initialProtocolVolume: ProtocolVolumeSummary | null;
 }) {
-  const { balances, transactions, networkMode, hydrate, walletAddress, loadServerTransactions, loadDemoTransactions, refreshBalances } = usePilotStore();
-  const [protocolVolume, setProtocolVolume] = useState<ProtocolVolumeSummary | null>(() => {
-    let cached: ProtocolVolumeSummary | null = null;
-    if (typeof window !== "undefined") {
-      try {
-        const raw =
-          window.localStorage?.getItem(PROTOCOL_CACHE_KEY) ??
-          window.sessionStorage?.getItem(PROTOCOL_CACHE_KEY);
-        if (raw) cached = JSON.parse(raw) as ProtocolVolumeSummary;
-      } catch {
-        // Ignore storage errors
-      }
-    }
-    if (initialProtocolVolume) {
-      return initialProtocolVolume;
-    }
-    return cached;
-  });
-  const [protocolLoading, setProtocolLoading] = useState(!initialProtocolVolume);
+  const { balances, transactions: allTransactions, networkMode, hydrate, walletAddress, authenticated, loadServerTransactions, loadDemoTransactions, refreshBalances } = usePilotStore();
+  const {
+    summary: protocolVolume,
+    loading: protocolLoading,
+    status: feedStatus,
+    ageMs,
+  } = useProtocolVolume(initialProtocolVolume);
+  const feedBadge = FEED_BADGE[feedStatus];
+  const transactions = useMemo(
+    () => selectAnalyticsTransactions(allTransactions, networkMode),
+    [allTransactions, networkMode],
+  );
 
   useEffect(() => {
     hydrate();
-    if (walletAddress) {
-      void loadServerTransactions(walletAddress);
+    if (!walletAddress) return;
+    const refresh = () => {
+      if (document.hidden) return;
+      if (authenticated) void loadServerTransactions(walletAddress);
       refreshBalances();
-    }
-  }, [hydrate, walletAddress, loadServerTransactions, refreshBalances]);
-
-  useEffect(() => {
-    let active = true;
-    let es: EventSource | null = null;
-
-    const isFresherSummary = (
-      next: ProtocolVolumeSummary,
-      prev: ProtocolVolumeSummary | null,
-    ): boolean => {
-      if (!prev) return true;
-      if (next.lastScannedBlock > prev.lastScannedBlock) return true;
-      if (next.lastScannedBlock < prev.lastScannedBlock) return false;
-      const nextTs = Date.parse(next.updatedAt || "");
-      const prevTs = Date.parse(prev.updatedAt || "");
-      if (Number.isFinite(nextTs) && Number.isFinite(prevTs)) {
-        return nextTs >= prevTs;
-      }
-      return true;
     };
-
-    const saveVolume = (summary: ProtocolVolumeSummary) => {
-      setProtocolVolume((prev) => {
-        if (!isFresherSummary(summary, prev)) return prev;
-        try {
-          const serialized = JSON.stringify(summary);
-          window.localStorage?.setItem(PROTOCOL_CACHE_KEY, serialized);
-          window.sessionStorage?.setItem(PROTOCOL_CACHE_KEY, serialized);
-        } catch {
-          // Ignore storage errors
-        }
-        return summary;
-      });
-      setProtocolLoading(false);
-    };
-
-    const fetchFastSnapshot = async () => {
-      try {
-        const res = await fetch("/api/analytics/protocol-volume?fast=1", { cache: "no-store" });
-        const json = (await res.json()) as { configured?: boolean; data?: ProtocolVolumeSummary | null };
-        if (active && json?.data) {
-          saveVolume(json.data);
-        }
-      } catch {
-        // Ignore transient network errors
-      } finally {
-        if (active) setProtocolLoading(false);
-      }
-    };
-
-    if (initialProtocolVolume) {
-      saveVolume(initialProtocolVolume);
-    }
-    void fetchFastSnapshot();
-
-    let streamTimer: ReturnType<typeof setTimeout> | null = null;
-    if (typeof EventSource !== "undefined") {
-      streamTimer = setTimeout(() => {
-        if (!active) return;
-        es = new EventSource("/api/analytics/stream");
-        es.addEventListener("protocol-volume", (ev) => {
-          if (!active) return;
-          try {
-            const summary = JSON.parse((ev as MessageEvent).data) as ProtocolVolumeSummary;
-            if (summary && typeof summary.totalUsdc === "number") {
-              saveVolume(summary);
-            }
-          } catch {
-            // Ignore malformed SSE payload
-          }
-        });
-      }, 150);
-    }
-
+    refresh();
+    const timer = setInterval(refresh, HISTORY_REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
-      active = false;
-      if (streamTimer) clearTimeout(streamTimer);
-      es?.close();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, []);
+  }, [hydrate, walletAddress, authenticated, loadServerTransactions, refreshBalances]);
 
   const stats = useMemo(() => {
-    const success = transactions.filter(isSuccessTx);
-    const successRate = transactions.length === 0 ? null : (success.length / transactions.length) * 100;
+    const success = computeSuccessRate(transactions);
 
     const completedUsdc = filterCompletedUsdTransactions(
       transactions,
@@ -218,8 +149,9 @@ export function AnalyticsClient({
     }));
 
     return {
-      successRate,
-      successCount: success.length,
+      successRate: success.rate,
+      successCount: success.succeeded,
+      finishedCount: success.finished,
       volumeUsdc,
       avgFee,
       days,
@@ -242,7 +174,7 @@ export function AnalyticsClient({
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Analytics</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Built from your session transactions
+            Protocol activity on Arc, plus your own transactions
             {stats.empty ? ". No transactions recorded yet." : ` · ${transactions.length} tx recorded`}
           </p>
         </div>
@@ -257,18 +189,17 @@ export function AnalyticsClient({
         )}
       </div>
 
-      {(protocolLoading || protocolVolume) && (
-        <Card className="mb-5 min-w-0 border-accent/25 bg-card">
+      <Card className="mb-5 min-w-0 border-accent/25 bg-card">
           <CardContent className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-medium uppercase tracking-wider text-accent">
-                    On-chain Protocol Volume (Arc Mainnet)
+                    Protocol Volume (Arc Mainnet)
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    Live
+                  <span role="status" className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${feedBadge.tone}`}>
+                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${feedBadge.dot}`} />
+                    {feedBadge.label}
                   </span>
                   {protocolVolume?.lastScannedBlock ? (
                     <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-mono tabular-nums text-muted-foreground">
@@ -279,8 +210,18 @@ export function AnalyticsClient({
                 <div className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
                   {protocolLoading && !protocolVolume
                     ? "Loading…"
-                    : `${formatUsdc(protocolVolume?.totalUsdc ?? 0)} USDC`}
+                    : protocolVolume
+                      ? `${formatUsdc(protocolVolume.totalUsdc)} USDC`
+                      : "Unavailable"}
                 </div>
+                {protocolVolume && (
+                  <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                    {typeof protocolVolume.routerUsdc === "number"
+                      ? `${formatUsdc(protocolVolume.routerUsdc)} from OrdenFi routers · ${formatUsdc(protocolVolume.recordedUsdc ?? 0)} from other app routes`
+                      : null}
+                    {ageMs !== null ? ` · Updated ${Math.round(ageMs / 1000)}s ago` : null}
+                  </p>
+                )}
               </div>
               {protocolVolume && (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -301,8 +242,7 @@ export function AnalyticsClient({
               )}
             </div>
           </CardContent>
-        </Card>
-      )}
+      </Card>
 
       <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -314,12 +254,12 @@ export function AnalyticsClient({
           {
             label: "Tx success rate",
             value: stats.successRate === null ? "N/A" : `${stats.successRate.toFixed(1)}%`,
-            subtitle: `${stats.successCount} successful of ${transactions.length} total`,
+            subtitle: `${stats.successCount} successful of ${stats.finishedCount} finished`,
           },
           {
             label: "Completed USDC volume",
             value: `${formatUsdc(stats.volumeUsdc)} USDC`,
-            subtitle: "Total successful USDC in session",
+            subtitle: "Successful volume in your history",
           },
           {
             label: "Avg network fee",

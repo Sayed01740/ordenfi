@@ -34,7 +34,10 @@ describe("POST /api/transactions request-body limit", () => {
   });
 
   it("persists a valid in-limit transaction using the existing response contract", async () => {
-    mocks.getSessionUser.mockResolvedValue(null);
+    mocks.getSessionUser.mockResolvedValue({
+      id: "user-1",
+      address: "0x1111111111111111111111111111111111111111",
+    });
     mocks.persistTransaction.mockResolvedValue("saved-tx-id");
 
     const response = await POST(new Request("http://localhost/api/transactions", {

@@ -75,7 +75,7 @@ async function syncLiveProtocolVolume(txHash?: string | null, status?: string, e
   if (!CONFIRMED_TX_STATUSES.has(String(status || "").toLowerCase())) return null;
   try {
     return await Promise.race([
-      notifyLiveTransactionRecorded(txHash),
+      notifyLiveTransactionRecorded(),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
     ]);
   } catch {

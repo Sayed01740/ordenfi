@@ -66,19 +66,23 @@ export async function persistTransactionToD1(
 export async function listTransactionsFromD1(opts: {
   walletAddress?: string;
   limit?: number;
-}): Promise<TransactionRecord[]> {
+  since?: Date;
+  /** Report an unavailable store instead of returning an empty list. */
+  throwOnError?: boolean;
+}): Promise<Array<TransactionRecord & { walletAddress?: string }>> {
   const cfg = workerConfig();
   if (!cfg) return [];
 
   try {
     const params = new URLSearchParams();
     if (opts.walletAddress) params.set("wallet", opts.walletAddress.toLowerCase());
+    if (opts.since) params.set("since", String(Math.floor(opts.since.getTime() / 1000)));
     if (opts.limit) params.set("limit", String(opts.limit));
     const res = await fetch(`${cfg.baseUrl}/v1/transactions/list?${params.toString()}`, {
       headers: { Authorization: `Bearer ${cfg.token}` },
       cache: "no-store",
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`transaction store responded ${res.status}`);
     const data = (await res.json()) as { transactions?: Array<Record<string, unknown>> };
     return (data.transactions || []).map((r) => {
       let steps: TransactionRecord["steps"] = [];
@@ -91,6 +95,7 @@ export async function listTransactionsFromD1(opts: {
       }
       return {
         id: String(r.client_id || ""),
+        walletAddress: typeof r.wallet_address === "string" ? r.wallet_address : undefined,
         type: String(r.type || "send") as TransactionRecord["type"],
         status: String(r.status || "pending") as TransactionRecord["status"],
         amount: String(r.amount || "0"),
@@ -107,7 +112,8 @@ export async function listTransactionsFromD1(opts: {
         createdAt: new Date(Number(r.created_at || 0) * 1000).toISOString(),
       };
     });
-  } catch {
+  } catch (err) {
+    if (opts.throwOnError) throw err;
     return [];
   }
 }

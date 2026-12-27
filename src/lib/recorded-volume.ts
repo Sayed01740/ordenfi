@@ -1,0 +1,221 @@
+import { erc20Abi, formatUnits, parseEventLogs, TransactionReceiptNotFoundError, type Hex } from "viem";
+import { createArcReadClient, durableChainFact, withArcRpc } from "@/lib/arc-rpc-server";
+import { computeTxUsdVolume, isSuccessTx, isTestnetTx } from "@/lib/analytics-volume";
+import { getPrisma, isDbConfigured } from "@/lib/db";
+import { isD1TxStoreConfigured, listTransactionsFromD1 } from "@/lib/d1-tx-store";
+
+/** App transactions from before this date were never part of the protocol total. */
+const LIVE_TX_CUTOFF = new Date("2026-12-18T00:00:00.000Z");
+const RECORDED_TX_TTL_MS = 8_000;
+const NOT_FOUND_TTL_MS = 60_000;
+
+/** Every USDC movement on Arc, native or ERC-20, is logged by one of these. */
+const USDC_LOG_DECIMALS: Record<string, number> = {
+  "0xfffffffffffffffffffffffffffffffffffffffe": 18,
+  "0x3600000000000000000000000000000000000000": 6,
+};
+
+export interface RecordedLiveTx {
+  type: string;
+  amount: string;
+  token: string;
+  tokenOut?: string | null;
+  fromChain?: string | null;
+  toChain?: string | null;
+  message?: string | null;
+  stepsJson?: string | null;
+  txHash?: string | null;
+  walletAddress?: string | null;
+}
+
+/** What the chain says about a transaction the app reported. */
+export interface TxUsdcProof {
+  /** Sender plus everyone who sent or received USDC in the transaction. */
+  parties: string[];
+  /** Most USDC that any single party sent or received. */
+  usdc: number;
+}
+
+let rowsCache: { expiresAt: number; rows: RecordedLiveTx[] } | null = null;
+let lastGoodRows: RecordedLiveTx[] | null = null;
+const proofs = new Map<string, TxUsdcProof>();
+const notFoundUntil = new Map<string, number>();
+
+export function invalidateRecordedVolume(): void {
+  rowsCache = null;
+}
+
+export function isRecordedVolumeConfigured(): boolean {
+  return isDbConfigured() || isD1TxStoreConfigured();
+}
+
+export function summarizeUsdcReceipt(receipt: {
+  from: string;
+  logs: Parameters<typeof parseEventLogs>[0]["logs"];
+}): TxUsdcProof {
+  const flows = new Map<string, number>();
+  const parties = new Set([receipt.from.toLowerCase()]);
+  const add = (key: string, value: number) => flows.set(key, (flows.get(key) ?? 0) + value);
+
+  for (const log of parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs: receipt.logs })) {
+    const emitter = log.address.toLowerCase();
+    const decimals = USDC_LOG_DECIMALS[emitter];
+    if (decimals === undefined) continue;
+    const value = Number(formatUnits(log.args.value, decimals));
+    const from = log.args.from.toLowerCase();
+    const to = log.args.to.toLowerCase();
+    parties.add(from).add(to);
+    // Emitters mirror each other, so keep their sums apart.
+    add(`${emitter}:out:${from}`, value);
+    add(`${emitter}:in:${to}`, value);
+  }
+  return { parties: [...parties], usdc: Math.max(0, ...flows.values()) };
+}
+
+/** Null when Arc has no successful transaction with this hash. */
+async function loadProof(hash: string): Promise<TxUsdcProof | null> {
+  const known = proofs.get(hash);
+  if (known) return known;
+  if ((notFoundUntil.get(hash) ?? 0) > Date.now()) return null;
+  try {
+    const proof = await durableChainFact(`usdc-proof:${hash}`, () =>
+      withArcRpc(async () => {
+        const receipt = await createArcReadClient()
+          .getTransactionReceipt({ hash: hash as Hex })
+          .catch((err) => {
+            if (err instanceof TransactionReceiptNotFoundError) return null;
+            throw err;
+          });
+        return receipt;
+      }).then((receipt) => {
+        if (!receipt) throw new TransactionReceiptNotFoundError({ hash: hash as Hex });
+        return receipt.status === "success" ? summarizeUsdcReceipt(receipt) : { parties: [], usdc: 0 };
+      }),
+    );
+    proofs.set(hash, proof);
+    return proof;
+  } catch (err) {
+    if (!(err instanceof TransactionReceiptNotFoundError)) throw err;
+    notFoundUntil.set(hash, Date.now() + NOT_FOUND_TTL_MS);
+    return null;
+  }
+}
+
+function isArcMainnetName(chain?: string | null): boolean {
+  return chain === "Arc" || chain === "Arc_Mainnet";
+}
+
+/** Rows that could add volume: on Arc mainnet, not already counted, one per hash. */
+export function selectUncountedRows(rows: RecordedLiveTx[], countedHashes: ReadonlySet<string>) {
+  const out = new Map<string, RecordedLiveTx[]>();
+  for (const tx of rows) {
+    if (isTestnetTx(tx as Parameters<typeof isTestnetTx>[0])) continue;
+    if (!isArcMainnetName(tx.fromChain) && !isArcMainnetName(tx.toChain)) continue;
+    const hash = String(tx.txHash || "").trim().toLowerCase();
+    if (!/^0x[a-f0-9]{64}$/.test(hash) || countedHashes.has(hash)) continue;
+    out.set(hash, [...(out.get(hash) ?? []), tx]);
+  }
+  return out;
+}
+
+/**
+ * Add up reported transactions, never more than the chain shows. A report counts
+ * only when its wallet took part in the transaction, so a stranger's hash or an
+ * inflated amount adds nothing.
+ */
+export function aggregateRecordedTransactions(
+  uncounted: Map<string, RecordedLiveTx[]>,
+  proofByHash: ReadonlyMap<string, TxUsdcProof>,
+) {
+  const out = { sendUsdc: 0, bridgeUsdc: 0, swapUsdc: 0, agentUsdc: 0, totalEvents: 0, usdcEvents: 0 };
+  for (const [hash, reports] of uncounted) {
+    const proof = proofByHash.get(hash);
+    const tx = proof && reports.find((r) => proof.parties.includes(String(r.walletAddress || "").toLowerCase()));
+    if (!proof || !tx) continue;
+    out.totalEvents += 1;
+
+    const claimed = computeTxUsdVolume({
+      amount: tx.amount,
+      token: tx.token as never,
+      tokenOut: (tx.tokenOut ?? undefined) as never,
+      message: tx.message ?? undefined,
+    });
+    const usdc = Math.min(claimed, proof.usdc);
+    if (!(usdc > 0)) continue;
+    out.usdcEvents += 1;
+
+    const isAgent =
+      `${tx.message || ""} ${tx.stepsJson || ""}`.toLowerCase().includes("auto-pilot") ||
+      tx.type === "unified_spend";
+    if (isAgent) out.agentUsdc += usdc;
+    else if (tx.type === "bridge") out.bridgeUsdc += usdc;
+    else if (tx.type === "swap") out.swapUsdc += usdc;
+    else out.sendUsdc += usdc;
+  }
+  return out;
+}
+
+async function loadRows(): Promise<RecordedLiveTx[]> {
+  if (rowsCache && Date.now() < rowsCache.expiresAt) return rowsCache.rows;
+  const rows: RecordedLiveTx[] = [];
+
+  if (isDbConfigured()) {
+    rows.push(
+      ...(await getPrisma().transaction.findMany({
+        where: {
+          executionMode: "live",
+          status: { in: ["success", "completed", "confirmed"] },
+          createdAt: { gte: LIVE_TX_CUTOFF },
+          txHash: { not: null },
+        },
+        select: {
+          type: true,
+          amount: true,
+          token: true,
+          tokenOut: true,
+          fromChain: true,
+          toChain: true,
+          message: true,
+          stepsJson: true,
+          txHash: true,
+          walletAddress: true,
+        },
+      })),
+    );
+  }
+  if (isD1TxStoreConfigured()) {
+    const stored = await listTransactionsFromD1({ limit: 1000, since: LIVE_TX_CUTOFF, throwOnError: true });
+    for (const t of stored) {
+      if (t.executionMode !== "live" || !isSuccessTx(t)) continue;
+      rows.push({ ...t, stepsJson: JSON.stringify(t.steps || []) });
+    }
+  }
+
+  rowsCache = { expiresAt: Date.now() + RECORDED_TX_TTL_MS, rows };
+  lastGoodRows = rows;
+  return rows;
+}
+
+/** Off-router volume. `partial` means some reports could not be checked right now. */
+export async function getRecordedVolume(countedHashes: ReadonlySet<string>) {
+  let partial = false;
+  const rows = await loadRows().catch((err) => {
+    console.warn("[recorded-volume] transaction store unavailable", err);
+    if (!lastGoodRows) partial = true;
+    return lastGoodRows ?? [];
+  });
+  const uncounted = selectUncountedRows(rows, countedHashes);
+  const proofByHash = new Map<string, TxUsdcProof>();
+  await Promise.all(
+    [...uncounted.keys()].map(async (hash) => {
+      try {
+        const proof = await loadProof(hash);
+        if (proof) proofByHash.set(hash, proof);
+      } catch (err) {
+        partial = true;
+        console.warn("[recorded-volume] receipt check failed", err);
+      }
+    }),
+  );
+  return { ...aggregateRecordedTransactions(uncounted, proofByHash), partial };
+}

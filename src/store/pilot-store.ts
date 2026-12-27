@@ -17,6 +17,8 @@ import {
 } from "@/lib/persistence";
 import { explorerTxUrl, IS_ARC_MAINNET, getArcNetworkMeta } from "@/lib/arc-chain";
 import { DEMO_TRANSACTIONS } from "@/lib/demo-data";
+import { publishProtocolVolume } from "@/lib/protocol-volume-cache";
+import type { ProtocolVolumeSummary } from "@/lib/protocol-volume";
 
 function isBridgeDestinationTx(tx: TransactionRecord): boolean {
   if (tx.type !== "bridge") return false;
@@ -106,26 +108,22 @@ interface PilotState {
   resetInMemoryTransactions: () => void;
 }
 
-const PROTOCOL_VOLUME_CACHE_KEY = "ordenfi_protocol_volume_v1";
-
-function writeProtocolVolumeCache(next: { totalUsdc?: number } | null | undefined) {
-  if (typeof window === "undefined" || !next || typeof next.totalUsdc !== "number") return;
-  try {
-    const rawPrev =
-      window.localStorage.getItem(PROTOCOL_VOLUME_CACHE_KEY) ||
-      window.sessionStorage.getItem(PROTOCOL_VOLUME_CACHE_KEY);
-    if (rawPrev) {
-      const prev = JSON.parse(rawPrev) as { totalUsdc?: number };
-      if (typeof prev?.totalUsdc === "number" && next.totalUsdc < prev.totalUsdc) {
-        return;
-      }
-    }
-    const serialized = JSON.stringify(next);
-    window.localStorage.setItem(PROTOCOL_VOLUME_CACHE_KEY, serialized);
-    window.sessionStorage.setItem(PROTOCOL_VOLUME_CACHE_KEY, serialized);
-  } catch {
-    // Ignore storage quota errors
+/**
+ * A bridge leaving Arc finishes with the destination mint hash, which the
+ * server cannot find on Arc. Report the Arc burn so the bridge is verified,
+ * stored as complete, and counted once.
+ */
+function serverTxReference(record: TransactionRecord): Pick<TransactionRecord, "txHash" | "explorerUrl"> {
+  const burnTxHash = (record.bridgeResult as { burnTxHash?: unknown } | undefined)?.burnTxHash;
+  if (
+    record.type === "bridge" &&
+    (record.fromChain === "Arc" || record.fromChain === "Arc_Mainnet") &&
+    typeof burnTxHash === "string" &&
+    /^0x[a-fA-F0-9]{64}$/.test(burnTxHash)
+  ) {
+    return { txHash: burnTxHash, explorerUrl: explorerTxUrl(burnTxHash, record.fromChain) };
   }
+  return { txHash: record.txHash, explorerUrl: record.explorerUrl };
 }
 
 function persistTxAndSyncVolume(record: TransactionRecord, wallet?: string | null) {
@@ -144,8 +142,7 @@ function persistTxAndSyncVolume(record: TransactionRecord, wallet?: string | nul
       recipient: record.recipient,
       recipientLabel: record.recipientLabel,
       feeUsd: record.feeUsd,
-      txHash: record.txHash,
-      explorerUrl: record.explorerUrl,
+      ...serverTxReference(record),
       executionMode: record.executionMode || "live",
       message: record.message,
       stepsJson: JSON.stringify(record.steps || []),
@@ -154,8 +151,8 @@ function persistTxAndSyncVolume(record: TransactionRecord, wallet?: string | nul
   })
     .then(async (res) => {
       if (!res.ok) return;
-      const data = (await res.json()) as { protocolVolume?: { totalUsdc?: number } };
-      writeProtocolVolumeCache(data?.protocolVolume);
+      const data = (await res.json()) as { protocolVolume?: ProtocolVolumeSummary };
+      publishProtocolVolume(data?.protocolVolume);
     })
     .catch(() => {});
 }

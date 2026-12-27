@@ -107,3 +107,24 @@ export function filterCompletedUsdTransactions(
     return computeTxUsdVolume(t) > 0;
   });
 }
+
+/**
+ * Transactions the wallet statistics should describe: real activity on the
+ * selected network, or the sample set when that is all there is.
+ */
+export function selectAnalyticsTransactions(
+  transactions: TransactionRecord[],
+  networkMode: "mainnet" | "testnet",
+): TransactionRecord[] {
+  const live = transactions.filter((t) => !isDemoTx(t));
+  if (live.length === 0) return transactions;
+  return live.filter((t) => isTestnetTx(t) === (networkMode === "testnet"));
+}
+
+/** Share of finished transactions that succeeded; pending ones are not failures. */
+export function computeSuccessRate(transactions: Pick<TransactionRecord, "status">[]) {
+  const succeeded = transactions.filter(isSuccessTx).length;
+  const failed = transactions.filter((t) => t.status === "error").length;
+  const finished = succeeded + failed;
+  return { succeeded, finished, rate: finished === 0 ? null : (succeeded / finished) * 100 };
+}

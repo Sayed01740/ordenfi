@@ -42,8 +42,8 @@ const RecoveryPanelBody = dynamic(
   () => import("@/components/panels/action-panels").then((m) => m.RecoveryPanelBody),
   { ssr: false },
 );
-const QrPayCard = dynamic(
-  () => import("@/components/pay/qr-pay").then((m) => m.QrPayCard),
+const ReceivePanel = dynamic(
+  () => import("@/components/pay/receive-panel").then((m) => m.ReceivePanel),
   { ssr: false, loading: ToolPanelLoading },
 );
 const BatchPayrollCard = dynamic(
@@ -169,7 +169,7 @@ export function ToolsWorkspace({
       short: "Cross-Chain",
       icon: Waypoints,
     },
-    { id: "receive" as const, label: "Receive", short: "Payment links & QR", icon: QrCode },
+    { id: "receive" as const, label: "Receive", short: "Payment links, QR & invoices", icon: QrCode },
     { id: "batch" as const, label: "Batch Payments", short: "Single-sig Disperse & batch USDC", icon: Users },
     { id: "escrow" as const, label: "Escrow", short: "Trustless USDC/EURC task escrow", icon: ShieldCheck },
     { id: "buy-usdc" as const, label: "Buy USDC", short: "Fiat Onramp", icon: CreditCard },
@@ -400,7 +400,7 @@ export function ToolsWorkspace({
             t.id === "send" ? <SendPanelBody key={draft?.revision ?? 0} initialPlan={plan?.type === "send" ? plan : undefined} onDraftSubmitted={draft ? clearSubmittedDraft : undefined} /> :
             t.id === "swap" ? <SwapCard key={draft?.revision ?? 0} connected={Boolean(walletAddress)} initialPlan={plan?.type === "swap" ? plan : undefined} onDraftSubmitted={draft ? clearSubmittedDraft : undefined} /> :
             t.id === "bridge" ? <><BridgePanelBody /><RecoveryPanelBody /></> :
-            t.id === "receive" ? <QrPayCard embedded /> :
+            t.id === "receive" ? <ReceivePanel /> :
             t.id === "batch" ? <BatchPayrollCard key={batchDraft?.revision ?? 0} initialDraft={batchDraft?.plan} /> :
             t.id === "escrow" ? <EscrowCard key={escrowDraft?.revision ?? 0} initialDraft={escrowDraft?.plan} /> :
             t.id === "buy-usdc" ? <OnrampCard embedded /> : <UnifiedBalanceCard embedded />

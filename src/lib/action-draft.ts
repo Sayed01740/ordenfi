@@ -1,6 +1,7 @@
 import { isAddress } from "viem";
 import { getAssistantPlan, type AssistantPlan } from "@/lib/assistant-plan";
 import { BATCH_RECIPIENT_LIMIT, reviewBatchRows } from "@/lib/batch-import";
+import { decodeHashPayload, encodeHashPayload } from "@/lib/hash-payload";
 import { isPaymentAddress, validateUsdcAmount, type PaymentChain } from "@/lib/payment-tools";
 import type { ActionPreview, PayrollRecipient } from "@/types";
 
@@ -97,11 +98,7 @@ export function checkActionDraft(input: unknown): ActionDraft {
 
 /** The draft sits after "#", which browsers do not send, so recipients stay out of server logs. */
 export function createDraftLink(origin: string, input: ActionDraft): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(checkActionDraft(input)));
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  const encoded = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const link = `${new URL("/app", origin).toString()}${HASH_KEY}${encoded}`;
+  const link = `${new URL("/app", origin).toString()}${HASH_KEY}${encodeHashPayload(checkActionDraft(input))}`;
   if (link.length > DRAFT_LINK_LIMIT) {
     throw new Error("This list is too long for a link. Split it into batches of about 40 payments, or import a CSV file in the Batch Payments tab.");
   }
@@ -111,13 +108,5 @@ export function createDraftLink(origin: string, input: ActionDraft): string {
 /** Returns null when the hash is not a draft, and throws when a draft is damaged or invalid. */
 export function parseDraftHash(hash: string): ActionDraft | null {
   if (!hash.startsWith(HASH_KEY)) return null;
-  let value: unknown;
-  try {
-    if (hash.length > DRAFT_LINK_LIMIT) throw new Error("too long");
-    const binary = atob(hash.slice(HASH_KEY.length).replace(/-/g, "+").replace(/_/g, "/"));
-    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
-  } catch {
-    throw new Error("This link is damaged or incomplete. Ask for a new one.");
-  }
-  return checkActionDraft(value);
+  return checkActionDraft(decodeHashPayload(hash.slice(HASH_KEY.length), DRAFT_LINK_LIMIT));
 }

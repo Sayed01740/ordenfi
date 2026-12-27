@@ -63,6 +63,26 @@ describe("reviewed Arc payment network", () => {
     expect(result).toMatchObject({ status: "retryable", txHash: hash, retryable: true });
   });
 
+  it("puts an invoice tag in the router call and refuses to pay without a router", async () => {
+    const signed: Record<string, unknown>[] = [];
+    const provider = { request: async ({ method, params }: { method: string; params?: unknown[] }) => {
+      if (method === "eth_chainId") return "0x13b2";
+      if (method === "eth_requestAccounts" || method === "eth_accounts") return [sender];
+      if (method === "eth_estimateGas") return "0x10000";
+      if (method === "eth_sendTransaction") { signed.push(params![0] as Record<string, unknown>); return hash; }
+      throw new Error(`Unexpected wallet call: ${method}`);
+    } } as InjectedProvider;
+    const tag = `ordenfi.xyz:inv:${"a".repeat(32)}`;
+    vi.stubEnv("NEXT_PUBLIC_ORDENFI_MAINNET_ROUTER_ADDRESS", "");
+    vi.stubEnv("NEXT_PUBLIC_ORDENFI_ROUTER_ADDRESS", "");
+    await expect(liveSendUsdcOnArc({ amount: "1", recipient, provider, expectedChainId: 5042, tag })).rejects.toThrow("not available");
+    expect(signed).toEqual([]);
+    vi.stubEnv("NEXT_PUBLIC_ORDENFI_MAINNET_ROUTER_ADDRESS", "0x11a77a75f468e57fa8c009f54764e389b4f3fe32");
+    await liveSendUsdcOnArc({ amount: "1", recipient, provider, expectedChainId: 5042, tag });
+    await liveSendUsdcOnArc({ amount: "1", recipient, provider, expectedChainId: 5042 });
+    expect(signed.map(tx => tx.data)).toEqual([encodeRouterSendNative(recipient, tag), encodeRouterSendNative(recipient, "ordenfi.xyz:send")]);
+  });
+
   it("refuses to sign if the wallet changes network during the balance check", async () => {
     let walletChain = "0x13b2";
     let signed = false;

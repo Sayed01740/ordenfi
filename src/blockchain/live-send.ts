@@ -166,6 +166,8 @@ export async function liveSendUsdcOnArc(params: {
    * a different account that happens to be exposed by the injected wallet.
    */
   fromAddress?: Address;
+  /** Recorded on-chain by the router to tie the payment to an invoice. */
+  tag?: string;
 }): Promise<TransactionRecord> {
   if (typeof window === "undefined") {
     throw new Error("Live send must run in the browser with your connected wallet.");
@@ -257,7 +259,9 @@ export async function liveSendUsdcOnArc(params: {
   }
   try {
     const routerAddr = getOrdenFiRouterAddress(meta.isMainnet);
-    const routerData = routerAddr ? encodeRouterSendNative(to, "ordenfi.xyz:send") : undefined;
+    // Without the router the tag would be lost and the invoice would look unpaid.
+    if (params.tag && !routerAddr) throw new Error("Invoice payments are not available on this network.");
+    const routerData = routerAddr ? encodeRouterSendNative(to, params.tag ?? "ordenfi.xyz:send") : undefined;
     const valueHex = `0x${nativeWei.toString(16)}`;
     const txPayload: Record<string, string> = routerAddr && routerData
       ? {

@@ -2,6 +2,7 @@
 import { IS_ARC_MAINNET } from "@/lib/arc-chain";
 import { orchestrateUserMessage } from "@/ai/orchestrator";
 import { runCctpxBridgeFlow, runSendFlow, runUnifiedDeposit, runUnifiedGetBalances, runUnifiedSpend } from "@/blockchain/appkit-service";
+import { liveSendUsdcOnArc } from "@/blockchain/live-send";
 import { runCircleSafeSwapFlow } from "@/blockchain/circle-safe-swap";
 import { executeCircleCctpBridge } from "@/blockchain/circle-cctp-bridge";
 import { runBridgeKitRecovery } from "@/blockchain/bridge-kit-service";
@@ -112,6 +113,19 @@ export async function executeSend(params: { amount: string; token?: string; deli
           if (active?.name) params.onStatus?.(`${active.name}${active.state === "success" ? " ✓" : "…"}`);
         }
       : undefined,
+  });
+}
+
+/** A USDC send on Arc Mainnet that carries an invoice's on-chain code. */
+export async function executeInvoicePayment(params: { amount: string; recipient: string; label: string; tag: string; fromAddress: string; onStatus?: (message: string) => void }): Promise<TransactionRecord> {
+  return liveSendUsdcOnArc({
+    amount: params.amount,
+    recipient: params.recipient,
+    recipientLabel: params.label,
+    fromAddress: params.fromAddress as `0x${string}`,
+    expectedChainId: 5042,
+    tag: params.tag,
+    onStep: (steps) => { const active = currentStep(steps); if (active?.name) params.onStatus?.(`${active.name}${active.state === "success" ? " ✓" : "…"}`); },
   });
 }
 

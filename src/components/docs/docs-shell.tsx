@@ -332,6 +332,7 @@ export function DocsShell() {
 
           <DocsSection id="receive" title="Receive USDC">
             <p>Generate shareable payment links and QR codes with pre-filled amount, recipient address, and Arc network. Payers review and sign directly in their own wallet.</p>
+            <p>Choose Invoice to add an invoice number, due date and description. The client opens the link, checks the details and pays in USDC on Arc Mainnet. The invoice shows as paid once Arc confirms a payment made through its link. USDC sent straight to your address is not matched to an invoice. The details are inside the link, and your list of invoices stays in your browser.</p>
           </DocsSection>
 
           <DocsSection id="batch-payroll" title="Batch payments">

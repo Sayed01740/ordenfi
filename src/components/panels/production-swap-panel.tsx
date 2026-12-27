@@ -207,6 +207,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   const [dcaMaxRuns, setDcaMaxRuns] = useState<string>("5");
   const [limitTargetRate, setLimitTargetRate] = useState<string>("");
   const [orders, setOrders] = useState<SwapAutomationOrder[]>([]);
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     setOrders(loadSwapOrders(walletAddress));
@@ -215,6 +216,34 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   const updateOrders = (next: SwapAutomationOrder[]) => {
     setOrders(next);
     saveSwapOrders(walletAddress, next);
+  };
+
+  const completePendingOrder = () => {
+    if (!pendingOrderId) return;
+    const ord = orders.find((o) => o.id === pendingOrderId);
+    if (!ord) {
+      setPendingOrderId(null);
+      return;
+    }
+    const nextRuns = ord.runsCompleted + 1;
+    const done = ord.kind === "limit" || (ord.maxRuns ? nextRuns >= ord.maxRuns : false);
+    updateOrders(
+      orders.map((o) =>
+        o.id === ord.id
+          ? {
+              ...o,
+              runsCompleted: nextRuns,
+              lastTriggeredAt: new Date().toISOString(),
+              status: done ? "completed" : o.status,
+              nextRunAt:
+                !done && o.kind === "dca" && o.intervalHours
+                  ? new Date(Date.now() + o.intervalHours * 3600_000).toISOString()
+                  : o.nextRunAt,
+            }
+          : o,
+      ),
+    );
+    setPendingOrderId(null);
   };
   const [lifiTokens, setLifiTokens] = useState<LifiTokenOption[]>([]);
   const [tokenIn, setTokenIn] = useState<string>(initialPlan?.tokenIn ?? "USDC");
@@ -588,6 +617,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           type Candidate = {
             engine: "lifi" | "native" | "kyberswap";
             outNum: number;
+            outUsd: number;
             score: number;
             quote: SwapQuote;
           };
@@ -599,11 +629,13 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             const outDec = outMeta?.decimals ?? lq.action?.toToken?.decimals ?? 6;
             const outStr = formatUnits(BigInt(lq.estimate!.toAmount!), outDec);
             const outNum = Number(outStr);
+            const outUsd = Number((lq.estimate as { toAmountUSD?: string } | undefined)?.toAmountUSD || 0);
             const gasUsd = Number(lq.estimate?.gasCosts?.[0]?.amountUSD || 0.02);
             if (Number.isFinite(outNum) && outNum > 0) {
               candidates.push({
                 engine: "lifi",
                 outNum,
+                outUsd: Number.isFinite(outUsd) ? outUsd : 0,
                 score: isStableOut && Number.isFinite(gasUsd) ? outNum - gasUsd : outNum,
                 quote: {
                   amountOut: outStr,
@@ -622,11 +654,13 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             const minOut = (rawOut * BigInt(10_000 - slippageBps)) / 10_000n;
             const outStr = formatUnits(rawOut, outTok.decimals);
             const outNum = Number(outStr);
+            const outUsd = Number(uq.routeSummary.amountOutUsd || 0);
             const gasUsd = Number(uq.routeSummary.gasUsd || 0.02);
             if (Number.isFinite(outNum) && outNum > 0) {
               candidates.push({
                 engine: "native",
                 outNum,
+                outUsd: Number.isFinite(outUsd) ? outUsd : 0,
                 score: isStableOut && Number.isFinite(gasUsd) ? outNum - gasUsd : outNum,
                 quote: {
                   amountOut: outStr,
@@ -646,12 +680,14 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             const minOut = (rawOut * BigInt(10_000 - slippageBps)) / 10_000n;
             const outStr = formatUnits(rawOut, outTok.decimals);
             const outNum = Number(outStr);
+            const outUsd = Number(kq.routeSummary.amountOutUsd || 0);
             const gasUsd = Number(kq.routeSummary.gasUsd || 0.02);
             const dexName = kq.routeSummary.route?.[0]?.[0]?.exchange || "Aggregator";
             if (Number.isFinite(outNum) && outNum > 0) {
               candidates.push({
                 engine: "kyberswap",
                 outNum,
+                outUsd: Number.isFinite(outUsd) ? outUsd : 0,
                 score: isStableOut && Number.isFinite(gasUsd) ? outNum - gasUsd : outNum,
                 quote: {
                   amountOut: outStr,
@@ -671,11 +707,16 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             const runnerUp = candidates[1];
             const savingsPct = runnerUp && runnerUp.outNum > 0 ? ((best.outNum - runnerUp.outNum) / runnerUp.outNum) * 100 : 0;
             const inNum = Number(amount);
-            const isStablePair = /^(USDC|EURC|USDT|USDE|DAI|PYUSD)$/i.test(tokenIn) && isStableOut;
-            const impactPct =
-              isStablePair && Number.isFinite(inNum) && inNum > 0 && best.outNum < inNum
-                ? ((inNum - best.outNum) / inNum) * 100
-                : null;
+            const isUsdIn = /^(USDC|USDT|USDE|DAI|PYUSD)$/i.test(tokenIn);
+            const isUsdOut = /^(USDC|USDT|USDE|DAI|PYUSD)$/i.test(tokenOut);
+            let impactPct: number | null = null;
+            if (isUsdIn && Number.isFinite(inNum) && inNum > 0) {
+              if (best.outUsd > 0 && best.outUsd < inNum) {
+                impactPct = ((inNum - best.outUsd) / inNum) * 100;
+              } else if (isUsdOut && best.outNum < inNum) {
+                impactPct = ((inNum - best.outNum) / inNum) * 100;
+              }
+            }
             const comparedQuotes = candidates.map((c, idx) => ({
               engine: c.engine,
               label: c.engine === "native" ? "Uniswap V3" : c.engine === "kyberswap" ? "KyberSwap" : "LI.FI",
@@ -873,14 +914,10 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     const timer = window.setInterval(() => {
       if (quoteBusy || swapBusy) return;
       const liveRateNum = quote?.amountOut && Number(amount) > 0 ? Number(quote.amountOut) / Number(amount) : null;
-      const dueOrder = orders.find(
-        (o) =>
-          o.tokenIn === tokenIn &&
-          o.tokenOut === tokenOut &&
-          (autoPilotMaxPerTx <= 0 || Number(o.amount) <= autoPilotMaxPerTx) &&
-          isSwapOrderReady(o, liveRateNum),
+      const dueOrder = orders.find((o) =>
+        isSwapOrderReady(o, o.tokenIn === tokenIn && o.tokenOut === tokenOut ? liveRateNum : null),
       );
-      if (dueOrder) {
+      if (dueOrder && (autoPilotMaxPerTx <= 0 || !/^(USDC|USDT|USDE|DAI|PYUSD)$/i.test(dueOrder.tokenIn) || Number(dueOrder.amount) <= autoPilotMaxPerTx)) {
         setNotice(`Auto-Pilot ${dueOrder.kind.toUpperCase()} order (${dueOrder.amount} ${dueOrder.tokenIn} → ${dueOrder.tokenOut}) is ready — click Run now to sign.`);
       }
     }, 30_000);
@@ -1403,7 +1440,10 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             ? { amountUsd: outUsd }
             : {}),
         });
-        if (tx.txHash || tx.status === "success") onDraftSubmitted?.();
+        if (tx.txHash || tx.status === "success") {
+          onDraftSubmitted?.();
+          completePendingOrder();
+        }
         setActiveTx(tx.id);
         setAmount("0");
         setQuote(null);
@@ -1429,7 +1469,10 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           onStatus: (m) => setNotice(m),
         });
         addTransaction(tx);
-        if (tx.txHash || tx.status === "success") onDraftSubmitted?.();
+        if (tx.txHash || tx.status === "success") {
+          onDraftSubmitted?.();
+          completePendingOrder();
+        }
         setActiveTx(tx.id);
         setAmount("0");
         setQuote(null);
@@ -1457,7 +1500,10 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
             onStatus: (m) => setNotice(m),
           });
           addTransaction(tx);
-          if (tx.txHash || tx.status === "success") onDraftSubmitted?.();
+          if (tx.txHash || tx.status === "success") {
+          onDraftSubmitted?.();
+          completePendingOrder();
+        }
           setActiveTx(tx.id);
           setAmount("0");
           setQuote(null);
@@ -1523,6 +1569,9 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                 disabled={quoteBusy || swapBusy}
                 onClick={() => {
                   setOrderMode(m.id);
+                  if (m.id === "limit" && !limitTargetRate && rate) {
+                    setLimitTargetRate(rate);
+                  }
                   setError(null);
                   setNotice(null);
                 }}
@@ -1845,8 +1894,14 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                     setError("Enter a valid positive amount for this order.");
                     return;
                   }
-                  if (autoPilotMaxPerTx > 0 && amt > autoPilotMaxPerTx) {
-                    setError(`Order amount (${amt} USDC) exceeds Auto-Pilot per-tx cap (${autoPilotMaxPerTx} USDC).`);
+                  const isUsdIn = /^(USDC|USDT|USDE|DAI|PYUSD)$/i.test(tokenIn);
+                  const usdEstimate = isUsdIn
+                    ? amt
+                    : tokenOut === "USDC" && quote?.amountOut
+                      ? Number(quote.amountOut)
+                      : null;
+                  if (autoPilotMaxPerTx > 0 && usdEstimate !== null && Number.isFinite(usdEstimate) && usdEstimate > autoPilotMaxPerTx) {
+                    setError(`Order value (~${usdEstimate.toFixed(2)} USDC) exceeds Auto-Pilot per-tx cap (${autoPilotMaxPerTx} USDC).`);
                     return;
                   }
                   if (orderMode === "limit") {
@@ -2063,29 +2118,15 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                         type="button"
                         disabled={swapBusy}
                         onClick={() => {
+                          setQuote(null);
+                          setPrepared(null);
+                          setPendingApproval(null);
+                          setPendingOrderId(ord.id);
                           setTokenIn(ord.tokenIn);
                           setTokenOut(ord.tokenOut);
                           setAmount(ord.amount);
                           setOrderMode("instant");
                           setAutoQuote(true);
-                          const nextRuns = ord.runsCompleted + 1;
-                          const done = ord.kind === "limit" || (ord.maxRuns ? nextRuns >= ord.maxRuns : false);
-                          updateOrders(
-                            orders.map((o) =>
-                              o.id === ord.id
-                                ? {
-                                    ...o,
-                                    runsCompleted: nextRuns,
-                                    lastTriggeredAt: new Date().toISOString(),
-                                    status: done ? "completed" : o.status,
-                                    nextRunAt:
-                                      !done && o.kind === "dca" && o.intervalHours
-                                        ? new Date(Date.now() + o.intervalHours * 3600_000).toISOString()
-                                        : o.nextRunAt,
-                                  }
-                                : o,
-                            ),
-                          );
                           setNotice(`Loaded ${ord.kind.toUpperCase()} order into Instant Swap — click Swap to sign.`);
                         }}
                         className="rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent hover:bg-accent/20"

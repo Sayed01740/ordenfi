@@ -18,9 +18,12 @@
 | `get_balances` | USDC, EURC and cirBTC balances of an address |
 | `get_swap_quote` | Indicative Arc Mainnet quote (KyberSwap) |
 | `get_escrow` | Reads an escrow from the contract by task ID |
+| `get_invoice_status` | Reads from Arc whether an invoice link has been paid |
 | `prepare_swap` | Link to a filled-in swap (USDC, EURC, cirBTC) |
 | `prepare_payment` | Link to a filled-in USDC payment |
 | `prepare_payroll` | Link to a filled-in batch, about 40 payments per link |
+| `prepare_saved_payroll` | Link that opens a payroll list saved in the user's browser, by name |
+| `prepare_invoice` | Link to a filled-in USDC invoice (Arc Mainnet) |
 | `prepare_escrow` | Link to a filled-in USDC or EURC escrow |
 
 `network` defaults to `mainnet`; pass `testnet` to practise.
@@ -30,6 +33,8 @@
 A draft is stored after `#draft=` in the URL. Browsers do not send that part to the server, so recipients and amounts stay out of our logs. The MCP request itself does contain them; the endpoint does not store or log them.
 
 `src/lib/action-draft.ts` validates each draft twice: when the link is made and again when it is opened, because anyone can write a link. Addresses with a wrong checksum are rejected. A draft made for one network cannot be submitted on the other.
+
+Saved payroll lists stay in the browser, so the server never sees their contents and cannot say whether a name exists. An invoice draft never carries a receiving address: the form uses the connected wallet unless the user types another one.
 
 ## Code
 

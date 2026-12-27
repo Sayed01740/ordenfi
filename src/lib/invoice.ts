@@ -63,6 +63,21 @@ export function checkInvoice(input: unknown): Invoice {
   return invoice;
 }
 
+/** The parts of an invoice someone else may fill in. The receiving address is left out on purpose: a link must not choose who gets paid. */
+export type InvoiceDraft = Pick<Invoice, "number" | "from" | "billTo" | "description" | "amount" | "due">;
+
+/** Number and business name may be empty: the form suggests the next number and remembers the name. */
+export function checkInvoiceDraft(input: Record<string, unknown>): InvoiceDraft {
+  const { number, from, billTo, description, amount, due } = checkInvoice({
+    ...input,
+    number: text(input.number) || "-",
+    from: text(input.from) || "-",
+    // Stand-ins for the parts the form adds.
+    id: "0".repeat(32), block: 1, to: `0x${"1".repeat(40)}`, issued: "2026-01-01",
+  });
+  return { number: text(input.number) && number, from: text(input.from) && from, billTo, description, amount, due };
+}
+
 export function newInvoiceId() {
   return toHex(crypto.getRandomValues(new Uint8Array(16))).slice(2);
 }

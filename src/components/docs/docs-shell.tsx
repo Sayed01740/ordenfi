@@ -348,7 +348,7 @@ export function DocsShell() {
               <code className="break-all text-xs text-foreground">https://ordenfi.xyz/api/mcp</code>
               <CopyBtn value="https://ordenfi.xyz/api/mcp" label="Copy URL" />
             </div>
-            <p>Ask it to check balances, quote a swap, or prepare a payment, payroll or escrow. It replies with a link that opens the filled-in form here. The assistant cannot send money: you check every address and amount, then sign in your own wallet.</p>
+            <p>Ask it to check balances, quote a swap, or prepare a payment, payroll, invoice or escrow. It replies with a link that opens the filled-in form here. It can also reopen a payroll list you saved, by name, and check whether an invoice link has been paid. The assistant cannot send money: you check every address and amount, then sign in your own wallet.</p>
           </DocsSection>
 
           <DocsSection id="activity" title="Track transactions">

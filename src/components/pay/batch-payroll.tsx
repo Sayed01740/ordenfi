@@ -27,7 +27,7 @@ import { usePilotStore } from "@/store/pilot-store";
 import { formatErrorMessage } from "@/lib/format-error";
 import { shortenAddress } from "@/lib/utils";
 import type { PayrollRecipient } from "@/types";
-import type { BatchDraft } from "@/lib/action-draft";
+import type { BatchDraft, PayrollListDraft } from "@/lib/action-draft";
 
 const EMPTY_ROW: PayrollRecipient = { label: "", address: "", amountUsdc: "" };
 const NETWORK_NAME = { Arc_Mainnet: "Arc Mainnet", Arc_Testnet: "Arc Testnet" };
@@ -57,14 +57,15 @@ function walletMatches(plan: BatchPlan) {
   return walletAddress?.toLowerCase() === plan.wallet.toLowerCase() && walletChainId === CHAIN_ID[plan.chain];
 }
 
-export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft } = {}) {
+export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft | PayrollListDraft } = {}) {
+  const batchDraft = initialDraft?.type === "batch" ? initialDraft : undefined;
   const walletAddress = usePilotStore(state => state.walletAddress);
   const walletChainId = usePilotStore(state => state.walletChainId);
   const networkMode = usePilotStore(state => state.networkMode);
   const isThinking = usePilotStore(state => state.isThinking);
   const { openConnectModal, switchToArc } = useWallet();
-  const [rows, setRows] = useState<PayrollRecipient[]>(initialDraft?.rows ?? [EMPTY_ROW]);
-  const [label, setLabel] = useState(initialDraft?.label ?? "");
+  const [rows, setRows] = useState<PayrollRecipient[]>(batchDraft?.rows ?? [EMPTY_ROW]);
+  const [label, setLabel] = useState(batchDraft?.label ?? "");
   // Cleared once this batch is done; until then the payments belong to the network they were prepared for.
   const [draftChain, setDraftChain] = useState(initialDraft?.chain);
   const [plan, setPlan] = useState<BatchPlan | null>(null);
@@ -78,6 +79,8 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
   const [activeListId, setActiveListId] = useState<string | null>(null);
   const [listNotice, setListNotice] = useState("");
   const [listError, setListError] = useState("");
+  /** A saved list a link asked for. It can only be found once its wallet is connected. */
+  const [requestedList, setRequestedList] = useState(initialDraft?.type === "payroll_list" ? initialDraft : null);
   /** What the active list said before this batch started, so an unsent batch can put it back. */
   const listRun = useRef<{ before: PayrollRun | undefined; at: string } | null>(null);
   const started = useRef(false);
@@ -129,15 +132,28 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
     refreshLists();
   }, [plan, outcomes, activeListId, refreshLists]);
 
-  function loadList(list: PayrollList) {
+  const loadList = useCallback((list: PayrollList, onlyOn?: PaymentChain) => {
+    setRequestedList(null);
     setRows(list.rows);
     setLabel(list.name);
-    setDraftChain(undefined);
+    setDraftChain(onlyOn);
     setActiveListId(list.id);
     setNotice("");
     setListError("");
     setListNotice(`Loaded ${list.name}.${list.lastRun ? ` ${describeRun(list.lastRun)}.` : ""} Check the amounts before you pay.`);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!requestedList || !walletAddress) return;
+    const list = findPayrollList(loadPayrollLists(walletAddress), requestedList.name);
+    if (list) {
+      loadList(list, requestedList.chain);
+      return;
+    }
+    setRequestedList(null);
+    setDraftChain(undefined);
+    setListError(`No list named "${requestedList.name}" is saved for this wallet in this browser. Lists stay in the browser and wallet that saved them.`);
+  }, [requestedList, walletAddress, loadList]);
 
   function removeList(list: PayrollList) {
     if (!walletAddress) return;
@@ -171,6 +187,7 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
   }
 
   function updateRow(index: number, field: keyof PayrollRecipient, value: string) {
+    setRequestedList(null);
     setRows(current => current.map((row, i) => {
       if (i !== index) return row;
       const next = { ...row, [field]: value };
@@ -418,15 +435,18 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft }
 
   return (
     <div className="money-tool-flow @container">
-      {draftChain && (
+      {requestedList ? (
+        <p className="money-tool-note">Connect your wallet to open the saved list “{requestedList.name}”. Nothing has been sent.</p>
+      ) : draftChain && (
         <p className="money-tool-note">
           Assistant draft · {NETWORK_NAME[draftChain]}. Nothing has been sent. Check every address and amount before you sign.
         </p>
       )}
       {walletAddress && lists.length > 0 && (
-        <SavedPayrollLists lists={lists} activeId={activeListId} hasDraft={draft.rows.length > 0 && !matchesActiveList} onUse={loadList} onDelete={removeList} />
+        <SavedPayrollLists lists={lists} activeId={activeListId} hasDraft={draft.rows.length > 0 && !matchesActiveList} onUse={(list) => loadList(list)} onDelete={removeList} />
       )}
       <BatchFileImport draftCount={draft.rows.length} onImport={(imported, append) => {
+        setRequestedList(null);
         setRows(current => append ? [...current.filter(row => !isBlankBatchRow(row)), ...imported] : imported);
         if (!append) setActiveListId(null);
         setListNotice("");

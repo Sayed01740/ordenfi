@@ -14,6 +14,7 @@ import { deleteInvoice, fetchInvoicePayments, loadInvoices, recordInvoicePayment
 import { receiptPath } from "@/lib/payment-receipt";
 import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
+import type { InvoiceFormDraft } from "@/lib/action-draft";
 
 const POLL_MS = 30_000;
 export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; variant: "success" | "warning" | "danger" | "default" }> = {
@@ -24,16 +25,16 @@ export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; variant: "su
 };
 
 /** Make invoices and see which ones Arc shows as paid. */
-export function InvoicePanel() {
+export function InvoicePanel({ initialDraft }: { initialDraft?: InvoiceFormDraft } = {}) {
   const walletAddress = usePilotStore((state) => state.walletAddress);
   const { openConnectModal } = useWallet();
   const [invoices, setInvoices] = useState<SavedInvoice[]>([]);
-  const [from, setFrom] = useState("");
-  const [billTo, setBillTo] = useState("");
-  const [number, setNumber] = useState("");
-  const [amount, setAmount] = useState("");
-  const [due, setDue] = useState("");
-  const [description, setDescription] = useState("");
+  const [from, setFrom] = useState(initialDraft?.from ?? "");
+  const [billTo, setBillTo] = useState(initialDraft?.billTo ?? "");
+  const [number, setNumber] = useState(initialDraft?.number ?? "");
+  const [amount, setAmount] = useState(initialDraft?.amount ?? "");
+  const [due, setDue] = useState(initialDraft?.due ?? "");
+  const [description, setDescription] = useState(initialDraft?.description ?? "");
   const [address, setAddress] = useState("");
   const [creating, setCreating] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -41,6 +42,7 @@ export function InvoicePanel() {
   const [checkError, setCheckError] = useState("");
   const [copied, setCopied] = useState("");
   const [created, setCreated] = useState("");
+  const [showDraftNote, setShowDraftNote] = useState(Boolean(initialDraft));
   const [deleting, setDeleting] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   const busyCheck = useRef(false);
@@ -116,6 +118,7 @@ export function InvoicePanel() {
       // RPC nodes can trail each other, so start a little earlier.
       const { invoice } = saveInvoice(walletAddress, checkInvoice({ ...details, block: Number(head) - 100 }));
       refresh();
+      setShowDraftNote(false);
       setNumber("");
       setBillTo("");
       setAmount("");
@@ -151,6 +154,7 @@ export function InvoicePanel() {
   return (
     <div ref={panel} className="money-tool-flow @container">
       <form onSubmit={(event) => void create(event)} className="grid min-w-0 gap-3" noValidate>
+        {showDraftNote && <p className="money-tool-note">Assistant draft. The invoice is not created yet. Check the details and the receiving address first.</p>}
         <div className="grid min-w-0 gap-3 @min-[28rem]:grid-cols-2">
           {field("from", "Your name or business", <Input id={`${id}-from`} maxLength={80} value={from} onChange={(e) => setFrom(e.target.value)} />)}
           {field("bill", "Client name (optional)", <Input id={`${id}-bill`} maxLength={80} value={billTo} onChange={(e) => setBillTo(e.target.value)} />)}

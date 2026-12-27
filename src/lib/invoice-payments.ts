@@ -57,6 +57,19 @@ export type InvoicePaymentPage = {
   complete: boolean;
 };
 
+/** Reads page after page up to the head. Throws rather than return an unfinished search, which would look like "unpaid". */
+export async function readAllInvoicePayments(fromBlock: number, maxPages = 3): Promise<InvoicePayment[]> {
+  const payments: InvoicePayment[] = [];
+  let next = fromBlock;
+  for (let i = 0; i < maxPages; i++) {
+    const page = await readInvoicePayments(next);
+    payments.push(...page.payments);
+    next = page.next;
+    if (page.complete) return payments;
+  }
+  throw new Error("payment_search_incomplete");
+}
+
 /** Every invoice payment since a block. It is public chain data, and asking for all of it does not reveal which invoice is of interest. */
 export async function readInvoicePayments(fromBlock: number): Promise<InvoicePaymentPage> {
   const router = getOrdenFiRouterAddress(true);

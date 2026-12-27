@@ -24,7 +24,7 @@ import { SwapCard } from "@/components/dapp/swap-card";
 import { AutopilotFundPanel } from "@/components/panels/autopilot-fund-panel";
 import { SWAP_HANDOFF_EVENT } from "@/lib/swap-handoff";
 import { ASSISTANT_PLAN_EVENT, type AssistantPlan } from "@/lib/assistant-plan";
-import { parseDraftHash, type BatchDraft, type EscrowDraft } from "@/lib/action-draft";
+import { parseDraftHash, type BatchDraft, type EscrowDraft, type InvoiceFormDraft, type PayrollListDraft } from "@/lib/action-draft";
 import { ASSISTANT_GUIDE_EVENT, assistantGuides, assistantNetworkConflict, type AssistantGuide } from "@/lib/assistant-tools";
 import { useAssistantWorkspace } from "@/components/workspace/assistant-workspace-context";
 import { Button } from "@/components/ui/button";
@@ -126,8 +126,9 @@ export function ToolsWorkspace({
   const [compactNavigation, setCompactNavigation] = useState(false);
   const [draft, setDraft] = useState<{ plan: AssistantPlan; revision: number } | null>(null);
   // Kept apart from `draft`: Batch Payments stays mounted, and remounting it would lose a running batch.
-  const [batchDraft, setBatchDraft] = useState<{ plan: BatchDraft; revision: number } | null>(null);
+  const [batchDraft, setBatchDraft] = useState<{ plan: BatchDraft | PayrollListDraft; revision: number } | null>(null);
   const [escrowDraft, setEscrowDraft] = useState<{ plan: EscrowDraft; revision: number } | null>(null);
+  const [invoiceDraft, setInvoiceDraft] = useState<{ plan: InvoiceFormDraft; revision: number } | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [guide, setGuide] = useState<{ target: AssistantGuide } | null>(null);
   const { setPlanChain } = useAssistantWorkspace() ?? {};
@@ -250,10 +251,11 @@ export function ToolsWorkspace({
         setLinkError(null);
         setGuide(null);
         setDraft(null);
-        if (next.type === "batch") setBatchDraft(current => ({ plan: next, revision: (current?.revision ?? 0) + 1 }));
+        if (next.type === "batch" || next.type === "payroll_list") setBatchDraft(current => ({ plan: next, revision: (current?.revision ?? 0) + 1 }));
+        else if (next.type === "invoice") setInvoiceDraft(current => ({ plan: next, revision: (current?.revision ?? 0) + 1 }));
         else if (next.type === "escrow") setEscrowDraft(current => ({ plan: next, revision: (current?.revision ?? 0) + 1 }));
         else setDraft(current => ({ plan: next, revision: (current?.revision ?? 0) + 1 }));
-        setTab(next.type);
+        setTab(next.type === "payroll_list" ? "batch" : next.type === "invoice" ? "receive" : next.type);
       } catch (error) {
         setLinkError(error instanceof Error ? error.message : "This link could not be opened.");
       }
@@ -400,7 +402,7 @@ export function ToolsWorkspace({
             t.id === "send" ? <SendPanelBody key={draft?.revision ?? 0} initialPlan={plan?.type === "send" ? plan : undefined} onDraftSubmitted={draft ? clearSubmittedDraft : undefined} /> :
             t.id === "swap" ? <SwapCard key={draft?.revision ?? 0} connected={Boolean(walletAddress)} initialPlan={plan?.type === "swap" ? plan : undefined} onDraftSubmitted={draft ? clearSubmittedDraft : undefined} /> :
             t.id === "bridge" ? <><BridgePanelBody /><RecoveryPanelBody /></> :
-            t.id === "receive" ? <ReceivePanel /> :
+            t.id === "receive" ? <ReceivePanel invoiceDraft={invoiceDraft} /> :
             t.id === "batch" ? <BatchPayrollCard key={batchDraft?.revision ?? 0} initialDraft={batchDraft?.plan} /> :
             t.id === "escrow" ? <EscrowCard key={escrowDraft?.revision ?? 0} initialDraft={escrowDraft?.plan} /> :
             t.id === "buy-usdc" ? <OnrampCard embedded /> : <UnifiedBalanceCard embedded />

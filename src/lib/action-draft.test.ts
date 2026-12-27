@@ -20,6 +20,8 @@ describe("action drafts", () => {
     { type: "send", chain: "Arc_Testnet", amount: "2", recipient: A },
     batch,
     { type: "escrow", chain: "Arc_Mainnet", agent: A, amount: "5", token: "EURC", durationHours: 48, details: "Logo + files" },
+    { type: "payroll_list", chain: "Arc_Mainnet", name: "January বেতন" },
+    { type: "invoice", chain: "Arc_Mainnet", number: "", from: "", billTo: "Client", description: "Logo", amount: "2.5", due: "2027-01-10" },
   ])("round-trips a $type draft through a link", (draft) => {
     const url = new URL(createDraftLink("https://ordenfi.xyz", draft));
     expect(url.pathname).toBe("/app");
@@ -42,6 +44,15 @@ describe("action drafts", () => {
     expect(() => parseDraftHash(encode({ ...send, chain: "Base" }))).toThrow("unsupported network");
     expect(() => parseDraftHash(encode({ type: "approve" }))).toThrow("unsupported network");
     expect(() => parseDraftHash(encode(null))).toThrow("empty");
+  });
+
+  it("never lets an invoice link choose who gets paid", () => {
+    const invoice = { type: "invoice", chain: "Arc_Mainnet", amount: "1", to: A };
+    expect(parseDraftHash(encode(invoice))).not.toHaveProperty("to");
+    expect(() => parseDraftHash(encode({ ...invoice, chain: "Arc_Testnet" }))).toThrow("Arc Mainnet only");
+    expect(() => parseDraftHash(encode({ ...invoice, amount: "0" }))).toThrow();
+    expect(() => parseDraftHash(encode({ ...invoice, due: "2027-02-31" }))).toThrow("due date");
+    expect(() => parseDraftHash(encode({ type: "payroll_list", chain: "Arc_Mainnet", name: " " }))).toThrow("name of a saved");
   });
 
   it("rejects an address with a wrong checksum", () => {

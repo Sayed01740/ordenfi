@@ -6,6 +6,7 @@ import { readLimitedJson } from "@/lib/read-limited-json";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 45;
 
 /**
  * Remote MCP server (Streamable HTTP, stateless). Public and read-only: tools return
@@ -20,7 +21,7 @@ const CORS = {
   "Access-Control-Max-Age": "86400",
 };
 const INSTRUCTIONS =
-  "Ordenfi prepares USDC payments, payroll, escrow and swaps on the Arc network. The prepare_ tools never move money: they return a reviewUrl the user opens to check and sign with their own wallet. Always show the user every recipient and amount next to the link. Copy addresses exactly and never guess one. Use mainnet unless the user asks for testnet.";
+  "Ordenfi prepares USDC payments, payroll, invoices, escrow and swaps on the Arc network. The prepare_ tools never move money: they return a reviewUrl the user opens to check the form and finish it with their own wallet. Always show the user every recipient and amount you were given next to the link. Copy addresses exactly and never guess one. Use mainnet unless the user asks for testnet.";
 
 type RpcId = string | number | null;
 

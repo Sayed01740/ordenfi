@@ -16,7 +16,7 @@ import type { ChainId } from "@/types";
 export function UnifiedBalancePanelBody() {
   const { addTransaction, setActiveTx, setThinking, executionMode } =
     usePilotStore();
-  const [amount, setAmount] = useState("10");
+  const [amount, setAmount] = useState("");
   const [from, setFrom] = useState<ChainId>("Base_Sepolia");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function UnifiedBalancePanelBody() {
     }
     setError(null);
     setBusy(true);
-    setThinking(true);
+    setThinking(true, { title: "Gateway deposit", amount, token: "USDC" });
     setConfirm(false);
     try {
       const transaction = await executeUnifiedDeposit({

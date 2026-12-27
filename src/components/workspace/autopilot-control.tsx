@@ -35,7 +35,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [vaultAddr, setVaultAddr] = useState<string | null>(null);
   const [vaultBal, setVaultBal] = useState<string | null>(null);
-  const [fundAmount, setFundAmount] = useState("2");
+  const [fundAmount, setFundAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);

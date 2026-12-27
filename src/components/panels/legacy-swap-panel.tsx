@@ -14,7 +14,7 @@ import { quoteSwapFee } from "@/lib/fees";
 export function SwapPanelBody() {
   const { addTransaction, setActiveTx, setThinking, executionMode } =
     usePilotStore();
-  const [amount, setAmount] = useState("50");
+  const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -126,7 +126,7 @@ export function SwapPanelBody() {
     }
     setError(null);
     setBusy(true);
-    setThinking(true);
+    setThinking(true, { title: "Swap", amount, token: "USDC" });
     setConfirm(false);
     try {
       const { setSessionKitKey, ensureKitKey } = await import("@/lib/kit-key");

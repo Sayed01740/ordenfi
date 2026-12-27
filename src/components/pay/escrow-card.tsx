@@ -25,6 +25,7 @@ export function EscrowCard() {
   const walletChainId = usePilotStore((s) => s.walletChainId);
   const networkMode = usePilotStore((s) => s.networkMode);
   const addTransaction = usePilotStore((s) => s.addTransaction);
+  const setThinking = usePilotStore((s) => s.setThinking);
   const setActiveTx = usePilotStore((s) => s.setActiveTx);
   const refreshBalances = usePilotStore((s) => s.refreshBalances);
   const { openConnectModal, switchToArc } = useWallet();
@@ -77,6 +78,7 @@ export function EscrowCard() {
     setError(null);
     setNotice(null);
     setBusyAction("create");
+    setThinking(true, { title: "Escrow", amount, token: tokenSymbol });
     try {
       const tx = await createEscrowTask({
         agent,
@@ -98,6 +100,7 @@ export function EscrowCard() {
       setError(err instanceof Error ? err.message : "Could not create escrow task.");
     } finally {
       setBusyAction(null);
+      setThinking(false);
     }
   }
 
@@ -108,6 +111,7 @@ export function EscrowCard() {
     setError(null);
     setNotice(null);
     setBusyAction(key);
+    setThinking(true, { title: "Escrow update" });
     try {
       const tx = await fn();
       addTransaction(tx);
@@ -119,6 +123,7 @@ export function EscrowCard() {
       setError(err instanceof Error ? err.message : "Escrow action failed.");
     } finally {
       setBusyAction(null);
+      setThinking(false);
     }
   }
 
@@ -177,7 +182,7 @@ export function EscrowCard() {
               step="any"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              placeholder="10.00"
+              placeholder="0.00"
             />
           </div>
 
@@ -205,6 +210,7 @@ export function EscrowCard() {
               type="number"
               min="1"
               step="1"
+              data-keep-value
               value={durationHours}
               onChange={(e) => setDurationHours(e.target.value)}
             />

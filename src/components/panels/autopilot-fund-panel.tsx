@@ -53,6 +53,7 @@ export function AutopilotFundPanel() {
   const setAutoPilotMaxPerTx = usePilotStore((s) => s.setAutoPilotMaxPerTx);
   const liveBalanceUsdc = usePilotStore((s) => s.liveBalanceUsdc);
   const addTransaction = usePilotStore((s) => s.addTransaction);
+  const setThinking = usePilotStore((s) => s.setThinking);
 
   const isMainnet =
     walletChainId === 5042
@@ -64,7 +65,7 @@ export function AutopilotFundPanel() {
   const [mode, setMode] = useState<"loading" | "circle" | "local">("loading");
   const [vaultAddress, setVaultAddress] = useState<Address | null>(null);
   const [vaultBal, setVaultBal] = useState<string | null>(null);
-  const [fundAmount, setFundAmount] = useState("2");
+  const [fundAmount, setFundAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -141,6 +142,7 @@ export function AutopilotFundPanel() {
     }
 
     setBusy(true);
+    setThinking(true, { title: "Vault deposit", amount: fundAmount.trim(), token: "USDC" });
     setStatusMsg(null);
     try {
       let targetAddr = vaultAddress;
@@ -194,6 +196,7 @@ export function AutopilotFundPanel() {
       });
     } finally {
       setBusy(false);
+      setThinking(false);
     }
   }
 
@@ -203,6 +206,7 @@ export function AutopilotFundPanel() {
       return;
     }
     setBusy(true);
+    setThinking(true, { title: "Vault withdrawal" });
     setStatusMsg(null);
     try {
       const res =
@@ -242,6 +246,7 @@ export function AutopilotFundPanel() {
       });
     } finally {
       setBusy(false);
+      setThinking(false);
     }
   }
 
@@ -556,6 +561,7 @@ export function AutopilotFundPanel() {
                 type="number"
                 min="0.01"
                 step="any"
+                data-keep-value
                 value={autoPilotMaxPerTx}
                 onChange={(e) => {
                   const v = Number(e.target.value);

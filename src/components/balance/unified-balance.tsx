@@ -83,7 +83,7 @@ export function UnifiedBalanceCard({
 
   const fieldId = useId();
   const [transferAction, setTransferAction] = useState<TransferAction>("deposit");
-  const [amount, setAmount] = useState("1");
+  const [amount, setAmount] = useState("");
   const [depositFrom, setDepositFrom] = useState<ChainId>(
     isMainnet ? "Base" : "Base_Sepolia",
   );
@@ -157,7 +157,7 @@ export function UnifiedBalanceCard({
     }
 
     setBusy(true);
-    setThinking(true);
+    setThinking(true, { title: "Gateway deposit", amount, token: "USDC" });
     setConfirm(null);
     setErr(null);
     setLastNote(null);
@@ -204,7 +204,7 @@ export function UnifiedBalanceCard({
     setErr(null);
     setLastNote(null);
     setBusy(true);
-    setThinking(true);
+    setThinking(true, { title: "Unified spend", amount, token: "USDC" });
     setConfirm(null);
     try {
       const tx = await executeUnifiedSpend({
@@ -337,6 +337,7 @@ export function UnifiedBalanceCard({
                 inputMode="decimal"
                 className="money-tool-amount min-w-0 flex-1 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 value={amount}
+                placeholder="0.00"
                 onChange={e => setAmount(e.target.value)}
                 disabled={busy}
               />

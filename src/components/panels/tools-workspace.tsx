@@ -74,6 +74,7 @@ function TransactionAmountResetter() {
   const transactions = usePilotStore((s) => s.transactions);
   const initialized = useRef(false);
   const seenSuccessIds = useRef(new Set<string>());
+  const mountedAt = useRef(Date.now());
 
   useEffect(() => {
     const successfulIds = transactions
@@ -86,22 +87,24 @@ function TransactionAmountResetter() {
       return;
     }
 
-    const newSuccess = successfulIds.filter((id) => !seenSuccessIds.current.has(id));
+    const newSuccess = transactions.filter((tx) => tx.status === "success" && !seenSuccessIds.current.has(tx.id));
     if (!newSuccess.length) return;
-    newSuccess.forEach((id) => seenSuccessIds.current.add(id));
+    newSuccess.forEach((tx) => seenSuccessIds.current.add(tx.id));
+    // Loading saved history also adds successes; only a transaction made here clears the form.
+    if (!newSuccess.some((tx) => Date.parse(tx.createdAt) >= mountedAt.current)) return;
 
     const root = document.getElementById("tools");
     if (!root) return;
 
     const inputs = Array.from(root.querySelectorAll<HTMLInputElement>('input[type="number"]'))
-      .filter((input) => input.getAttribute("aria-label") !== "Custom slippage percentage" && !input.closest("#tools-panel-batch, #tools-panel-receive"));
+      .filter((input) => input.getAttribute("aria-label") !== "Custom slippage percentage" && !input.hasAttribute("data-keep-value") && !input.closest("#tools-panel-batch, #tools-panel-receive"));
 
     for (const input of inputs) {
       const setter = Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
         "value",
       )?.set;
-      setter?.call(input, "0");
+      setter?.call(input, "");
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }

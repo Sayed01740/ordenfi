@@ -94,6 +94,7 @@ export function OperationsWorkspace() {
     setActiveTx,
     addTransaction,
     setThinking,
+    updateLiveOperation,
     walletAddress,
     walletChainId,
     networkMode,
@@ -199,7 +200,7 @@ export function OperationsWorkspace() {
 
   async function retryActive() {
     if (active?.type !== "bridge" || !active.fromChain || !active.toChain) return;
-    setThinking(true);
+    setThinking(true, { title: "Bridge recovery", amount: active.amount, token: active.token, txId: active.id });
     try {
       const tx = await executeBridgeRecovery({ amount: active.amount || "0", fromChain: active.fromChain, toChain: active.toChain, token: active.token || "USDC", recipient: active.recipient, failedTx: active, txId: active.id });
       addTransaction(tx); setActiveTx(tx.id);
@@ -242,9 +243,9 @@ export function OperationsWorkspace() {
     window.history.replaceState(window.history.state, "", cleanUrl);
     setPayBusy(true);
     setPayError(null);
-    setThinking(true);
+    setThinking(true, { title: "Send", amount: payRequest.amount, token: "USDC" });
     try {
-      const tx = await executeSend({ amount: payRequest.amount, token: "USDC", chain: payRequest.chain, recipient: to, recipientLabel: payRequest.memo || "Payment request", preferLive: true, fromAddress: walletAddress });
+      const tx = await executeSend({ amount: payRequest.amount, token: "USDC", chain: payRequest.chain, recipient: to, recipientLabel: payRequest.memo || "Payment request", preferLive: true, fromAddress: walletAddress, onStatus: updateLiveOperation });
       addTransaction(tx);
       setActiveTx(tx.id);
       if (tx.status === "success") setPayRequest(null);

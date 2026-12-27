@@ -20,7 +20,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
   initialPlan?: AssistantSendPlan;
   onDraftSubmitted?: () => void;
 } = {}) {
-  const { addTransaction, setActiveTx, setThinking, executionMode, walletAddress, walletChainId, networkMode, liveBalanceUsdc } =
+  const { addTransaction, setActiveTx, setThinking, updateLiveOperation, executionMode, walletAddress, walletChainId, networkMode, liveBalanceUsdc } =
     usePilotStore();
   const effectiveChainId =
     walletChainId === 5042 || walletChainId === 5042002
@@ -34,7 +34,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
   const effectiveDeliverToken: "USDC" | "EURC" =
     meta.isMainnet ? deliverToken : token === "EURC" ? "EURC" : "USDC";
   const isCrossAsset = meta.isMainnet && token.toUpperCase() !== effectiveDeliverToken.toUpperCase();
-  const [amount, setAmount] = useState(initialPlan?.amount ?? "0.05");
+  const [amount, setAmount] = useState(initialPlan?.amount ?? "");
   const [to, setTo] = useState(initialPlan?.recipient ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +63,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
     }
     setError(null);
     setBusy(true);
-    setThinking(true);
+    setThinking(true, { title: "Send", amount, token, tokenOut: isCrossAsset ? effectiveDeliverToken : undefined });
     setConfirm(false);
     try {
       const transaction = await executeSend({
@@ -73,6 +73,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
         chain: activeChain,
         recipient: trimmed,
         preferLive: true,
+        onStatus: updateLiveOperation,
       });
       addTransaction(transaction);
       setActiveTx(transaction.id);

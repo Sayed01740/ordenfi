@@ -65,12 +65,25 @@ function normalizeTransactionForActivity(tx: TransactionRecord): TransactionReco
   };
 }
 
+export interface LiveOperation {
+  title: string;
+  amount?: string;
+  token?: string;
+  tokenOut?: string;
+  /** Latest progress message. */
+  detail?: string;
+  /** Set when the operation already has a transaction record. */
+  txId?: string;
+}
+
 interface PilotState {
   messages: ChatMessage[];
   transactions: TransactionRecord[];
   balances: UnifiedBalanceSnapshot;
   activeTxId: string | null;
   isThinking: boolean;
+  /** The money action running right now; null while Kona is only chatting. */
+  liveOperation: LiveOperation | null;
   forceDemo: boolean;
   walletAddress: string | null;
   walletChainId: number | null;
@@ -88,7 +101,9 @@ interface PilotState {
   addTransaction: (tx: TransactionRecord) => void;
   updateTransaction: (id: string, patch: Partial<TransactionRecord>) => void;
   setActiveTx: (id: string | null) => void;
-  setThinking: (v: boolean) => void;
+  /** Pass the operation when a money action starts, so no earlier transaction is shown as live. */
+  setThinking: (v: boolean, operation?: LiveOperation) => void;
+  updateLiveOperation: (detail: string) => void;
   setWallet: (address: string | null, chainId?: number | null) => void;
   setWalletType: (t: "evm" | "circle") => void;
   setNetworkMode: (mode: "mainnet" | "testnet") => void;
@@ -163,6 +178,7 @@ export const usePilotStore = create<PilotState>((set, get) => ({
   balances: emptyBalanceSnapshot(),
   activeTxId: null,
   isThinking: false,
+  liveOperation: null,
   forceDemo: false,
   walletAddress: null,
   walletChainId: null,
@@ -212,7 +228,14 @@ export const usePilotStore = create<PilotState>((set, get) => ({
     }),
 
   setActiveTx: (id) => set({ activeTxId: id }),
-  setThinking: (v) => set({ isThinking: v }),
+  setThinking: (v, operation) =>
+    set(
+      v && operation
+        ? { isThinking: true, liveOperation: operation, activeTxId: operation.txId ?? null }
+        : { isThinking: v, liveOperation: null },
+    ),
+  updateLiveOperation: (detail) =>
+    set((s) => (s.liveOperation ? { liveOperation: { ...s.liveOperation, detail } } : {})),
   setWallet: (address, chainId = null) =>
     set((s) => {
       const prev = (s.walletAddress || "").toLowerCase();

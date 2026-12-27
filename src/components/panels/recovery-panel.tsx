@@ -33,7 +33,7 @@ export function RecoveryPanelBody() {
     }
     setError(null);
     setBusy(true);
-    setThinking(true);
+    setThinking(true, { title: "Bridge recovery", amount: failedTx.amount, token: failedTx.token, txId: failedTx.id });
     try {
       // Recover the EXACT failed transaction — never a hardcoded bridge.
       const tx = await executeBridgeRecovery({

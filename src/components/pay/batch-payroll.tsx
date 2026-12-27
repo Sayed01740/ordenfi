@@ -118,7 +118,7 @@ export function BatchPayrollCard() {
     setBusy(true);
     setReviewOpen(false);
     setOutcomes(plan.rows.map(() => ({ status: "queued" })));
-    store.setThinking(true);
+    store.setThinking(true, { title: "Batch payment", amount: plan.total, token: "USDC" });
     requestAnimationFrame(() => reportHeading.current?.focus());
 
     const checkBeforePayment = () => {
@@ -195,6 +195,7 @@ export function BatchPayrollCard() {
             throw new Error("The active wallet account or network changed. The remaining payments are unsent.");
           }
           setOutcome(index, { status: "awaiting_wallet" });
+          store.updateLiveOperation(`Payment ${index + 1} of ${plan.rows.length}: ${row.amountUsdc} USDC`);
           try {
             const tx = await executeSend({
               amount: row.amountUsdc,

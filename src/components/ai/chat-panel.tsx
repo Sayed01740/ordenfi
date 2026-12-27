@@ -215,6 +215,8 @@ async function executeKonaMainnetSwap(params: {
   }
 }
 
+const OPERATION_TITLES: Record<string, string> = { send: "Send", swap: "Swap", bridge: "Bridge", route: "Bridge & send", deploy: "Agent registration" };
+
 export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspaceHeader, tools, onAssistantMoodChange, onReviewPlan, onGuide, revealReply = false, visible = true }: {
   avatar?: ReactNode;
   assistantName?: string;
@@ -231,6 +233,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
     isThinking,
     addMessage,
     setThinking,
+    updateLiveOperation,
     addTransaction,
     setActiveTx,
     markPreviewExecuted,
@@ -414,7 +417,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           recipient,
           recipientLabel: preview.recipientLabel,
           preferLive: true,
-          onStatus: (m) => setStatusLine(m),
+          onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
         });
       }
       if (preview.type === "swap") {
@@ -426,7 +429,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
             tokenIn,
             tokenOut,
             walletAddress: activeVaultAddress,
-            onStatus: (m) => setStatusLine(m),
+            onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
           });
         }
         return await executeSwap({
@@ -434,7 +437,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           tokenIn,
           tokenOut,
           chain: "Arc_Testnet",
-          onStatus: (m) => setStatusLine(m),
+          onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
         });
       }
       if (preview.type === "bridge") {
@@ -445,7 +448,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           token: preview.token || "USDC",
           bridgeMode: "auto-relayer",
           preferLive: true,
-          onStatus: (m) => setStatusLine(m),
+          onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
         });
       }
       throw new Error(`Auto-Pilot does not support action type "${preview.type}". Turn Auto-Pilot OFF to confirm manually.`);
@@ -580,7 +583,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         confirmed: execute, // confirm gate: only true after UI Confirm & execute
         wallet,
         handlers: {
-          onStatus: (m) => setStatusLine(m),
+          onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
           onTool: (name, summary, ok) => {
             trace.push({ name, summary: summary || "", ok });
             setLiveTrace([...trace]);
@@ -736,8 +739,17 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
       return;
     }
 
+    const movesMoney = ["send", "swap", "bridge", "route"].includes(preview.type);
+    if (movesMoney && !(Number(preview.amount) > 0)) {
+      setChatError("This action has no amount. Tell Kona how much you want to move.");
+      return;
+    }
+
     sendingRef.current = true;
-    setThinking(true);
+    setThinking(true, {
+      title: OPERATION_TITLES[preview.type] ?? preview.title,
+      ...(movesMoney ? { amount: preview.amount, token: preview.token || "USDC", tokenOut: preview.tokenOut } : {}),
+    });
     setStatusLine(
       preview.type === "swap"
         ? "Executing swap — check your wallet…"
@@ -746,7 +758,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
 
     try {
       let tx;
-      const amount = preview.amount || "10";
+      const amount = preview.amount || "0";
 
       if (autoPilotEnabled && ["send", "swap", "bridge"].includes(preview.type)) {
         tx = await executeViaAutoPilotVault(preview, isMainnetActive);
@@ -774,7 +786,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
               tokenIn,
               tokenOut,
               walletAddress: effectiveAddress as string,
-              onStatus: (m) => setStatusLine(m),
+              onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
             });
           } catch (swapErr) {
             // Fall back to the Swap tab (pre-filled + live quote) so the user can finish manually.
@@ -795,7 +807,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
             tokenIn: preview.token || "USDC",
             tokenOut: preview.tokenOut || "EURC",
             chain: defaultArcChain,
-            onStatus: (m) => setStatusLine(m),
+            onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
           });
         }
       } else if (preview.type === "send") {
@@ -811,7 +823,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           recipient,
           recipientLabel: preview.recipientLabel,
           preferLive: true,
-          onStatus: (m) => setStatusLine(m),
+          onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
         });
       } else if (preview.type === "bridge") {
         tx = await executeBridge({
@@ -821,7 +833,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           token: "USDC",
           bridgeMode: "auto-relayer",
           preferLive: true,
-          onStatus: (m) => setStatusLine(m),
+          onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
         });
       } else if (preview.type === "route") {
         const recipient = requireSafeRecipient(

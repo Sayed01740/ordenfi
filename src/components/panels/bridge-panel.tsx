@@ -181,7 +181,7 @@ function BridgeTokenSelect({
 }
 
 export function BridgePanelBody() {
-  const { addTransaction, setActiveTx, setThinking, isThinking, walletAddress, walletType, walletChainId, networkMode, liveBalanceUsdc } =
+  const { addTransaction, setActiveTx, setThinking, updateLiveOperation, isThinking, walletAddress, walletType, walletChainId, networkMode, liveBalanceUsdc } =
     usePilotStore();
   const { openConnectModal } = useWallet();
   const effectiveChainId =
@@ -403,10 +403,10 @@ export function BridgePanelBody() {
     submitting.current = true;
     setError(null);
     setBusy(true);
-    setThinking(true);
     setReview(null);
 
     const txId = `tx_${Date.now()}`;
+    setThinking(true, { title: "Bridge", amount, token, tokenOut: toToken !== token ? toToken : undefined, txId });
     const initialSteps = [
       { name: "Approval", state: "pending" as const },
       { name: "Burn", state: "pending" as const },
@@ -476,6 +476,7 @@ export function BridgePanelBody() {
         transferSpeed: speed,
         recipient: review.recipient,
         txId,
+        onStatus: updateLiveOperation,
       });
 
       const finalState = transaction.bridgeState ?? loadBridgeState(txId);

@@ -14,7 +14,7 @@ import { CHAINS } from "@/lib/chains";
 /** Receiving requests only; signing and payment happen in the payer's workspace. */
 export function QrPayCard({ embedded = false }: { embedded?: boolean }) {
   const { walletAddress, walletChainId, networkMode } = usePilotStore();
-  const [amount, setAmount] = useState("10");
+  const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
   const [address, setAddress] = useState("");
   const [copiedLink, setCopiedLink] = useState("");

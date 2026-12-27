@@ -191,7 +191,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   onDraftSubmitted?: () => void;
 } = {}) {
   const { openConnectModal } = useWallet();
-  const { addTransaction, setActiveTx, setThinking, walletAddress, walletChainId, networkMode, liveBalanceUsdc, autoPilotMaxPerTx, autoPilotEnabled } = usePilotStore();
+  const { addTransaction, setActiveTx, setThinking, updateLiveOperation, walletAddress, walletChainId, networkMode, liveBalanceUsdc, autoPilotMaxPerTx, autoPilotEnabled } = usePilotStore();
   const effectiveChainId = initialPlan
     ? initialPlan.chain === "Arc_Mainnet" ? 5042 : 5042002
     : walletChainId === 5042 || walletChainId === 5042002
@@ -248,7 +248,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   const [lifiTokens, setLifiTokens] = useState<LifiTokenOption[]>([]);
   const [tokenIn, setTokenIn] = useState<string>(initialPlan?.tokenIn ?? "USDC");
   const [tokenOut, setTokenOut] = useState<string>(initialPlan?.tokenOut ?? "EURC");
-  const [amount, setAmount] = useState(initialPlan?.amount ?? "50.00");
+  const [amount, setAmount] = useState(initialPlan?.amount ?? "");
   const setActiveSwapDraft = usePilotStore((s) => s.setActiveSwapDraft);
 
   useEffect(() => {
@@ -324,6 +324,9 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
   const [flowStep, setFlowStep] = useState<SwapFlowStep>("idle");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (swapBusy && notice) updateLiveOperation(notice);
+  }, [swapBusy, notice, updateLiveOperation]);
   const { setQuoteExpired } = useAssistantWorkspace() ?? {};
   const quoteExpired = quote !== null && expiredQuote === quote;
   const resolveBalanceToken = (sym: string): import("@/lib/dapp/tokens").ArcToken | null => {
@@ -939,7 +942,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     if (!pendingApproval || !walletAddress) return;
     if (!canUseQuote()) return;
     setSwapBusy(true);
-    setThinking(true);
+    setThinking(true, { title: "Swap", amount, token: tokenIn, tokenOut });
     setError(null);
     setNotice(null);
     try {
@@ -984,7 +987,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     if (!prepared || !walletAddress) return;
     if (!canUseQuote()) return;
     setSwapBusy(true);
-    setThinking(true);
+    setThinking(true, { title: "Swap", amount, token: tokenIn, tokenOut });
     setError(null);
     setNotice(null);
     try {
@@ -1401,7 +1404,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
     }
 
     setSwapBusy(true);
-    setThinking(true);
+    setThinking(true, { title: "Swap", amount, token: tokenIn, tokenOut });
     setError(null);
     setNotice(null);
     try {
@@ -1445,7 +1448,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           completePendingOrder();
         }
         setActiveTx(tx.id);
-        setAmount("0");
+        setAmount("");
         setQuote(null);
         setNotice(tx.message || "LI.FI swap confirmed on-chain!");
         void inBal.refresh();
@@ -1474,7 +1477,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           completePendingOrder();
         }
         setActiveTx(tx.id);
-        setAmount("0");
+        setAmount("");
         setQuote(null);
         setNotice(tx.message || "KyberSwap trade confirmed on-chain!");
         void inBal.refresh();
@@ -1505,7 +1508,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
           completePendingOrder();
         }
           setActiveTx(tx.id);
-          setAmount("0");
+          setAmount("");
           setQuote(null);
           setNotice(tx.message || "Uniswap V3 trade confirmed via OrdenFiRouterV3!");
           void inBal.refresh();
@@ -1520,11 +1523,11 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
       if (tx.txHash || tx.status === "success") onDraftSubmitted?.();
       setActiveTx(tx.id);
       if (tx.status === "success") {
-        setAmount("0");
+        setAmount("");
         setQuote(null);
         setNotice(tx.message || "Swap confirmed on-chain!");
       } else if (tx.status === "retryable") {
-        setAmount("0");
+        setAmount("");
         setQuote(null);
         setNotice(tx.message || "Swap submitted to Arc Testnet. Finality is confirming in the background.");
       } else {
@@ -1865,6 +1868,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                     type="number"
                     min="1"
                     max="100"
+                    data-keep-value
                     value={dcaMaxRuns}
                     onChange={(e) => setDcaMaxRuns(e.target.value)}
                     className="w-16 rounded-xl border border-white/[0.12] bg-[#111315] px-2.5 py-2 text-xs text-white tabular-nums"
@@ -1877,6 +1881,7 @@ export function ProductionSwapPanel({ embedded = false, initialPlan, onDraftSubm
                   type="number"
                   step="any"
                   min="0"
+                  data-keep-value
                   value={limitTargetRate}
                   onChange={(e) => setLimitTargetRate(e.target.value)}
                   className="w-36 rounded-xl border border-white/[0.12] bg-[#111315] px-3 py-2 text-xs text-white tabular-nums"

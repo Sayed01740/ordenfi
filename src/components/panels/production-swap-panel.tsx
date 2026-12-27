@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, Clock, Loader2, Pause, Play, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, Loader2, Pause, Play, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import {
   isSwapOrderReady,
   loadSwapOrders,
@@ -203,10 +203,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
   const meta = getArcNetworkMeta(effectiveChainId);
 
   const [swapEngine, setSwapEngine] = useState<"auto" | "native" | "lifi" | "kyberswap">("auto");
-  const [orderMode, setOrderMode] = useState<"instant" | "dca" | "limit">("instant");
-  const [dcaIntervalHours, setDcaIntervalHours] = useState<number>(24);
-  const [dcaMaxRuns, setDcaMaxRuns] = useState<string>("5");
-  const [limitTargetRate, setLimitTargetRate] = useState<string>("");
+  // Orders saved before DCA and Limit were removed. They can still be run by hand or deleted.
   const [orders, setOrders] = useState<SwapAutomationOrder[]>([]);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
 
@@ -957,7 +954,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
         isSwapOrderReady(o, o.tokenIn === tokenIn && o.tokenOut === tokenOut ? liveRateNum : null),
       );
       if (dueOrder && (autoPilotMaxPerTx <= 0 || !/^(USDC|USDT|USDE|DAI|PYUSD)$/i.test(dueOrder.tokenIn) || Number(dueOrder.amount) <= autoPilotMaxPerTx)) {
-        setNotice(`Auto-Pilot ${dueOrder.kind.toUpperCase()} order (${dueOrder.amount} ${dueOrder.tokenIn} → ${dueOrder.tokenOut}) is ready — click Run now to sign.`);
+        setNotice(`Saved ${dueOrder.kind.toUpperCase()} order (${dueOrder.amount} ${dueOrder.tokenIn} → ${dueOrder.tokenOut}) is ready. Click Run now to sign.`);
       }
     }, 30_000);
     return () => window.clearInterval(timer);
@@ -1588,34 +1585,6 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
       {/* Modern Horizontal Swap Board matching mockup */}
       <div className="rounded-3xl border border-white/[0.08] bg-[#16181a] p-5 sm:p-7 space-y-6 shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#111315] p-1 text-xs">
-            {(
-              [
-                { id: "instant", label: "Instant" },
-                { id: "dca", label: "DCA" },
-                { id: "limit", label: "Limit" },
-              ] as const
-            ).map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                disabled={quoteBusy || swapBusy}
-                onClick={() => {
-                  setOrderMode(m.id);
-                  if (m.id === "limit" && !limitTargetRate && rate) {
-                    setLimitTargetRate(rate.replace(/,/g, ""));
-                  }
-                  setError(null);
-                  setNotice(null);
-                }}
-                className={`rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
-                  orderMode === m.id ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
           <div className="inline-flex flex-wrap rounded-xl border border-white/[0.08] bg-[#111315] p-1 text-xs">
             <button
               type="button"
@@ -1880,106 +1849,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
             </div>
           </div>
 
-          {orderMode !== "instant" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {orderMode === "dca" ? (
-                <>
-                  <select
-                    value={dcaIntervalHours}
-                    onChange={(e) => setDcaIntervalHours(Number(e.target.value))}
-                    className="rounded-xl border border-white/[0.12] bg-[#111315] px-2.5 py-2 text-xs text-white"
-                    aria-label="DCA frequency"
-                  >
-                    <option value={1}>Every 1h</option>
-                    <option value={24}>Daily</option>
-                    <option value={168}>Weekly</option>
-                  </select>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    data-keep-value
-                    value={dcaMaxRuns}
-                    onChange={(e) => setDcaMaxRuns(e.target.value)}
-                    className="w-16 rounded-xl border border-white/[0.12] bg-[#111315] px-2.5 py-2 text-xs text-white tabular-nums"
-                    placeholder="Runs"
-                    aria-label="Max DCA runs"
-                  />
-                </>
-              ) : (
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  data-keep-value
-                  value={limitTargetRate}
-                  onChange={(e) => setLimitTargetRate(e.target.value)}
-                  className="w-36 rounded-xl border border-white/[0.12] bg-[#111315] px-3 py-2 text-xs text-white tabular-nums"
-                  placeholder={rate ? `Target ≥ ${rate}` : `1 ${tokenIn} in ${tokenOut}`}
-                  aria-label="Limit target rate"
-                />
-              )}
-              <Button
-                type="button"
-                size="lg"
-                disabled={!walletAddress || !canQuote || swapBusy}
-                onClick={() => {
-                  const amt = Number(amount);
-                  if (!Number.isFinite(amt) || amt <= 0) {
-                    setError("Enter a valid positive amount for this order.");
-                    return;
-                  }
-                  const isUsdIn = /^(USDC|USDT|USDE|DAI|PYUSD)$/i.test(tokenIn);
-                  const usdEstimate = isUsdIn
-                    ? amt
-                    : tokenOut === "USDC" && quote?.amountOut
-                      ? Number(quote.amountOut)
-                      : null;
-                  if (autoPilotMaxPerTx > 0 && usdEstimate !== null && Number.isFinite(usdEstimate) && usdEstimate > autoPilotMaxPerTx) {
-                    setError(`Order value (~${usdEstimate.toFixed(2)} USDC) exceeds Auto-Pilot per-tx cap (${autoPilotMaxPerTx} USDC).`);
-                    return;
-                  }
-                  if (orderMode === "limit") {
-                    const tr = Number(limitTargetRate);
-                    if (!Number.isFinite(tr) || tr <= 0) {
-                      setError(`Enter a valid target rate (1 ${tokenIn} in ${tokenOut}).`);
-                      return;
-                    }
-                  }
-                  const now = new Date();
-                  const nextRunAt =
-                    orderMode === "dca"
-                      ? new Date(now.getTime() + dcaIntervalHours * 3600_000).toISOString()
-                      : undefined;
-                  const newOrder: SwapAutomationOrder = {
-                    id: uid("ord"),
-                    kind: orderMode,
-                    tokenIn,
-                    tokenOut,
-                    amount,
-                    ...(orderMode === "dca"
-                      ? { intervalHours: dcaIntervalHours, maxRuns: Math.max(1, Number(dcaMaxRuns) || 5) }
-                      : { targetRate: Number(limitTargetRate) }),
-                    runsCompleted: 0,
-                    status: "active",
-                    createdAt: now.toISOString(),
-                    nextRunAt,
-                  };
-                  updateOrders([newOrder, ...orders]);
-                  setError(null);
-                  setNotice(
-                    orderMode === "dca"
-                      ? `Auto-Pilot DCA created: ${amount} ${tokenIn} → ${tokenOut} every ${dcaIntervalHours}h. It is listed below and marked Ready when due; you sign each run.`
-                      : `Auto-Pilot Limit Order created: ${amount} ${tokenIn} → ${tokenOut} at ≥ ${limitTargetRate}. It is listed below; press Run now when the rate is right and sign.`,
-                  );
-                }}
-                className="min-h-12 px-6 rounded-2xl bg-accent text-accent-foreground font-bold hover:bg-accent/90 transition-all text-sm gap-2 shadow-lg"
-              >
-                <Clock className="h-4 w-4" />
-                Create {orderMode.toUpperCase()}
-              </Button>
-            </div>
-          ) : !walletAddress ? (
+          {!walletAddress ? (
             <Button
               type="button"
               size="lg"
@@ -2111,10 +1981,10 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
         <div className="rounded-2xl border border-white/[0.08] bg-[#16181a] p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-              Auto-Pilot Orders ({orders.length})
+              Saved orders ({orders.length})
             </span>
             <span className="text-[11px] text-muted-foreground">
-              Policy cap: {autoPilotMaxPerTx} USDC / tx
+              You run and sign each one
             </span>
           </div>
           <div className="space-y-2">
@@ -2161,9 +2031,8 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                           setTokenIn(ord.tokenIn);
                           setTokenOut(ord.tokenOut);
                           setAmount(ord.amount);
-                          setOrderMode("instant");
                           setAutoQuote(true);
-                          setNotice(`Loaded ${ord.kind.toUpperCase()} order into Instant Swap — click Swap to sign.`);
+                          setNotice(`Loaded ${ord.kind.toUpperCase()} order into the swap form. Click Swap to sign.`);
                         }}
                         className="rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 max-md:min-h-10 text-[11px] font-medium text-accent hover:bg-accent/20"
                       >

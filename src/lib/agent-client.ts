@@ -9,9 +9,12 @@ import type { ActionPreview, ChatMessage, TransactionRecord } from "@/types";
 import type { WalletContext } from "@/ai/tools";
 import { runAgentLoop } from "@/ai/agent-loop";
 import { parseIntent } from "@/ai/intent";
+import type { ChatTurn } from "@/ai/chat-history";
 
 export type AgentStreamHandlers = {
   onStatus?: (message: string) => void;
+  /** The reply so far, while it is still being written. */
+  onPartial?: (content: string) => void;
   onTool?: (name: string, summary: string, ok: boolean) => void;
   onConfirm?: (preview: ActionPreview) => void;
   onMessage?: (content: string, preview?: ActionPreview) => void;
@@ -39,6 +42,8 @@ export async function runAgentStream(opts: {
   execute?: boolean;
   confirmed?: boolean;
   wallet?: WalletContext;
+  history?: ChatTurn[];
+  signal?: AbortSignal;
   handlers: AgentStreamHandlers;
 }): Promise<{ message?: ChatMessage; transaction?: TransactionRecord }> {
   const willExecute = Boolean(opts.execute && (opts.confirmed ?? opts.execute));
@@ -54,7 +59,7 @@ export async function runAgentStream(opts: {
   // still try server for nicer copy if local already has the preview.
   if (money) {
     opts.handlers.onStatus?.(
-      "Building plan — you will confirm before any wallet signature…",
+      "Preparing your plan…",
     );
     const local = await runLocal(opts);
     if (local.message?.actionPreview) {
@@ -80,7 +85,7 @@ export async function runAgentStream(opts: {
         isMoneyCommand(opts.message) &&
         !serverResult.message.actionPreview
       ) {
-        opts.handlers.onStatus?.("Adding Confirm & open wallet card…");
+        opts.handlers.onStatus?.("Preparing your plan…");
         const local = await runLocalSilent(opts);
         if (local?.actionPreview) {
           const merged: ChatMessage = {
@@ -96,6 +101,8 @@ export async function runAgentStream(opts: {
       return serverResult;
     }
   } catch (e) {
+    // The user pressed Stop: do not answer with the built-in agent instead.
+    if (opts.signal?.aborted) return {};
     console.warn("[OrdenFi] server agent failed, using local", e);
   }
 
@@ -130,16 +137,20 @@ async function runServerAgent(opts: {
   execute?: boolean;
   confirmed?: boolean;
   wallet?: WalletContext;
+  history?: ChatTurn[];
+  signal?: AbortSignal;
   handlers: AgentStreamHandlers;
 }): Promise<{ message?: ChatMessage; transaction?: TransactionRecord } | null> {
   const { handlers } = opts;
-  handlers.onStatus?.("Connecting smart agent…");
+  handlers.onStatus?.("Thinking…");
 
   const res = await fetch("/api/ai/agent", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: opts.signal,
     body: JSON.stringify({
       message: opts.message,
+      history: opts.history ?? [],
       execute: false,
       confirmed: false,
       wallet: {
@@ -194,6 +205,9 @@ async function runServerAgent(opts: {
 
       if (type === "status" && typeof event.message === "string") {
         handlers.onStatus?.(event.message);
+      }
+      if (type === "partial" && typeof event.content === "string") {
+        handlers.onPartial?.(event.content);
       }
       if (type === "tool" && typeof event.name === "string") {
         handlers.onTool?.(
@@ -268,7 +282,7 @@ async function runLocal(opts: {
   handlers: AgentStreamHandlers;
 }): Promise<{ message?: ChatMessage; transaction?: TransactionRecord }> {
   const { handlers } = opts;
-  handlers.onStatus?.("Agent online…");
+  handlers.onStatus?.("Working on it…");
 
   try {
     let doneFired = false;

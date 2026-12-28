@@ -32,7 +32,7 @@ function previewPolicyAction(preview: Record<string, unknown> | undefined): Agen
 
 export async function POST(req: Request) {
   const ip = clientIp(req); const limits = agentRateLimitConfig();
-  const bodyResult = await readLimitedJson(req, 16 * 1024);
+  const bodyResult = await readLimitedJson(req, 32 * 1024);
   if (!bodyResult.ok) {
     return NextResponse.json(
       { error: "invalid_request" },
@@ -123,15 +123,22 @@ export async function POST(req: Request) {
     await logAgentRun({ message: body.message.slice(0, 200), execute: body.execute, confirmed: body.confirmed, ip, walletAddress: accountingWallet, userId: session?.id !== "ephemeral" ? session?.id : undefined, toolTrace: result.toolTrace?.map((t) => t.name), resultSummary: result.transaction?.message });
   };
 
+  // Stop asking the model once the user has pressed Stop or left the page.
+  const aborter = new AbortController();
+  if (!body.execute) req.signal.addEventListener("abort", () => aborter.abort());
+
   if (!wantStream) {
-    try { const result = await runSmartAgent({ message: body.message, execute: body.execute && body.confirmed, confirmedPreview: body.execute && body.confirmed ? body.confirmationPreview : undefined, wallet }); await persistAndLog(result); return Response.json(scrubResult(result)); }
+    try { const result = await runSmartAgent({ message: body.message, history: body.history, signal: aborter.signal, execute: body.execute && body.confirmed, confirmedPreview: body.execute && body.confirmed ? body.confirmationPreview : undefined, wallet }); await persistAndLog(result); return Response.json(scrubResult(result)); }
     catch { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); return NextResponse.json({ error: "agent_failed" }, { status: 500 }); }
   }
 
   const encoder = new TextEncoder();
+  let closed = false;
   const stream = new ReadableStream({ async start(controller) {
     const send = (event: AgentEvent | { type: "error"; message: string }) => {
+      if (closed) return;
       let out: Record<string, unknown> = { ...event };
+      if (event.type === "partial") out = { type: "partial", content: sanitizeAgentText(event.content) };
       if (event.type === "status") out = { type: "status", message: sanitizeAgentText(String(event.message || "")).slice(0, 120) };
       if (event.type === "tool") out = { type: "tool", name: event.name, ok: event.ok };
       if (event.type === "confirm") { confirmationToken = issueConfirmationToken({ wallet: wallet.address, action: { preview: previewAction(event.preview as unknown as Record<string, unknown>) } }); out = { type: "confirm", preview: { ...event.preview, confirmToken: confirmationToken } }; }
@@ -141,9 +148,9 @@ export async function POST(req: Request) {
       if (event.type === "error") out = { type: "error", message: "Something went wrong. Try again." };
       controller.enqueue(encoder.encode(`data: ${JSON.stringify(out)}\n\n`));
     };
-    try { send({ type: "status", message: "Working…" }); const result = await runSmartAgent({ message: body.message, execute: body.execute && body.confirmed, confirmedPreview: body.execute && body.confirmed ? body.confirmationPreview : undefined, wallet, onEvent: (e) => send(e) }); await persistAndLog(result); if (result.transaction) send({ type: "transaction", transaction: result.transaction }); }
+    try { send({ type: "status", message: "Working…" }); const result = await runSmartAgent({ message: body.message, history: body.history, signal: aborter.signal, execute: body.execute && body.confirmed, confirmedPreview: body.execute && body.confirmed ? body.confirmationPreview : undefined, wallet, onEvent: (e) => send(e) }); await persistAndLog(result); if (result.transaction) send({ type: "transaction", transaction: result.transaction }); }
     catch { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); send({ type: "error", message: "Something went wrong." }); }
-    finally { controller.close(); }
-  }});
+    finally { if (!closed) { closed = true; controller.close(); } }
+  }, cancel() { closed = true; if (!body.execute) aborter.abort(); } });
   return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" } });
 }

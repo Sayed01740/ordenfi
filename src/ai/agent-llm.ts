@@ -7,6 +7,7 @@ import {
   AGENT_TOOL_DEFINITIONS,
   executeTool,
   isMoneyTool,
+  type ToolResult,
   type WalletContext,
 } from "@/ai/tools";
 import { runAgentLoop, assertToolMatchesConfirmedPreview, type AgentEvent, type AgentRunResult } from "@/ai/agent-loop";
@@ -24,6 +25,12 @@ import {
 } from "@/lib/claude-client";
 import { ARC_CHAIN_ID, ARC_NETWORK_NAME, IS_ARC_MAINNET } from "@/lib/arc-chain";
 import { uid } from "@/lib/utils";
+import { isRecipientFromUser, normalizeTurns, type ChatTurn } from "@/ai/chat-history";
+import { readChatReply, REPLY_CUT_SHORT, withBackup } from "@/ai/chat-stream";
+import { toolLabel } from "@/ai/status-labels";
+
+/** Ask a second time when the model has not started answering by then. */
+const BACKUP_AFTER_MS = 3_000;
 
 type ChatMsg = {
   role: "system" | "user" | "assistant" | "tool";
@@ -53,51 +60,58 @@ async function chatCompletionsOpenAi(
   llm: LlmConfig,
   model: string,
   messages: ChatMsg[],
-  opts?: { withTools?: boolean; timeoutMs?: number },
+  opts?: { withTools?: boolean; timeoutMs?: number; signal?: AbortSignal; onText?: (text: string) => void },
 ): Promise<
   | { ok: true; message: ChatMsg & { tool_calls?: ChatMsg["tool_calls"] } }
   | { ok: false; status: number; body: string }
 > {
   const withTools = opts?.withTools !== false;
   const timeoutMs = opts?.timeoutMs ?? 45_000;
+  // The backup goes to another model: it has its own rate limit and its own queue.
+  const backupModel = llm.modelFallbacks.find((m) => m !== model) ?? model;
   const body: Record<string, unknown> = {
-    model,
     temperature: 0.3,
     messages,
+    stream: true,
   };
   if (withTools) {
     body.tools = AGENT_TOOL_DEFINITIONS;
     body.tool_choice = "auto";
   }
 
-  let res: Response;
-  try {
-    res = await fetch(llm.chatCompletionsUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${llm.apiKey}`,
-        "Content-Type": "application/json",
-        ...(llm.extraHeaders || {}),
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "fetch_failed";
-    return { ok: false, status: 504, body: msg.slice(0, 200) };
-  }
-
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "");
-    return { ok: false, status: res.status, body: errBody.slice(0, 300) };
-  }
-
-  const data = await res.json();
-  const choice = data?.choices?.[0]?.message;
-  if (!choice) {
-    return { ok: false, status: 502, body: "empty_choice" };
-  }
-  return { ok: true, message: choice };
+  const request = async (onText: (text: string) => void, attempt: AbortSignal, index: 0 | 1): Promise<
+    { ok: true; message: ChatMsg } | { ok: false; status: number; body: string }
+  > => {
+    try {
+      const res = await fetch(llm.chatCompletionsUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${llm.apiKey}`,
+          "Content-Type": "application/json",
+          ...(llm.extraHeaders || {}),
+        },
+        body: JSON.stringify({ ...body, model: index ? backupModel : model }),
+        signal: AbortSignal.any([
+          attempt,
+          AbortSignal.timeout(timeoutMs),
+          ...(opts?.signal ? [opts.signal] : []),
+        ]),
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        return { ok: false, status: res.status, body: errBody.slice(0, 300) };
+      }
+      const message = await readChatReply(res, onText);
+      return message ? { ok: true, message } : { ok: false, status: 502, body: "empty_choice" };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "fetch_failed";
+      return { ok: false, status: 504, body: msg.slice(0, 200) };
+    }
+  };
+  const result = await withBackup(request, (text) => opts?.onText?.(text), BACKUP_AFTER_MS);
+  if (result.ok || result.body !== REPLY_CUT_SHORT || opts?.signal?.aborted) return result;
+  // Keep showing the unfinished text while the whole reply is fetched again.
+  return request(() => {}, new AbortController().signal, 1);
 }
 
 async function runAnthropicAgentLoop(input: {
@@ -105,6 +119,8 @@ async function runAnthropicAgentLoop(input: {
   execute?: boolean;
   wallet?: WalletContext;
   onEvent?: (e: AgentEvent) => void;
+  history?: ChatTurn[];
+  signal?: AbortSignal;
   llm: LlmConfig;
 }): Promise<AgentRunResult | null> {
   const { llm } = input;
@@ -131,7 +147,7 @@ async function runAnthropicAgentLoop(input: {
     ? `${input.message}\n\n[USER CONFIRMED EXECUTE — you may set confirmed=true on execute_* tools]\n${walletNote}`
     : `${input.message}\n\n[DO NOT execute money tools yet — plan or answer only]\n${walletNote}`;
 
-  const messages: ClaudeMessage[] = [{ role: "user", content: userText }];
+  const messages: ClaudeMessage[] = normalizeTurns([...(execute ? [] : input.history || []), { role: "user", content: userText }]);
 
   let activeModel = llm.model;
   const models = llm.modelFallbacks?.length
@@ -142,7 +158,7 @@ async function runAnthropicAgentLoop(input: {
     for (let round = 0; round < 6; round++) {
       onEvent?.({
         type: "status",
-        message: "Kona is thinking…",
+        message: "Thinking…",
       });
 
       let lastErr = "";
@@ -177,7 +193,7 @@ async function runAnthropicAgentLoop(input: {
         if (!shouldTryNextModel(result.status) && round > 0) break;
         onEvent?.({
           type: "status",
-          message: `Model ${model} unavailable (${result.status}) — trying next…`,
+          message: "Still thinking…",
         });
       }
 
@@ -237,11 +253,11 @@ async function runAnthropicAgentLoop(input: {
           }
         }
 
-        onEvent?.({ type: "status", message: `Tool · ${name}…` });
-        const result = await executeTool(name, args, {
-          wallet,
-          userConfirmed: execute,
-        });
+        onEvent?.({ type: "status", message: `${toolLabel(name)}…` });
+        const result: ToolResult =
+          name === "prepare_payment" && !isRecipientFromUser(args.recipient, input.message, input.history, wallet.address)
+            ? { ok: false, summary: "The user has not given this recipient address. Ask them for the full 0x address." }
+            : await executeTool(name, args, { wallet, userConfirmed: execute });
 
         toolTrace.push({ name, summary: result.summary, ok: result.ok });
         onEvent?.({
@@ -283,8 +299,8 @@ async function runAnthropicAgentLoop(input: {
       id: uid("msg"),
       role: "assistant",
       content: preview
-        ? "Plan ready after tool budget. Confirm to execute."
-        : "Agent reached tool limit. Try a more specific command.",
+        ? "Your plan is ready. Check it below."
+        : "I got stuck on that one. Could you say it a different way?",
       createdAt: new Date().toISOString(),
       actionPreview: preview,
       codeBlocks,
@@ -303,6 +319,8 @@ async function runOpenAiCompatAgentLoop(input: {
   execute?: boolean;
   wallet?: WalletContext;
   onEvent?: (e: AgentEvent) => void;
+  history?: ChatTurn[];
+  signal?: AbortSignal;
   llm: LlmConfig;
 }): Promise<AgentRunResult | null> {
   const { llm } = input;
@@ -343,13 +361,20 @@ async function runOpenAiCompatAgentLoop(input: {
   })}`;
 
   const messages: ChatMsg[] = [
-    { role: "system", content: getAgentSystemPrompt(wallet.networkMode, wallet.chainId) },
     {
-      role: "user",
-      content: execute
-        ? `${input.message}\n\n[USER CONFIRMED EXECUTE — you may set confirmed=true on execute_* tools]\n${walletNote}`
-        : `${input.message}\n\n[DO NOT execute money tools yet — plan or answer only]\n${walletNote}`,
+      role: "system",
+      content: [
+        getAgentSystemPrompt(wallet.networkMode, wallet.chainId),
+        execute
+          ? "The user confirmed this action: you may set confirmed=true on execute_* tools."
+          : "Do not call execute_* tools in this turn: only answer or prepare a plan.",
+        walletNote,
+      ].join("\n\n"),
     },
+    ...normalizeTurns([
+      ...(execute ? [] : input.history || []),
+      { role: "user", content: input.message },
+    ]),
   ];
 
   let activeModel = llm.model;
@@ -360,7 +385,7 @@ async function runOpenAiCompatAgentLoop(input: {
     for (let round = 0; round < 6; round++) {
       onEvent?.({
         type: "status",
-        message: "Kona is thinking…",
+        message: "Thinking…",
       });
 
       let choice: (ChatMsg & { tool_calls?: ChatMsg["tool_calls"] }) | null =
@@ -372,15 +397,20 @@ async function runOpenAiCompatAgentLoop(input: {
         let result = await chatCompletionsOpenAi(llm, model, messages, {
           withTools: true,
           timeoutMs: 40_000,
+          signal: input.signal,
+          onText: (content) => onEvent?.({ type: "partial", content }),
         });
+        if (input.signal?.aborted) return null;
         if (!result.ok && (result.status === 504 || result.status >= 500)) {
           onEvent?.({
             type: "status",
-            message: "Retrying without tools…",
+            message: "Still thinking…",
           });
           result = await chatCompletionsOpenAi(llm, model, messages, {
             withTools: false,
             timeoutMs: 40_000,
+            signal: input.signal,
+            onText: (content) => onEvent?.({ type: "partial", content }),
           });
         }
         if (result.ok) {
@@ -400,7 +430,7 @@ async function runOpenAiCompatAgentLoop(input: {
         }
         onEvent?.({
           type: "status",
-          message: `Model ${model} unavailable (${result.status}) — trying next…`,
+          message: "Still thinking…",
         });
       }
 
@@ -472,11 +502,11 @@ async function runOpenAiCompatAgentLoop(input: {
           }
         }
 
-        onEvent?.({ type: "status", message: `Tool · ${name}…` });
-        const result = await executeTool(name, args, {
-          wallet,
-          userConfirmed: execute,
-        });
+        onEvent?.({ type: "status", message: `${toolLabel(name)}…` });
+        const result: ToolResult =
+          name === "prepare_payment" && !isRecipientFromUser(args.recipient, input.message, input.history, wallet.address)
+            ? { ok: false, summary: "The user has not given this recipient address. Ask them for the full 0x address." }
+            : await executeTool(name, args, { wallet, userConfirmed: execute });
 
         toolTrace.push({ name, summary: result.summary, ok: result.ok });
         onEvent?.({
@@ -516,8 +546,8 @@ async function runOpenAiCompatAgentLoop(input: {
       id: uid("msg"),
       role: "assistant",
       content: preview
-        ? "Plan ready after tool budget. Confirm to execute."
-        : "Agent reached tool limit. Try a more specific command.",
+        ? "Your plan is ready. Check it below."
+        : "I got stuck on that one. Could you say it a different way?",
       createdAt: new Date().toISOString(),
       actionPreview: preview,
       codeBlocks,
@@ -537,6 +567,8 @@ export async function runLlmAgentLoop(input: {
   confirmedPreview?: Record<string, unknown>;
   wallet?: WalletContext;
   onEvent?: (e: AgentEvent) => void;
+  history?: ChatTurn[];
+  signal?: AbortSignal;
 }): Promise<AgentRunResult | null> {
   const providers = listLlmConfigs();
   if (!providers.length) return null;
@@ -545,34 +577,16 @@ export async function runLlmAgentLoop(input: {
   for (const llm of providers) {
     const usesMessagesApi = llm.provider === "anthropic";
 
-    input.onEvent?.({
-      type: "status",
-      message:
-        llm.provider === "hcnsec"
-          ? `Using HCNSEC · ${llm.model}…`
-          : llm.provider === "anthropic"
-            ? `Using Claude (${llm.model})…`
-            : `Using ${llm.provider} (${llm.model})…`,
-    });
-
     const result = usesMessagesApi
       ? await runAnthropicAgentLoop({ ...input, llm })
       : await runOpenAiCompatAgentLoop({ ...input, llm });
 
     if (result) return result;
+    if (input.signal?.aborted) return null;
 
     console.warn(
       `[agent-llm] provider ${llm.provider} failed — trying next if available`,
     );
-    input.onEvent?.({
-      type: "status",
-      message:
-        llm.provider === "hcnsec"
-          ? "HCNSEC unavailable — trying fallback LLM…"
-          : llm.provider === "anthropic"
-            ? "Claude unavailable — trying fallback LLM…"
-            : `${llm.provider} failed — trying next…`,
-    });
   }
 
   return null;
@@ -598,6 +612,8 @@ export async function runSmartAgent(input: {
   confirmedPreview?: Record<string, unknown>;
   wallet?: WalletContext;
   onEvent?: (e: AgentEvent) => void;
+  history?: ChatTurn[];
+  signal?: AbortSignal;
 }): Promise<AgentRunResult> {
   const money = !input.execute && isMoneyCommand(input.message);
 
@@ -689,20 +705,12 @@ export async function runSmartAgent(input: {
     return llm;
   }
 
-  input.onEvent?.({
-    type: "status",
-    message: "Using built-in agent (smart AI offline)…",
-  });
   const local = await runAgentLoop(input);
-  // Soft notice only for money-style turns (don't spam casual chat)
-  if (local.message?.content && !input.execute && isMoneyCommand(input.message)) {
-    const note =
-      "\n\n---\n_Using built-in agent (smart LLM offline). " +
-      "Confirm → wallet sign still works. " +
-      "Owner: fix `HCNSEC_MODEL` to a model your API key can access on https://api.hcnsec.cn/_";
+  // The built-in agent only knows a few commands; don't blame the user's wording for our outage.
+  if (local.message.intent === "unknown" && listLlmConfigs().length) {
     local.message = {
       ...local.message,
-      content: `${local.message.content}${note}`,
+      content: "Sorry, I can't answer that right now. Please send it again in a minute. Balances, swaps and sends still work.",
     };
   }
   return local;

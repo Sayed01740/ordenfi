@@ -517,7 +517,7 @@ export async function executeTool(
         const est: SwapEstimate = estimateSwapDemo(amount, tokenIn, tokenOut);
         return {
           ok: true,
-          summary: `Swap est. ~${est.amountOut} ${tokenOut} · fee ${formatUsd(est.feeUsd)} — quoted via Uniswap V3`,
+          summary: `Swap est. ~${est.amountOut} ${tokenOut} · fee ${formatUsd(est.feeUsd)}. Rough estimate, not a live quote.`,
           data: est,
         };
       }

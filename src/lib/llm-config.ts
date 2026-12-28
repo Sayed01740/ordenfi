@@ -122,6 +122,8 @@ const BAZAARLINK_FALLBACKS = [
   "openai/gpt-4o-mini",
 ];
 
+const GOOGLE_FALLBACKS = ["gemini-3.1-flash-lite"];
+
 /**
  * HCNSEC — OpenAI-compatible gateway (https://api.hcnsec.cn)
  * Chat: {base}/v1/chat/completions
@@ -201,6 +203,8 @@ function buildBazaarConfig(rawKey: string): LlmConfig | null {
     process.env.BAZAARLINK_MODEL?.trim() ||
     process.env.LLM_MODEL?.trim() ||
     BAZAARLINK_DEFAULT_MODEL;
+  // Google's own endpoint uses different model names than the BazaarLink gateway.
+  const fallbacks = /\.googleapis\.com(\/|$)/i.test(baseUrl) ? GOOGLE_FALLBACKS : BAZAARLINK_FALLBACKS;
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL?.trim() || process.env.VERCEL_URL?.trim();
   const referer = appUrl
@@ -215,7 +219,7 @@ function buildBazaarConfig(rawKey: string): LlmConfig | null {
     model,
     modelFallbacks: [
       model,
-      ...BAZAARLINK_FALLBACKS.filter((m) => m !== model),
+      ...fallbacks.filter((m) => m !== model),
     ],
     chatCompletionsUrl: `${baseUrl}/chat/completions`,
     extraHeaders: {

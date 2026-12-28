@@ -6,7 +6,7 @@ import {
   ArrowUp,
   Bot,
   Loader2,
-  Terminal,
+  Square,
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,9 @@ import {
   executeSwap,
 } from "@/lib/client-actions";
 import { runAgentStream } from "@/lib/agent-client";
+import { toChatHistory } from "@/ai/chat-history";
+import { toolLabel } from "@/ai/status-labels";
+import { StreamingText } from "@/components/ai/streaming-text";
 import { runUnifiedRouteFlow } from "@/blockchain/appkit-service";
 import { requireSafeRecipient } from "@/lib/balances-empty";
 import { sanitizeAgentText } from "@/lib/sanitize";
@@ -270,9 +273,10 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
   const [chatError, setChatError] = useState<string | null>(null);
   const [replyId, setReplyId] = useState<string | null>(null);
   const reduceMotion = useReducedMotion();
-  const [liveTrace, setLiveTrace] = useState<
-    Array<{ name: string; summary: string; ok: boolean }>
-  >([]);
+  /** The reply being written right now; null when nothing is streaming. */
+  const [partial, setPartial] = useState<string | null>(null);
+  /** Set only while a chat reply can be stopped, never during a wallet action. */
+  const [stopReply, setStopReply] = useState<(() => void) | null>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
   const replyRef = useRef<HTMLDivElement>(null);
   const wasVisible = useRef(visible);
@@ -293,7 +297,13 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
     const reply = opened && revealReply ? replyRef.current : null;
     const top = reply ? conversation.scrollTop + reply.getBoundingClientRect().top - conversation.getBoundingClientRect().top - 16 : conversation.scrollHeight;
     conversation.scrollTo({ top, behavior: opened || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  }, [messages, isThinking, statusLine, liveTrace, visible, revealReply]);
+  }, [messages, isThinking, statusLine, visible, revealReply]);
+
+  // Follow the reply as it is written, unless the user has scrolled up to read.
+  function followReply() {
+    const el = conversationRef.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTop = el.scrollHeight;
+  }
 
   function explainSwap() {
     if (!swapContext || isThinking || sendingRef.current) return;
@@ -566,8 +576,9 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         return;
       }
     }
-    setStatusLine("Agent online…");
-    setLiveTrace([]);
+    setStatusLine("Thinking…");
+    const aborter = new AbortController();
+    if (!execute) setStopReply(() => () => aborter.abort());
 
     const wallet = {
       address: walletAddress,
@@ -587,13 +598,19 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
       const result = await runAgentStream({
         message: content,
         execute,
+        history: toChatHistory(messages),
+        signal: aborter.signal,
         confirmed: execute, // confirm gate: only true after UI Confirm & execute
         wallet,
         handlers: {
           onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },
           onTool: (name, summary, ok) => {
             trace.push({ name, summary: summary || "", ok });
-            setLiveTrace([...trace]);
+          },
+          onPartial: (text) => {
+            if (aborter.signal.aborted) return;
+            lastContent = text;
+            setPartial(text);
           },
           onConfirm: (preview) => {
             pendingPreview = preview;
@@ -635,6 +652,16 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           },
         },
       });
+
+      setPartial(null);
+      setStopReply(null);
+
+      if (aborter.signal.aborted && !finalMsg) {
+        const id = uid("msg");
+        addMessage({ id, role: "assistant", content: lastContent || "Stopped.", createdAt: new Date().toISOString() });
+        setReplyId(id);
+        return;
+      }
 
       if (!finalMsg && result.message) {
         finalMsg = {
@@ -703,7 +730,8 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
     } finally {
       setThinking(false);
       setStatusLine(null);
-      setLiveTrace([]);
+      setPartial(null);
+      setStopReply(null);
       sendingRef.current = false;
     }
   }
@@ -1015,29 +1043,17 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
                 <div className="text-foreground break-words [overflow-wrap:anywhere]">{renderMarkdownish(m.content)}</div>
 
                 {m.toolTrace && m.toolTrace.length > 0 && (
-                  <div className="rounded-xl border border-border bg-background p-3 space-y-1.5 ">
-                    <div className="text-xs font-semibold text-accent flex items-center gap-1.5 mb-2 font-mono">
-                      <Terminal className="h-3 w-3" />
-                      Execution Steps ({m.toolTrace.length})
-                    </div>
-                    {m.toolTrace.slice(0, 8).map((t, i) => (
-                      <div
-                        key={`${t.name}-${i}`}
-                        className={`text-xs font-mono flex gap-2 ${t.ok ? "text-accent" : "text-red-400"
-                          }`}
-                      >
-                        <span>{t.ok ? "❯" : "✖"}</span>
-                        <div className="flex flex-col">
-                          <span className="font-semibold">{t.name}</span>
-                          {t.summary && (
-                            <span className="text-muted-foreground text-xs opacity-80 leading-tight">
-                              {t.summary}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <details className="text-xs text-muted-foreground">
+                    <summary className="cursor-pointer select-none py-1 hover:text-foreground">Details</summary>
+                    <ul className="mt-1 space-y-1">
+                      {m.toolTrace.slice(0, 8).map((t, i) => (
+                        <li key={`${t.name}-${i}`} className={t.ok ? undefined : "text-red-400"}>
+                          {toolLabel(t.name)}
+                          {t.summary ? `: ${t.summary}` : t.ok ? "" : ": did not work"}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
 
                 {m.codeBlocks?.map((block, i) => (
@@ -1071,35 +1087,23 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           ))}
         </AnimatePresence>
 
-        {isThinking && (
+        {isThinking && partial && (
+          <div className="flex w-full min-w-0 justify-start">
+            <div className="max-w-[95%] min-w-0 rounded-2xl rounded-bl-md bg-card border border-border px-4 py-3 text-sm text-foreground shadow-md break-words [overflow-wrap:anywhere]">
+              <StreamingText text={partial} instant={Boolean(reduceMotion)} render={renderMarkdownish} onGrow={followReply} />
+            </div>
+          </div>
+        )}
+
+        {isThinking && !partial && (
           <motion.div
             initial={reduceMotion ? false : { opacity: 0, y: 5 }}
             animate={{ opacity: 1, y: 0 }}
-            className="space-y-3 px-1"
+            role="status"
+            className="flex items-center gap-2 px-1 text-sm text-muted-foreground"
           >
-            <div className="flex items-center gap-2 text-sm text-accent font-medium">
-              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-              {statusLine || "Agent reasoning…"}
-            </div>
-            {liveTrace.length > 0 && (
-              <div className="rounded-xl border border-accent/30 bg-background p-3 text-xs text-accent font-mono ">
-                <div className="flex items-center gap-2 mb-2 text-xs text-accent ">
-                  <Terminal className="h-3 w-3" /> Live Execution
-                </div>
-                <div className="space-y-1">
-                  {liveTrace.slice(-3).map((t, i) => (
-                    <div key={i} className="flex gap-2 animate-fade-in opacity-80">
-                      <span>❯</span>
-                      <span>{t.name}</span>
-                    </div>
-                  ))}
-                  <div className="flex gap-2 animate-pulse motion-reduce:animate-none text-accent">
-                    <span>_</span>
-                    <span>processing...</span>
-                  </div>
-                </div>
-              </div>
-            )}
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+            {statusLine || "Thinking…"}
           </motion.div>
         )}
       </div>
@@ -1143,12 +1147,20 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
                 }
               }}
               rows={workspace ? 1 : 2}
-              disabled={isThinking}
               placeholder={workspace ? "Message Kona…" : autoPilotEnabled ? "Tell Kona what to swap, send, or bridge…" : "Ask Kona to swap, send, or bridge…"}
               className="w-full resize-none bg-transparent px-1 py-1.5 text-base sm:text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-60"
             />
           </div>
-          <Button
+          {stopReply ? <Button
+            type="button"
+            aria-label="Stop reply"
+            size="icon"
+            variant={workspace ? "secondary" : "default"}
+            onClick={stopReply}
+            className="h-9 w-9 shrink-0 rounded-xl"
+          >
+            <Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
+          </Button> : <Button
             type="submit"
             aria-label="Send message"
             size="icon"
@@ -1161,7 +1173,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
             ) : (
               <ArrowUp aria-hidden="true" className="h-4 w-4" />
             )}
-          </Button>
+          </Button>}
         </form>
         <p id={`${messageInputId}-hint`} className="sr-only">Enter to send. Shift+Enter for a new line.</p>
         {workspace ? (

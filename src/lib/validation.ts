@@ -39,6 +39,7 @@ export const agentRequestSchema = z.object({
   confirmed: z.boolean().optional().default(false),
   stream: z.boolean().optional().default(true),
   wallet: walletContextSchema.optional().default({}),
+  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(2000) })).max(12).optional().default([]),
   confirmToken: z.string().max(200).optional(),
   confirmationPreview: confirmationPreviewSchema.optional(),
 });

@@ -17,11 +17,10 @@ import type {
   TransactionRecord,
 } from "@/types";
 import { formatUsd, uid } from "@/lib/utils";
+import { toolLabel } from "@/ai/status-labels";
 import { IS_ARC_MAINNET } from "@/lib/arc-chain";
 import { CHAINS } from "@/lib/chains";
 
-const DEFAULT_ARC_CHAIN = IS_ARC_MAINNET ? "Arc_Mainnet" : "Arc_Testnet";
-const DEFAULT_PEER_CHAIN = IS_ARC_MAINNET ? "Base" : "Base_Sepolia";
 const NETWORK_LABEL = IS_ARC_MAINNET ? "Arc Mainnet" : "Arc Testnet";
 
 function chainDisplay(id?: string, defaultLabel = NETWORK_LABEL): string {
@@ -31,6 +30,8 @@ function chainDisplay(id?: string, defaultLabel = NETWORK_LABEL): string {
 
 export type AgentEvent =
   | { type: "status"; message: string }
+  /** The reply so far, while the model is still writing it. */
+  | { type: "partial"; content: string }
   | { type: "tool"; name: string; summary: string; ok: boolean }
   | { type: "confirm"; preview: ActionPreview }
   | {
@@ -115,7 +116,7 @@ async function runTool(
   userConfirmed: boolean,
   onEvent?: (e: AgentEvent) => void,
 ): Promise<ToolResult> {
-  onEvent?.({ type: "status", message: `Tool · ${name}…` });
+  onEvent?.({ type: "status", message: `${toolLabel(name)}…` });
   try {
     const result = await executeTool(name, args, { wallet, userConfirmed });
     onEvent?.({
@@ -180,7 +181,7 @@ export async function runAgentLoop(
     return r;
   };
 
-  onEvent?.({ type: "status", message: "Understanding your request…" });
+  onEvent?.({ type: "status", message: "Thinking…" });
   const intent = parseIntent(input.message);
   const raw = input.message.trim();
   const rawLower = raw.toLowerCase();
@@ -296,45 +297,16 @@ export async function runAgentLoop(
         /help|how (do|to)|start/i.test(rawLower);
 
       if (smallTalk) {
-        const content = [
-          "Doing great — ready to help with your on-chain operations.",
-          "",
-          `I'm the **Ordenfi** execution assistant for **${networkLabel}** (USDC payments, Uniswap V3 swaps, and Circle CCTP v2 bridging).`,
-          "",
-          wallet.address
-            ? `Wallet connected: \`${wallet.address.slice(0, 8)}…${wallet.address.slice(-4)}\``
-            : "Connect your wallet (top right) to check live balances or execute transactions.",
-          "",
-          "Try asking:",
-          '• "Show my balances"',
-          '• "Swap 1 USDC to EURC"',
-          `• "Bridge 5 USDC from Arc to ${isMainnet ? "Base" : "Base Sepolia"}"`,
-          '• "Send 0.5 USDC to 0x…"',
-        ].join("\n");
-        return finish(content, "explain", { toolTrace, onEvent });
+        return finish("Doing well, thanks! What can I help you with?", "explain", { toolTrace, onEvent });
       }
 
       if (whoAmI || greet) {
         const content = [
-          wallet.address
-            ? `Wallet connected (\`${wallet.address.slice(0, 8)}…${wallet.address.slice(-4)}\`) on **${networkLabel}**.`
-            : `Welcome to **Ordenfi** — your stablecoin operations workspace on **${networkLabel}**.`,
-          "",
-          "Capabilities:",
-          "• **Send** — Instant native USDC transfers (21k gas, sub-second finality)",
-          "• **Swap** — Uniswap V3 quotes & Permit2 execution (USDC, EURC, cirBTC)",
-          "• **Bridge** — Circle CCTP v2 across Arc, Base, Ethereum, Arbitrum, Optimism",
-          "• **Balances & Risk** — Live RPC balances and x402 route risk checks",
-          "",
-          "Examples:",
-          '• "Show my balances"',
-          `• "Bridge 5 USDC from Arc to ${isMainnet ? "Base" : "Base Sepolia"}"`,
-          '• "Swap 5 USDC to EURC"',
-          '• "Send 1 USDC to 0xYourRecipient…"',
+          "Hi, I'm Kona. I can check your balance, or help you send, swap and bridge USDC.",
           "",
           wallet.address
-            ? "Every money movement requires your explicit **Confirm** click and wallet signature."
-            : "Connect your Web3 wallet first to sign and execute transactions.",
+            ? "Try \"Show my balances\" or \"Swap 5 USDC to EURC\"."
+            : "Connect your wallet to get started, or just ask me a question.",
         ].join("\n");
         return finish(content, "explain", { toolTrace, onEvent });
       }
@@ -467,14 +439,7 @@ export async function runAgentLoop(
       return finish(
         [
           planBlurb("Bridge", preview, toolTrace, wallet),
-          "",
-          `**Route:** ${fromLabel} → ${toLabel} (Circle CCTP v2)`,
-          `• **Source requirement:** ${amount} USDC + gas on **${fromLabel}**`,
-          from === DEFAULT_ARC_CHAIN
-            ? "• Your wallet will sign the burn on Arc first, then switch to the destination network to mint."
-            : `• Your wallet will switch to **${fromLabel}** to burn USDC, then finalize on **${toLabel}**.`,
-          "",
-          "Press **Confirm & execute** below to open your wallet.",
+          `You'll need ${amount} USDC plus gas on ${fromLabel}. It arrives on ${toLabel} through Circle CCTP.`,
         ].join("\n"),
         "bridge",
         {
@@ -556,8 +521,7 @@ export async function runAgentLoop(
       return finish(
         [
           planBlurb("Swap", preview, toolTrace, wallet),
-          "",
-          "Press **Confirm & execute** below to open your wallet and complete the swap.",
+          "The exact amount follows the live rate when you confirm.",
         ].join("\n"),
         "swap",
         {
@@ -745,33 +709,16 @@ export async function runAgentLoop(
           rawLower,
         )
       ) {
-        const content = [
-          /thank|thanks/i.test(rawLower)
-            ? "You're welcome!"
-            : "I'm here and ready to help.",
-          "",
-          `I'm the Ordenfi execution assistant for **${networkLabel}** (Send · Swap · Bridge).`,
-          "",
-          `Try: \`"Show my balances"\`, \`"Swap 1 USDC to EURC"\`, or \`"Bridge 5 USDC from Arc to ${isMainnet ? "Base" : "Base Sepolia"}"\`.`,
-        ].join("\n");
+        const content = /thank|thanks/i.test(rawLower)
+          ? "You're welcome!"
+          : "Sounds good. What would you like to do next?";
         return finish(content, "unknown", { toolTrace, onEvent });
       }
 
       const content = [
-        `I’m the **Ordenfi** assistant for **${networkLabel}**.`,
+        "I didn't quite get that. I can check your balance, or help you send, swap and bridge USDC.",
         "",
-        wallet.address
-          ? `Wallet: \`${wallet.address.slice(0, 8)}…${wallet.address.slice(-4)}\` · Chain ID \`${wallet.chainId ?? "?"}\``
-          : "No wallet connected yet — click **Connect Wallet** (top right) to begin.",
-        "",
-        "**Supported commands:**",
-        '• `"Show my balances"`',
-        '• `"Swap 5 USDC to EURC"` (or `cirBTC`)',
-        `• \`"Bridge 10 USDC from Arc to ${isMainnet ? "Base" : "Base Sepolia"}"\``,
-        '• `"Send 1 USDC to 0x…"`',
-        '• `"What is Arc?"` / `"Help"`',
-        "",
-        "Every transaction displays a plan card first and executes only after you click **Confirm & execute** and sign in your wallet.",
+        "For example: \"Swap 5 USDC to EURC\" or \"Send 1 USDC to 0x…\".",
       ].join("\n");
       return finish(content, "unknown", { toolTrace, onEvent });
     }
@@ -795,32 +742,20 @@ function planBlurb(
             ? false
             : IS_ARC_MAINNET;
   const label = isMainnet ? "Arc Mainnet" : "Arc Testnet";
-  const tools = trace
-    .filter((t) => t.ok)
-    .map((t) => `✓ \`${t.name}\` — ${t.summary}`)
-    .join("\n");
   const failed = trace.filter((t) => !t.ok);
   return [
-    `**${title} Plan Ready** (${label})`,
-    "",
-    preview?.summary || "",
+    `Here's your ${title.toLowerCase()} on ${label}:`,
+    preview?.summary ? `**${preview.summary}**` : "",
+    preview?.recipient
+      ? `To: ${preview.recipientLabel ? `${preview.recipientLabel} ` : ""}\`${preview.recipient}\``
+      : "",
     preview?.estimatedFeeUsd != null
-      ? `• **Est. Fee:** ${formatUsd(preview.estimatedFeeUsd)} (USDC gas) · **ETA:** ${preview.estimatedTime || "<2s"}`
+      ? `Estimated fee: ${preview.estimatedFeeUsd < 0.01 ? "under $0.01" : formatUsd(preview.estimatedFeeUsd)}`
       : "",
-    preview?.recipientLabel || preview?.recipient
-      ? `• **Recipient:** ${preview.recipientLabel ? `${preview.recipientLabel} (\`${preview.recipient}\`)` : `\`${preview.recipient}\``}`
-      : "",
-    "",
+    ...failed.map((f) => `⚠️ ${f.summary}`),
     wallet.address
-      ? `• **Signer:** \`${wallet.address.slice(0, 8)}…${wallet.address.slice(-4)}\``
-      : "• ⚠️ **Signer:** Connect your wallet before confirming.",
-    "",
-    tools ? `**Pre-flight Checks**\n${tools}` : "",
-    failed.length
-      ? `**Notices**\n${failed.map((f) => `• \`${f.name}\`: ${f.summary}`).join("\n")}`
-      : "",
-    "",
-    "No funds have moved yet. Click **Confirm & execute** below to sign in your wallet.",
+      ? "Nothing moves until you approve it in your wallet."
+      : "Connect your wallet first. Nothing moves until you approve it there.",
   ]
     .filter(Boolean)
     .join("\n");

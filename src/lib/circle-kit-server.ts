@@ -83,10 +83,5 @@ export async function verifyKitKeyWithCircle(
   }
 }
 
-export function kitKeyHint(kitKey: string): string {
-  const secret = kitKey.replace(/^KIT_KEY:/i, "").split(":")[1] || "";
-  return secret.length >= 4 ? `…${secret.slice(-4)}` : "set";
-}
-
 // re-export for route handlers that used local helpers
 export { isValidKitKeyShape, normalizeKitKey };

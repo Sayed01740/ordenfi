@@ -315,13 +315,10 @@ export function llmPublicStatus(): {
   anthropicKeyShapeOk: boolean | null;
   model: string | null;
   baseUrlHost: string | null;
-  llmKeyLen: number | null;
-  llmKeyPrefix: string | null;
 } {
   const list = listLlmConfigs();
   const first = list[0] || null;
   const anthropic = list.find((c) => c.provider === "anthropic");
-  const keySource = first;
 
   let baseUrlHost: string | null = null;
   if (first?.baseUrl) {
@@ -357,7 +354,5 @@ export function llmPublicStatus(): {
         : null,
     model: first?.model ?? null,
     baseUrlHost,
-    llmKeyLen: keySource?.apiKey?.length ?? null,
-    llmKeyPrefix: keySource?.apiKey ? keySource.apiKey.slice(0, 4) : null,
   };
 }

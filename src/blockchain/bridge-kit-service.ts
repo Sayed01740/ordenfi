@@ -415,6 +415,9 @@ async function waitDirectAttestation(
   return null;
 }
 
+/** Stops recording the wallet once its bridge has ended. */
+const walletLogStops = new Map<string, () => void>();
+
 export async function runBridgeKitFlow(params: {
   amount: string;
   fromChain: ChainId;
@@ -432,6 +435,8 @@ export async function runBridgeKitFlow(params: {
   try {
     return await runBridgeKitFlowInternal(params, debugId);
   } finally {
+    walletLogStops.get(debugId)?.();
+    walletLogStops.delete(debugId);
     statusListeners.delete(debugId);
   }
 }
@@ -459,7 +464,7 @@ async function runBridgeKitFlowInternal(
   const isSandbox = isTestnetChain(params.fromChain) || isTestnetChain(params.toChain);
 
   const provider = await getInjectedProvider();
-  attachBridgeProviderDiagnostics(provider, `cctp-v2-${bridgeMode}`, debugId);
+  walletLogStops.set(debugId, attachBridgeProviderDiagnostics(provider, `cctp-v2-${bridgeMode}`, debugId));
   const meta = getActiveWalletMeta();
   const accounts = (await rpc(provider, "eth_accounts")) as string[];
   const rawAddress = String(accounts?.[0] || meta?.address || "").trim();

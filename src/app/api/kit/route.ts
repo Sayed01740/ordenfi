@@ -6,7 +6,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { getServerKitKey, kitKeyHint, verifyKitKeyWithCircle } from "@/lib/circle-kit-server";
+import { getServerKitKey, verifyKitKeyWithCircle } from "@/lib/circle-kit-server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -48,7 +48,6 @@ export async function GET(req: Request) {
     kitKey: null,
     configured: true,
     valid,
-    hint: kitKeyHint(kitKey),
     message: valid === false ? verifyMessage || "Circle rejected the configured Kit key." : valid === true ? "Kit key accepted by Circle." : "Kit key configured on server.",
     verifyStatus,
   }, { headers: { "Cache-Control": "private, no-store" } });

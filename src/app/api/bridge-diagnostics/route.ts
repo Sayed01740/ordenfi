@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
+import { isSigningMethod } from "@/lib/bridge-debug";
 import { getSessionUser } from "@/lib/session";
 import { listBridgeDiagnosticEvents, logBridgeDiagnosticEvent } from "@/lib/tx-store";
 
@@ -14,12 +15,21 @@ function redact(value: unknown): unknown {
   if (typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, 500)) {
-      if (/private|secret|seed|mnemonic|password|authorization|cookie|access.?token|refresh.?token|api.?key/i.test(key)) out[key] = "[redacted]";
+      if (/private|signature|secret|seed|mnemonic|password|authorization|cookie|access.?token|refresh.?token|api.?key/i.test(key)) out[key] = "[redacted]";
       else out[key] = redact(item);
     }
     return out;
   }
   return String(value);
+}
+
+/** Pages opened before the browser stopped sending signatures can still send them, so drop them here too. */
+function redactEvent(event: unknown): unknown {
+  const out = redact(event);
+  if (out && typeof out === "object" && isSigningMethod((out as { method?: unknown }).method)) {
+    return { ...out, data: "[redacted]" };
+  }
+  return out;
 }
 
 export async function POST(request: Request) {
@@ -41,7 +51,7 @@ export async function POST(request: Request) {
     if (!body.sessionId || !body.event) return NextResponse.json({ ok: false, error: "sessionId_and_event_required" }, { status: 400 });
     const session = await getSessionUser();
     const scopedWallet = session?.address || undefined;
-    const event = redact(body.event);
+    const event = redactEvent(body.event);
     const saved = scopedWallet
       ? await logBridgeDiagnosticEvent(event, body.sessionId, scopedWallet)
       : false;

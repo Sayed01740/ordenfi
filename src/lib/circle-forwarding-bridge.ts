@@ -25,6 +25,7 @@ export async function runCircleEmailWalletForwardingBridge(params: { amount: str
   const debugId = startBridgeDebugSession(params.txId, { action: "circle-cctp-forwarded-bridge", amount: params.amount, fromChain: params.fromChain, toChain: params.toChain, recipient: params.recipient });
   const stopGlobal = installBridgeGlobalDiagnostics(debugId); const log = (stage: string, data?: unknown, message?: string) => recordBridgeDebug(stage, data, debugId, message);
   let wildcardHandler: ((payload: unknown) => void) | null = null; let kit: Awaited<ReturnType<typeof getAppKit>> = null;
+  let stopWallet = () => {};
   try {
     log("bridge.start", { params, diagnosticVersion: 5 });
     if (typeof window === "undefined") throw new Error("Circle bridge must run in the browser.");
@@ -36,7 +37,7 @@ export async function runCircleEmailWalletForwardingBridge(params: { amount: str
     if (!kit || typeof kit.bridge !== "function") throw new Error("Circle App Kit bridge function is unavailable.");
     const sourceChainId = EVM_CHAIN_PARAMS[params.fromChain].chainId;
     const provider = await getInjectedProvider();
-    attachBridgeProviderDiagnostics(provider, "bridge-wallet", debugId);
+    stopWallet = attachBridgeProviderDiagnostics(provider, "bridge-wallet", debugId);
     await switchToChainId(provider, params.fromChain);
     const initialChain = await getChainId(provider); log("source.chain.verified", { expected: sourceChainId, actual: initialChain });
     if (initialChain !== sourceChainId) throw new Error(`Wallet is not on source chain ${params.fromChain} (${sourceChainId}).`);
@@ -61,5 +62,5 @@ export async function runCircleEmailWalletForwardingBridge(params: { amount: str
     if (!completed && result.state === "error") { const failed = result.steps?.find((step) => step.state === "error"); throw new Error(failed?.errorMessage || "Circle CCTP bridge failed."); }
     return record;
   } catch (error) { log("bridge.fatal", { error }, error instanceof Error ? error.message : String(error)); throw error instanceof Error ? error : new Error(String(error)); }
-  finally { if (wildcardHandler && kit) { try { kit.off("*", wildcardHandler); } catch {} } stopGlobal(); log("diagnostics.end"); }
+  finally { if (wildcardHandler && kit) { try { kit.off("*", wildcardHandler); } catch {} } stopWallet(); stopGlobal(); log("diagnostics.end"); }
 }

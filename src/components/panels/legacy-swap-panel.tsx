@@ -45,7 +45,7 @@ export function SwapPanelBody() {
         if (data.valid === true) {
           setHasKey(true);
           setKeyStatus(
-            `Circle kit key OK${data.hint ? ` (${data.hint})` : ""} · ready to swap`,
+            "Circle kit key OK · ready to swap",
           );
           return;
         }

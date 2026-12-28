@@ -27,6 +27,11 @@ const KEY = "agfusion_bridge_debug_v5";
 const MAX_EVENTS = 2000;
 const SERVER_ENDPOINT = "/api/bridge-diagnostics";
 
+/** eth_sign, personal_sign, eth_signTypedData*, eth_signTransaction: what is signed and the signature are never logged. */
+export function isSigningMethod(method: unknown): boolean {
+  return typeof method === "string" && /sign/i.test(method);
+}
+
 function safe(value: unknown, depth = 0): unknown {
   if (depth > 8) return "[max-depth]";
   if (value == null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
@@ -36,7 +41,7 @@ function safe(value: unknown, depth = 0): unknown {
   if (typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, 500)) {
-      if (/private.?key|secret|seed|mnemonic|password|authorization|cookie|access.?token|refresh.?token|api.?key/i.test(k)) out[k] = "[redacted]";
+      if (/private.?key|signature|secret|seed|mnemonic|password|authorization|cookie|access.?token|refresh.?token|api.?key/i.test(k)) out[k] = "[redacted]";
       else out[k] = safe(v, depth + 1);
     }
     return out;
@@ -92,25 +97,41 @@ export function recordBridgeDebug(stage: string, data?: unknown, txId?: string, 
   sendToServer(event, sessionId);
 }
 
-export function attachBridgeProviderDiagnostics(provider: any, label: string, txId?: string): void {
-  if (!provider || typeof provider.request !== "function") return;
+/** Wallets being recorded right now. The wrapper stays on the wallet, so it has to check this on every call. */
+const recording = new WeakMap<object, { label: string; txId?: string }>();
+
+/**
+ * Records wallet requests until the returned function is called. Call it when the bridge ends:
+ * the same wallet object is used for swaps and sign-in, which must not be recorded.
+ */
+export function attachBridgeProviderDiagnostics(provider: any, label: string, txId?: string): () => void {
+  if (!provider || typeof provider.request !== "function") return () => {};
+  const session = { label, txId };
+  recording.set(provider, session);
+  const stop = () => { if (recording.get(provider) === session) recording.delete(provider); };
   const p = provider as unknown as Record<string, unknown>;
   const marker = "__agfusionBridgeDebugWrappedV5";
-  if (p[marker]) return;
+  if (p[marker]) return stop;
   p[marker] = true;
   const original = provider.request.bind(provider);
   provider.request = async (args: any) => {
+    const active = recording.get(provider);
+    if (!active) return original(args);
+    const { label, txId } = active;
+    const signing = isSigningMethod(args?.method);
+    const params = signing ? "[redacted]" : args.params;
     const started = performance.now();
-    recordBridgeDebug("wallet.request", { label, params: args.params }, txId, `Wallet/provider request: ${args.method}`, { method: args.method });
+    recordBridgeDebug("wallet.request", { label, params }, txId, `Wallet/provider request: ${args.method}`, { method: args.method });
     try {
       const result = await original(args);
-      recordBridgeDebug("wallet.response", { label, result }, txId, `Wallet/provider response: ${args.method}`, { method: args.method, durationMs: Math.round(performance.now() - started) });
+      recordBridgeDebug("wallet.response", { label, result: signing ? "[redacted]" : result }, txId, `Wallet/provider response: ${args.method}`, { method: args.method, durationMs: Math.round(performance.now() - started) });
       return result;
     } catch (error) {
-      recordBridgeDebug("wallet.error", { label, params: args.params }, txId, error instanceof Error ? error.message : String(error), { method: args.method, durationMs: Math.round(performance.now() - started), error });
+      recordBridgeDebug("wallet.error", { label, params }, txId, error instanceof Error ? error.message : String(error), { method: args.method, durationMs: Math.round(performance.now() - started), error });
       throw error;
     }
   };
+  return stop;
 }
 
 export function installBridgeGlobalDiagnostics(txId?: string): () => void {

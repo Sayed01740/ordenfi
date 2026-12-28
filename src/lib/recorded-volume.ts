@@ -38,8 +38,9 @@ export interface TxUsdcProof {
   usdc: number;
 }
 
-let rowsCache: { expiresAt: number; rows: RecordedLiveTx[] } | null = null;
-let lastGoodRows: RecordedLiveTx[] | null = null;
+type LoadedRows = { rows: RecordedLiveTx[]; partial: boolean };
+let rowsCache: (LoadedRows & { expiresAt: number }) | null = null;
+const lastGoodRows = new Map<string, RecordedLiveTx[]>();
 const proofs = new Map<string, TxUsdcProof>();
 const misses = new Map<string, { count: number; retryAt: number }>();
 
@@ -156,55 +157,66 @@ export function aggregateRecordedTransactions(
   return out;
 }
 
-async function loadRows(): Promise<RecordedLiveTx[]> {
-  if (rowsCache && Date.now() < rowsCache.expiresAt) return rowsCache.rows;
-  const rows: RecordedLiveTx[] = [];
+async function loadDatabaseRows(): Promise<RecordedLiveTx[]> {
+  return getPrisma().transaction.findMany({
+    where: {
+      executionMode: "live",
+      status: { in: ["success", "completed", "confirmed"] },
+      createdAt: { gte: LIVE_TX_CUTOFF },
+      txHash: { not: null },
+    },
+    select: {
+      type: true,
+      amount: true,
+      token: true,
+      tokenOut: true,
+      fromChain: true,
+      toChain: true,
+      message: true,
+      stepsJson: true,
+      txHash: true,
+      walletAddress: true,
+    },
+  });
+}
 
-  if (isDbConfigured()) {
-    rows.push(
-      ...(await getPrisma().transaction.findMany({
-        where: {
-          executionMode: "live",
-          status: { in: ["success", "completed", "confirmed"] },
-          createdAt: { gte: LIVE_TX_CUTOFF },
-          txHash: { not: null },
-        },
-        select: {
-          type: true,
-          amount: true,
-          token: true,
-          tokenOut: true,
-          fromChain: true,
-          toChain: true,
-          message: true,
-          stepsJson: true,
-          txHash: true,
-          walletAddress: true,
-        },
-      })),
-    );
-  }
-  if (isD1TxStoreConfigured()) {
-    const stored = await listTransactionsFromD1({ limit: 1000, since: LIVE_TX_CUTOFF, throwOnError: true });
-    for (const t of stored) {
-      if (t.executionMode !== "live" || !isSuccessTx(t)) continue;
-      rows.push({ ...t, stepsJson: JSON.stringify(t.steps || []) });
+async function loadD1Rows(): Promise<RecordedLiveTx[]> {
+  const stored = await listTransactionsFromD1({ limit: 1000, since: LIVE_TX_CUTOFF, throwOnError: true });
+  return stored
+    .filter((t) => t.executionMode === "live" && isSuccessTx(t))
+    .map((t) => ({ ...t, stepsJson: JSON.stringify(t.steps || []) }));
+}
+
+/** One store failing never hides the other: its last good rows are used, or the result is marked partial. */
+async function loadRows(): Promise<LoadedRows> {
+  if (rowsCache && Date.now() < rowsCache.expiresAt) return rowsCache;
+  let partial = false;
+  const load = async (store: string, read: () => Promise<RecordedLiveTx[]>) => {
+    try {
+      const rows = await read();
+      lastGoodRows.set(store, rows);
+      return rows;
+    } catch (err) {
+      console.warn(`[recorded-volume] ${store} store unavailable`, err);
+      const known = lastGoodRows.get(store);
+      if (!known) partial = true;
+      return known ?? [];
     }
-  }
-
-  rowsCache = { expiresAt: Date.now() + RECORDED_TX_TTL_MS, rows };
-  lastGoodRows = rows;
-  return rows;
+  };
+  const stores = await Promise.all([
+    isDbConfigured() ? load("database", loadDatabaseRows) : [],
+    isD1TxStoreConfigured() ? load("d1", loadD1Rows) : [],
+  ]);
+  const loaded = { rows: stores.flat(), partial };
+  rowsCache = { ...loaded, expiresAt: Date.now() + RECORDED_TX_TTL_MS };
+  return loaded;
 }
 
 /** Off-router volume. `partial` means some reports could not be checked right now. */
 export async function getRecordedVolume(countedHashes: ReadonlySet<string>) {
-  let partial = false;
-  const rows = await loadRows().catch((err) => {
-    console.warn("[recorded-volume] transaction store unavailable", err);
-    if (!lastGoodRows) partial = true;
-    return lastGoodRows ?? [];
-  });
+  const loaded = await loadRows();
+  const { rows } = loaded;
+  let { partial } = loaded;
   const uncounted = selectUncountedRows(rows, countedHashes);
   const proofByHash = new Map<string, TxUsdcProof>();
   await Promise.all(

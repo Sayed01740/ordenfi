@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createPublicClient, http, type Hex } from "viem";
 import { arcMainnetChain } from "@/lib/arc-chain";
 import { getSessionUser } from "@/lib/session";
+import { mergeTransactions } from "@/lib/merge-transactions";
 import { listTransactions, persistTransaction } from "@/lib/tx-store";
 import { persistTxSchema } from "@/lib/validation";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -122,19 +123,9 @@ export async function GET(req: Request) {
     );
   }
 
-  if (!isDbConfigured()) {
-    if (isD1TxStoreConfigured()) {
-      const transactions = await listTransactionsFromD1({
-        walletAddress: queryAddress || user.address,
-        limit,
-      });
-      return NextResponse.json({
-        transactions: transactions.map((t) =>
-          redactTransactionForClient(t as unknown as Record<string, unknown>),
-        ),
-        source: "cloudflare_d1",
-      });
-    }
+  const useDb = isDbConfigured();
+  const useD1 = isD1TxStoreConfigured();
+  if (!useDb && !useD1) {
     return NextResponse.json({
       transactions: [],
       source: "client_storage",
@@ -142,17 +133,17 @@ export async function GET(req: Request) {
     });
   }
 
-  const transactions = await listTransactions({
-    userId: user.id,
-    walletAddress: queryAddress || user.address,
-    limit,
-  });
+  const walletAddress = queryAddress || user.address;
+  const [fromDb, fromD1] = await Promise.all([
+    useDb ? listTransactions({ userId: user.id, walletAddress, limit }) : [],
+    useD1 ? listTransactionsFromD1({ walletAddress, limit }) : [],
+  ]);
 
   return NextResponse.json({
-    transactions: transactions.map((t) =>
+    transactions: mergeTransactions(fromDb, fromD1, limit).map((t) =>
       redactTransactionForClient(t as unknown as Record<string, unknown>),
     ),
-    source: "database",
+    source: useDb ? "database" : "cloudflare_d1",
   });
 }
 
@@ -238,38 +229,9 @@ export async function POST(req: Request) {
     });
   }
 
-  if (!isDbConfigured()) {
-    if (isD1TxStoreConfigured()) {
-      const saved = await persistTransactionToD1(
-        {
-          id: d.clientId || `tx_${Date.now()}`,
-          type: d.type,
-          status: d.status as TransactionRecord["status"],
-          amount: d.amount,
-          token: d.token,
-          tokenOut: d.tokenOut,
-          fromChain: d.fromChain as TransactionRecord["fromChain"],
-          toChain: d.toChain as TransactionRecord["toChain"],
-          recipient: d.recipient,
-          recipientLabel: d.recipientLabel,
-          feeUsd: d.feeUsd,
-          txHash: d.txHash,
-          explorerUrl: d.explorerUrl,
-          executionMode: d.executionMode || "live",
-          message: d.message,
-          steps,
-          createdAt: new Date().toISOString(),
-        },
-        walletAddress,
-      );
-      const protocolVolume = await syncLiveProtocolVolume(d.txHash, d.status, d.executionMode);
-      return NextResponse.json({
-        ok: true,
-        saved,
-        source: "cloudflare_d1",
-        ...(protocolVolume ? { protocolVolume } : {}),
-      });
-    }
+  const useDb = isDbConfigured();
+  const useD1 = isD1TxStoreConfigured();
+  if (!useDb && !useD1) {
     return NextResponse.json({ ok: true, saved: false, source: "client_storage" });
   }
 
@@ -293,19 +255,26 @@ export async function POST(req: Request) {
     createdAt: new Date().toISOString(),
   };
 
-  const id = await persistTransaction(record, {
-    userId:
-      user && user.id !== "ephemeral" && !user.id.startsWith("mem_")
-        ? user.id
-        : undefined,
-    walletAddress,
-  });
+  // D1 already holds the earlier history, so it stays complete next to the database.
+  const [id, savedToD1] = await Promise.all([
+    useDb
+      ? persistTransaction(record, {
+          userId:
+            user && user.id !== "ephemeral" && !user.id.startsWith("mem_")
+              ? user.id
+              : undefined,
+          walletAddress,
+        })
+      : null,
+    useD1 ? persistTransactionToD1(record, walletAddress) : false,
+  ]);
 
   const protocolVolume = await syncLiveProtocolVolume(d.txHash, d.status, d.executionMode);
 
   return NextResponse.json({
     ok: true,
-    saved: Boolean(id),
+    saved: Boolean(id) || savedToD1,
+    ...(useDb ? {} : { source: "cloudflare_d1" }),
     ...(protocolVolume ? { protocolVolume } : {}),
   });
 }

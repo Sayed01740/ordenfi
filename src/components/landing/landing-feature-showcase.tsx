@@ -12,19 +12,19 @@ const features = [
     title: "Swap & Bridge", description: "Exchange tokens on Arc or move USDC between networks.",
     icon: ArrowLeftRight, image: "/landing/swap-workspace.webp",
     caption: "Swap workspace", alt: "Ordenfi's Swap form with USDC and EURC selected",
-    guide: "/docs#core-engine",
+    guide: "/docs/swap",
   },
   {
     title: "Send & Receive", description: "Send USDC or request it with a link or QR code.",
     icon: QrCode, image: "/landing/send-workspace.webp",
     caption: "Send workspace", alt: "Ordenfi's Send form with a sample 125 USDC payment and recipient",
-    guide: "/docs#receive",
+    guide: "/docs/receive",
   },
   {
     title: "Kona", description: "Get help preparing a swap or payment for review.",
     icon: MessagesSquare, image: "/landing/kona-workspace.webp",
     caption: "Kona assistant", alt: "A sample conversation in Kona about using Arc Testnet",
-    guide: "/docs#kona",
+    guide: "/docs/kona",
   },
 ];
 

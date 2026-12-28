@@ -1,0 +1,48 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Never post a recovery phrase, private key or API key. Issues are public.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected and any error text.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Swap
+        2. Choose USDC and EURC
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where?
+      options: [Swap, Send, Bridge, Batch payments, Invoices or receipts, Escrow, Kona, MCP server, API, Docs, Something else]
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network
+      options: [Arc Mainnet, Arc Testnet, Another chain, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: hash
+    attributes:
+      label: Transaction hash
+      description: Optional. It is public and links to your wallet address.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and wallet
+      placeholder: Chrome 143, MetaMask

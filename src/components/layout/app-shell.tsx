@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { MotionConfig } from "framer-motion";
 import { Navbar } from "@/components/layout/navbar";
 import { WalletProvider } from "@/providers/wallet-provider";
@@ -14,6 +15,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <footer className="ordenfi-footer">
         <div className="footer-identity"><span className="footer-wordmark">Ordenfi</span><span>Stablecoin operations on {ARC_NETWORK_NAME}</span></div>
         <div className="footer-links">
+          <Link href="/docs">Docs</Link>
           {!IS_ARC_MAINNET && <a href="https://faucet.circle.com" target="_blank" rel="noreferrer">Faucet<span className="sr-only"> (opens in a new tab)</span></a>}
           <a href={ARC_EXPLORER} target="_blank" rel="noreferrer">Explorer<span className="sr-only"> (opens in a new tab)</span></a>
         </div>

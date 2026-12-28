@@ -145,7 +145,7 @@ export function OrdenfiLanding() {
                 <div className={styles.caseCopy}>
                   <h3>Run a batch payout</h3>
                   <p>Import up to 200 recipients from CSV or TSV and review one list. Approve each transfer in your wallet and export the results.</p>
-                  <MagneticButton as={Link} href="/docs#batch-payroll" className={styles.textLink}>Batch payments guide <ArrowUpRight size={15} aria-hidden="true" /></MagneticButton>
+                  <MagneticButton as={Link} href="/docs/batch-payments" className={styles.textLink}>Batch payments guide <ArrowUpRight size={15} aria-hidden="true" /></MagneticButton>
                 </div>
               </article>
               <article className={styles.useCase}>
@@ -155,7 +155,7 @@ export function OrdenfiLanding() {
                 <div className={styles.caseCopy}>
                   <h3>Move USDC across networks</h3>
                   <p>Review the bridge route and settlement method. Follow the transfer in Activity and verify it in the block explorer.</p>
-                  <MagneticButton as={Link} href="/docs#bridge" className={styles.textLink}>Bridge guide <ArrowUpRight size={15} aria-hidden="true" /></MagneticButton>
+                  <MagneticButton as={Link} href="/docs/bridge" className={styles.textLink}>Bridge guide <ArrowUpRight size={15} aria-hidden="true" /></MagneticButton>
                 </div>
               </article>
             </div>

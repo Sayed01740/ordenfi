@@ -1,21 +1,34 @@
-# Security Policy — OrdenFi
+# Security policy
 
-## Supported Versions
+## Report a vulnerability
 
-Security fixes are actively maintained on the `main` and `master` branches powering [https://ordenfi.xyz](https://ordenfi.xyz).
+Email **support@ordenfi.xyz**. Please do not open a public issue or test an exploit on mainnet.
 
-## Security Architecture
+Include:
 
-- **Primary Wallet Custody:** Standard transfers, swaps, and Circle CCTP v2 bridges are signed locally by the user's connected wallet.
-- **Policy-Capped Auto-Pilot Vaults:** Optional Auto-Pilot sub-wallets use Circle Developer-Controlled Wallets isolated from the user's main wallet, with explicit per-transaction USDC limits and 1-click full withdrawal.
-- **Secret Isolation:** `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET`, `UNISWAP_API_KEY`, and quote session secrets are stored strictly server-side and never exposed to client bundles.
-- **On-Chain & API Guardrails:** Rate limiting, strict Zod schema validation, and fail-closed mainnet feature gates protect all settlement endpoints.
+- the contract address, page or API route
+- the network
+- steps to reproduce it, or a Foundry test
+- what an attacker could do
 
-## Reporting a Vulnerability
+We aim to reply within 24 hours. There is no paid bug bounty at present.
 
-Please report security issues responsibly via:
+## In scope
 
-- **Email:** [support@ordenfi.xyz](mailto:support@ordenfi.xyz)
-- **RFC 9116 Contact:** [https://ordenfi.xyz/.well-known/security.txt](https://ordenfi.xyz/.well-known/security.txt)
+| Component | Address or location |
+|---|---|
+| OrdenFiRouterV3 | `0xa207bb7c8550311a5d255eb6f78207935f2e7523` |
+| OrdenFiRouterV2 | `0x0123735279dbF2E327B7ac1071fB470bd72e9CA5` |
+| OrdenFiRouter | `0x11a77a75f468e57fa8c009f54764e389b4f3fe32` |
+| OrdenFiDisperse | `0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0` |
+| OrdenFiEscrow | `0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F` |
+| OrdenFiRegistry | `0x06B16942e9bcE49b38281704eDBeE4CAE28FD884` |
+| App, API and MCP server | `https://ordenfi.xyz` |
 
-Please do not open public GitHub issues for undisclosed vulnerabilities. We aim to acknowledge reports within 24 hours.
+All addresses are on Arc Mainnet (5042). Only the `main` branch receives fixes.
+
+## Audit status
+
+No external firm has audited Ordenfi. The contracts have unit, fuzz and invariant tests, and GitHub Actions runs Slither, Aderyn and CodeQL. [docs/SECURITY-AUDIT.md](../docs/SECURITY-AUDIT.md) is our own review, not a third-party audit.
+
+What protects users and what they have to trust, including the single owner wallet, is described on the [security page](https://ordenfi.xyz/docs/security).

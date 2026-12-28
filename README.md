@@ -1,157 +1,148 @@
-# OrdenFi
+<p align="center">
+  <a href="https://ordenfi.xyz"><img src="public/og.png" alt="Ordenfi. Your money. In order." width="720"></a>
+</p>
 
-Your stablecoins on Arc, all in one flow. Live on **Arc Mainnet** (`5042`) and **Arc Testnet** (`5042002`): native USDC bridging with Circle CCTP v2 + Forwarding Service, cross-chain & same-chain routing via LI.FI (42+ Arc tokens), Unified Balance & Fiat Onramp via Circle App Kit, Uniswap V3 + Permit2 & ApexiSwap swaps, single-signature batch payments, on-chain escrow, and **Kona AI** with policy-capped **Circle Developer-Controlled Auto-Pilot Vaults**.
+<h1 align="center">Ordenfi</h1>
 
-**App:** [ordenfi.xyz](https://ordenfi.xyz) · **Docs:** [ordenfi.xyz/docs](https://ordenfi.xyz/docs) · **Mainnet Explorer:** [explorer.arc.io](https://explorer.arc.io) · **Testnet Explorer:** [testnet.arcscan.app](https://testnet.arcscan.app) · **Repo:** [github.com/Sayed01740/ordenfi](https://github.com/Sayed01740/ordenfi)
+<p align="center">
+  Swap, send, bridge, pay a team, invoice a client and hold money in escrow, with USDC on Arc.<br>
+  You sign with your own wallet.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Sayed01740/ordenfi/actions/workflows/ci.yml"><img src="https://github.com/Sayed01740/ordenfi/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/Sayed01740/ordenfi/actions/workflows/contracts-security-audit.yml"><img src="https://github.com/Sayed01740/ordenfi/actions/workflows/contracts-security-audit.yml/badge.svg" alt="Contract checks status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-b9fa0a" alt="MIT license"></a>
+  <a href="https://explorer.arc.io"><img src="https://img.shields.io/badge/Arc_Mainnet-5042-b9fa0a" alt="Arc Mainnet, chain ID 5042"></a>
+</p>
+
+<p align="center">
+  <a href="https://ordenfi.xyz/app"><strong>Open the app</strong></a> ·
+  <a href="https://ordenfi.xyz/docs">Docs</a> ·
+  <a href="https://ordenfi.xyz/docs/api">API</a> ·
+  <a href="https://ordenfi.xyz/docs/mcp">AI apps</a> ·
+  <a href="https://ordenfi.xyz/analytics">Analytics</a> ·
+  <a href="https://x.com/ordenfi">X</a>
+</p>
+
+> [!IMPORTANT]
+> No external firm has audited the contracts. Read [what you have to trust](https://ordenfi.xyz/docs/security) before you use large amounts.
+
+## What it does
 
 | | |
 |---|---|
-| **Circle Developer-Controlled Vaults** | 1-click **Auto-Pilot Vault** powered by `@circle-fin/developer-controlled-wallets` across Arc, Base, Arbitrum, Optimism, and Ethereum (`deriveWallet`), linked to your primary wallet for cross-device auto-recovery and policy-capped execution |
-| **Circle CCTP v2 + Iris** | Native USDC burn-and-mint across Arc, Ethereum, Arbitrum, Base, Optimism, and Avalanche with Circle Iris attestation tracking, Forwarding Service (automatic destination mint), and background recovery without double-burning |
-| **Circle App Kit: Unified Balance & Onramp** | Cross-chain USDC Unified Balance management and server-minted **Buy USDC** Fiat Onramp sessions (`@circle-fin/app-kit`) |
-| **Circle User-Controlled Wallets** | Email OTP & PIN wallet sign-in (`@circle-fin/w3s-pw-web-sdk`) for users without browser extensions |
-| **LI.FI Cross-Chain & Swap Routing** | Optional **LI.FI Route** in both Bridge and Swap (`1inch`, `Kyberswap`, `Fly`, `AcrossV4`, `Relay`), unlocking 42+ Arc Mainnet tokens and cross-token swaps (e.g. `Base ETH → Arc USDC`) |
-| **Swap (Uniswap V3 & ApexiSwap)** | Arc Mainnet: Uniswap V3 + Permit2 quoting & execution (`/api/uniswap/quote`, `/api/uniswap/swap`, `/api/uniswap/receipt`). Arc Testnet: live ApexiSwap DEX execution (`USDC ↔ EURC ↔ cirBTC`) |
-| **Send & Cross-Asset Pay** | Native 21,000-gas USDC transfers, ERC-20 `EURC` sends, and **Cross-Asset Payments** (`Pay with USDC / EURC / cirBTC → deliver USDC / EURC`) on Arc Mainnet, plus single-signature batch disbursements up to 200 recipients via `OrdenFiDisperse` |
-| **Escrow & Agent Registry** | On-chain milestone escrow (`OrdenFiEscrow`) with dispute arbitration and ERC-8004 / `OrdenFiRegistry` agent identity anchors |
-| **Kona AI Copilot** | Network-aware AI operator that plans transfers, swaps, and bridges, checks live Arc receipts, and executes within Auto-Pilot limits |
+| **[Swap](https://ordenfi.xyz/docs/swap)** | Compares KyberSwap, Uniswap V3 and V4, and LI.FI after gas. A loss of 5% or more has to be accepted first |
+| **[Send](https://ordenfi.xyz/docs/send)** | USDC, EURC and cirBTC, or pay in one token and deliver another |
+| **[Bridge](https://ordenfi.xyz/docs/bridge)** | USDC between Arc and other chains with Circle CCTP |
+| **[Batch payments](https://ordenfi.xyz/docs/batch-payments)** | Up to 200 people with one signature, from a saved list or a CSV |
+| **[Invoices](https://ordenfi.xyz/docs/invoices)** | A link that reads its paid status from Arc |
+| **[Receipts](https://ordenfi.xyz/docs/receipts)** | Printable receipts and a monthly CSV |
+| **[Escrow](https://ordenfi.xyz/docs/escrow)** | Holds USDC or EURC until work is delivered |
+| **[Kona](https://ordenfi.xyz/docs/kona)** | An assistant that prepares payments for you to approve |
 
-[![CI](https://github.com/Sayed01740/ordenfi/actions/workflows/ci.yml/badge.svg)](https://github.com/Sayed01740/ordenfi/actions/workflows/ci.yml)
+Arc charges gas in USDC. A send costs about $0.002 and a swap about $0.011 ([measured in December 2026](https://ordenfi.xyz/docs/fees)).
 
-> **Non-custodial primary wallets with isolated Auto-Pilot guardrails.** Standard transfers, swaps, and bridges are signed directly by the user's connected wallet. Optional **Auto-Pilot Vaults** are isolated Circle Developer-Controlled sub-wallets capped by per-transaction USDC limits, with 1-click withdrawal back to the owner's main wallet at any time. See [SECURITY.md](./.github/SECURITY.md) for the full trust model.
+## Use it from Claude, ChatGPT or Cursor
 
----
+Ordenfi has an online MCP server with 11 tools. It holds no keys and cannot move money. It prepares a payment and returns a link, and you sign in your own wallet.
 
-## Live on Arc
+```bash
+claude mcp add --transport http ordenfi https://ordenfi.xyz/api/mcp
+```
 
-| Feature | What it does |
+For other apps, add `https://ordenfi.xyz/api/mcp` as a custom connector. The [guide](https://ordenfi.xyz/docs/mcp) lists every tool.
+
+## How it works
+
+```mermaid
+flowchart LR
+  U[You] --> A[Ordenfi app]
+  C[AI app] -->|MCP: prepares a link| A
+  A -->|asks for quotes| S[API routes]
+  S --> Q[KyberSwap, Uniswap, LI.FI]
+  A -->|transaction to review| W[Your wallet]
+  W -->|signed| R[Router, Disperse, Escrow on Arc]
+  W -->|signed| B[Circle CCTP]
+```
+
+The optional Auto-Pilot vault works differently: Ordenfi's server signs for it through Circle, up to a limit you set. It is off by default. [Read the trade-off](https://ordenfi.xyz/docs/auto-pilot).
+
+## Contracts
+
+| Arc Mainnet (5042) | Address |
 |---|---|
-| **Swap** | **Arc Mainnet:** **LI.FI Aggregator** (default, 42+ Arc tokens, routed via `OrdenFiRouter.executeSwap`) or **Uniswap V3 + Permit2** (`/api/uniswap/quote`, `/api/uniswap/swap`). **Arc Testnet:** Live ApexiSwap DEX (`0x437b1aBf6e5a69548849b15EC35f83A73Fa1E28F`) or LI.FI |
-| **Send** | Native Arc **USDC** (`OrdenFiRouter.sendNative`), **EURC** (`OrdenFiRouter.sendERC20`), and **Cross-Asset Payments** (`Pay with USDC / EURC / cirBTC → deliver USDC / EURC` via Arc liquidity) with on-chain `OrdenFiAction` attribution |
-| **EIP-5792 Single-Signature Batching** | Automatically bundles `approve + execute` into 1 wallet signature via `wallet_sendCalls` on capable smart wallets across Bridge, LI.FI Swap, Send, and Batch Payroll, with seamless EOA fallback |
-| **Batch Payments** | Pay up to 200 recipients in 1 wallet signature via `OrdenFiDisperse` on Arc Mainnet & Testnet |
-| **Escrow** | On-chain USDC & EURC task escrow (`OrdenFiEscrow`) with deliverable proof submission, payment release, expiration refunds, and dispute arbitration |
-| **Bridge (Circle CCTP v2)** | Native USDC burn-and-mint routed via `OrdenFiRouter.bridgeCCTP` on Arc & Base with **Manual mint** or **Automatic mint** (Circle Forwarding Service), plus `EURC`, `cirBTC`, `wETH` via CCTPx and automatic recovery |
-| **Bridge (LI.FI Route)** | Cross-chain & cross-token routing onto or off Arc via `/api/lifi/quote`, `/api/lifi/tokens`, and `/api/lifi/status` |
-| **Auto-Pilot Vault** | 1-click Circle Developer-Controlled EOA Vault linked to the user's main wallet `refId` across Arc, Base, Arbitrum, Optimism, and Ethereum |
-| **Buy USDC** | Server-minted Circle Fiat Onramp sessions (`@circle-fin/app-kit/server`) |
-| **Unified Balance** | Multi-chain USDC balance inspection and deposits via Circle App Kit |
-| **Kona AI** | Natural-language execution assistant supporting cross-asset commands (e.g. `"pay 5 to 0x... using EURC"`), real-time Arc receipt verification, and Auto-Pilot integration |
-| **Analytics & Protocol Volume** | Real-time on-chain `OrdenFiAction` volume indexer backed by PostgreSQL checkpoints (`ProtocolVolumeCheckpoint`) + DefiLlama TVL & Aggregator Volume tracking |
+| OrdenFiRouterV3, current | [`0xa207bb7c8550311a5d255eb6f78207935f2e7523`](https://explorer.arc.io/address/0xa207bb7c8550311a5d255eb6f78207935f2e7523) |
+| OrdenFiRouterV2 | [`0x0123735279dbF2E327B7ac1071fB470bd72e9CA5`](https://explorer.arc.io/address/0x0123735279dbF2E327B7ac1071fB470bd72e9CA5) |
+| OrdenFiRouter | [`0x11a77a75f468e57fa8c009f54764e389b4f3fe32`](https://explorer.arc.io/address/0x11a77a75f468e57fa8c009f54764e389b4f3fe32) |
+| OrdenFiDisperse | [`0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0`](https://explorer.arc.io/address/0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0) |
+| OrdenFiEscrow | [`0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F`](https://explorer.arc.io/address/0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F) |
+| OrdenFiRegistry | [`0x06B16942e9bcE49b38281704eDBeE4CAE28FD884`](https://explorer.arc.io/address/0x06B16942e9bcE49b38281704eDBeE4CAE28FD884) |
 
----
+Base and testnet addresses, functions and owner powers are on the [contracts page](https://ordenfi.xyz/docs/contracts). Deployment transactions are in [docs/DEPLOYED.md](docs/DEPLOYED.md).
 
-## Smart Contract Deployments
+## Run it locally
 
-All OrdenFi contracts are compiled with Solidity `0.8.24` (`Cancun` EVM, 200 optimization runs) and verified on Arc Mainnet (`5042`) and Arc Testnet (`5042002`).
-
-### Arc Mainnet (`5042`)
-
-| Contract | Mainnet Address | Deployment Tx | Explorer |
-| :--- | :--- | :--- | :--- |
-| **OrdenFiRouter** | `0x11a77a75f468e57fa8c009f54764e389b4f3fe32` | [`0x6ad4ef...`](https://explorer.arc.io/tx/0x6ad4ef3fbfa9cf104514c3db41d665475b9f9f20e31729d82596a5d495b2d795) | [View on Explorer](https://explorer.arc.io/address/0x11a77a75f468e57fa8c009f54764e389b4f3fe32) |
-| **OrdenFiRouterV2** | `0x0123735279dbF2E327B7ac1071fB470bd72e9CA5` | `Deployed & Verified` | [View on Explorer](https://explorer.arc.io/address/0x0123735279dbF2E327B7ac1071fB470bd72e9CA5) |
-| **OrdenFiRouterV3** | `0xa207bb7c8550311a5d255eb6f78207935f2e7523` | [`0xbd7b66...`](https://explorer.arc.io/tx/0xbd7b66b22ba1998e8127f480fa2f4fec486dc4a7a2d96a972b591ab064fc3e1c) | [View on Explorer](https://explorer.arc.io/address/0xa207bb7c8550311a5d255eb6f78207935f2e7523) |
-| **OrdenFiRegistry** | `0x06B16942e9bcE49b38281704eDBeE4CAE28FD884` | [`0xb864ca...`](https://explorer.arc.io/tx/0xb864ca803b70a7de7be681d97506d6f35eb6c879f7e51a6c5d5c044163e212d4) | [View on Explorer](https://explorer.arc.io/address/0x06B16942e9bcE49b38281704eDBeE4CAE28FD884) |
-| **OrdenFiEscrow** | `0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F` | [`0x4f558f...`](https://explorer.arc.io/tx/0x4f558fa13e2e32e90b67337541dec037be7ce790ae23d23a72624d0eb0767159) | [View on Explorer](https://explorer.arc.io/address/0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F) |
-| **OrdenFiDisperse** | `0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0` | [`0xc52253...`](https://explorer.arc.io/tx/0xc52253a06511c969b54b440b9d1c8b04b6357a08acc3a45ff2217b842d5b6dc0) | [View on Explorer](https://explorer.arc.io/address/0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0) |
-
-### Base Mainnet (`8453`)
-
-| Contract | Base Address | Deployment Tx | Explorer |
-| :--- | :--- | :--- | :--- |
-| **OrdenFiRouter** | `0xf25757227337130fb33a70a31affd782ffa44f6d` | [`0x9be601...`](https://basescan.org/tx/0x9be6011d4e3380f98fe1cd3b6b84aa4eda8627e2774dbcf5e54e84e44630bb16) | [View on BaseScan](https://basescan.org/address/0xf25757227337130fb33a70a31affd782ffa44f6d) |
-
-### Arc Testnet (`5042002`)
-
-| Contract | Testnet Address | Deployment Tx | Explorer |
-| :--- | :--- | :--- | :--- |
-| **OrdenFiRegistry** | `0x883e5b891e552faCB0cf6cfa23BD9B7953FaDea4` | [`0x609a7b...`](https://testnet.arcscan.app/tx/0x609a7b7ca5aaf871588de682c6a4b945d9218ee7c925c4768b00cd30166fd79e) | [View on Explorer](https://testnet.arcscan.app/address/0x883e5b891e552faCB0cf6cfa23BD9B7953FaDea4) |
-| **OrdenFiEscrow** | `0x3c3E16f6E30f9Df54d9A78e74446cEda2919FB2c` | [`0xc929ac...`](https://testnet.arcscan.app/tx/0xc929acfaccd90b6a2e6c0fb4820e12f8bc628aa745530a4eaebd8bbb4c0554b3) | [View on Explorer](https://testnet.arcscan.app/address/0x3c3E16f6E30f9Df54d9A78e74446cEda2919FB2c) |
-| **OrdenFiDisperse** | `0x37d42057D6914fC7eA231DD1F47A3A51314d8688` | [`0xfda500...`](https://testnet.arcscan.app/tx/0xfda50000b16e0f68d0910d1d48ee3afb709992904b036b5c0b5f654cfef14311) | [View on Explorer](https://testnet.arcscan.app/address/0x37d42057D6914fC7eA231DD1F47A3A51314d8688) |
-
-### Canonical Token Addresses (Arc Mainnet)
-
-| Asset | Type | Contract Address | Decimals |
-| :--- | :--- | :--- | :--- |
-| **USDC** | Native Gas / ERC-20 | `0x3600000000000000000000000000000000000000` | 6 (ERC-20) / 18 (Native) |
-| **EURC** | ERC-20 | `0xbEf5f6d51CB62b58e6A8f77868681825C6fe21c1` | 6 |
-| **cirBTC** | ERC-20 | `0x171A4217b86A807A64eB94757Db6849fb4bDbAA0` | 8 |
-
----
-
-## Tech stack
-
-* **Circle**: Developer-Controlled Wallets (`@circle-fin/developer-controlled-wallets`), CCTP v2 + Iris Attestation & Forwarding Service, App Kit (`@circle-fin/app-kit` Unified Balance & Fiat Onramp), User-Controlled Wallets (`@circle-fin/w3s-pw-web-sdk`), Viem adapter (`@circle-fin/adapter-viem-v2`)
-* **Swap & bridge routing**: Uniswap Trading API + Permit2 + Universal Router v2.1.2 (Arc Mainnet), ApexiSwap (Arc Testnet), LI.FI Aggregator (`/api/lifi/*`)
-* **Frontend & Web3**: Next.js 15.5, React 19, Tailwind CSS 4, Viem 2.x, EIP-1193 wallet adapters, SIWE
-* **Smart Contracts**: Solidity `0.8.24`, Foundry (`forge`, `cast`)
-* **AI**: Kona AI (`BAZAARLINK_*` / OpenAI-compatible & Anthropic tool-calling)
-* **Database & Infra**: Cloudflare D1 (quote session replay guard & transaction history), PostgreSQL / Prisma ORM, Vercel
-
----
-
-## Running locally
+You need Node.js 22.
 
 ```bash
 git clone https://github.com/Sayed01740/ordenfi.git
 cd ordenfi
-npm install
-
+npm install --legacy-peer-deps
 cp .env.example .env.local
-# Configure in .env.local:
-# NEXT_PUBLIC_ARC_NETWORK="mainnet"
-# NEXT_PUBLIC_ARC_CHAIN_ID=5042
-# NEXT_PUBLIC_ARC_RPC_URL="https://rpc.mainnet.arc.io"
-# NEXT_PUBLIC_ARC_EXPLORER_URL="https://explorer.arc.io"
-#
-# CIRCLE_API_KEY=                    # Circle Developer-Controlled Wallets & APIs (server-side)
-# CIRCLE_ENTITY_SECRET=              # 32-byte hex Entity Secret for Auto-Pilot Vaults (server-side)
-# ORDENFI_CIRCLE_WALLET_SET_NAME="Ordenfi Auto-Pilot Vaults"
-# KIT_KEY= / NEXT_PUBLIC_KIT_KEY=    # Circle App Kit (Unified Balance & Onramp)
-# NEXT_PUBLIC_CIRCLE_APP_ID=         # Circle User-Controlled Wallets (Email/PIN)
-#
-# UNISWAP_API_KEY=                   # Arc Mainnet Uniswap V3 quoting (server-side)
-# ORDENFI_MAINNET_SWAP_PREPARATION_ENABLED=true
-# ORDENFI_MAINNET_SWAP_EXECUTION_ENABLED=true
-# ORDENFI_QUOTE_SESSION_SECRET=      # AES-256-GCM quote session key
-# LIFI_API_KEY=                      # Optional — higher LI.FI rate limits (server-side)
-#
-# DATABASE_URL=                      # PostgreSQL / Prisma persistence
-# BAZAARLINK_API_KEY=                # Kona AI LLM key (server-side)
-
-npx prisma generate
+npm run db:generate
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open <http://localhost:3000>. Some features need their own keys in `.env.local`:
 
----
+| Feature | Variables |
+|---|---|
+| Uniswap quotes | `UNISWAP_API_KEY` |
+| KyberSwap cross-chain routes | `KYBERSWAP_API_KEY` |
+| Auto-Pilot | `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET` |
+| Unified Balance and Buy USDC | `KIT_KEY` |
+| Kona | `BAZAARLINK_API_KEY`, `BAZAARLINK_BASE_URL`, `BAZAARLINK_MODEL` |
+| Analytics and saved transactions | `DATABASE_URL` |
 
-## Testing & Verification
+Never commit `.env.local`, and use testnet keys while you develop.
+
+## Test it
 
 ```bash
+npm run lint
 npm run typecheck
 npm test
 npm run build
 ```
 
-Foundry smart contract tests in `contracts/`:
+Contract tests need [Foundry](https://getfoundry.sh):
 
 ```bash
 cd contracts
+forge install foundry-rs/forge-std --no-git
 forge test -vv
 ```
 
-CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs Circle SDK compatibility checks, ESLint, TypeScript strict checking, Vitest, and `next build` on every push and pull request to `main` and `master`.
+## Project layout
 
----
+| Folder | Contents |
+|---|---|
+| `src/app` | Pages and API routes |
+| `src/components` | Screens and forms |
+| `src/blockchain` | Quotes, bridging and transaction building |
+| `src/ai` | Kona |
+| `src/lib/mcp` | MCP tools |
+| `content/docs` | Text of [ordenfi.xyz/docs](https://ordenfi.xyz/docs) |
+| `contracts` | Solidity source, tests and deployment records |
+| `docs` | Internal notes and runbooks, with an [index](docs/README.md) |
 
-## Security & Legal
+## Contribute
 
-* **Security Policy:** [`.github/SECURITY.md`](./.github/SECURITY.md) & [`https://ordenfi.xyz/.well-known/security.txt`](https://ordenfi.xyz/.well-known/security.txt)
-* **Post-Quantum Readiness:** [`docs/POST-QUANTUM-READINESS.md`](./docs/POST-QUANTUM-READINESS.md) (Circle March 2027 PQ targets, `X25519MLKEM768` TLS, Arc `SLH-DSA` & `EIP-8141` roadmap)
-* **Gas & Signature Roadmap:** [`docs/GAS-AND-SIGNATURE-ROADMAP.md`](./docs/GAS-AND-SIGNATURE-ROADMAP.md)
-* **Privacy:** [`docs/PRIVACY.md`](./docs/PRIVACY.md)
-* **Public Architecture:** [`docs/PUBLIC.md`](./docs/PUBLIC.md)
-* **License:** [`LICENSE`](./LICENSE) (MIT)
+Bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). To fix a mistake in the docs, use the **Edit on GitHub** link on the page.
+
+Report security problems in private to support@ordenfi.xyz, as described in [SECURITY.md](.github/SECURITY.md).
+
+## License
+
+[MIT](LICENSE). Ordenfi is an independent project and is not run or endorsed by Circle or Arc.

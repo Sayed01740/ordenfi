@@ -43,6 +43,7 @@
     "framer-motion": "^12.18.1",
     "gsap": "^3.15.1",
     "lucide-react": "^0.515.0",
+    "marked": "18.4.4",
     "next": "^15.5.28",
     "qrcode.react": "^4.2.0",
     "react": "^19.1.0",

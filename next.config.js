@@ -26,6 +26,7 @@ const nextConfig = {
   async rewrites() {
     return [
       { source: "/identity/agfusion-agent.json", destination: "/identity/ordenfi-agent.json" },
+      { source: "/docs/:slug([a-z0-9-]+).md", destination: "/docs-md/:slug" },
     ];
   },
   async headers() {

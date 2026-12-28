@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/Sayed01740/ordenfi/blob/main/.github/SECURITY.md
+    about: Report it in private by email. Do not open an issue.
+  - name: Help with a payment
+    url: https://ordenfi.xyz/docs/troubleshooting
+    about: Read the troubleshooting page, or write to support@ordenfi.xyz.

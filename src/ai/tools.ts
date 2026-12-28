@@ -3,6 +3,7 @@
  * Used by the local planner and optional xAI function-calling loop.
  */
 
+import { resolveBrandUrl } from "@/lib/brand";
 import type {
   ActionPreview,
   BridgeEstimate,
@@ -85,7 +86,7 @@ export type ToolName =
 export function absoluteApiUrl(path: string): string {
   if (typeof window !== "undefined") return path;
   const base = (
-    process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.NEXT_PUBLIC_APP_URL && resolveBrandUrl(process.env.NEXT_PUBLIC_APP_URL)) ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "") ||
     "http://localhost:3000"
   ).replace(/\/$/, "");

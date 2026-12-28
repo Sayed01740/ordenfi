@@ -1,3 +1,5 @@
+import { resolveBrandUrl } from "@/lib/brand";
+
 /**
  * On-chain transaction verification (Phase 5).
  *
@@ -22,7 +24,7 @@ function sleep(ms: number): Promise<void> {
 function apiUrl(path: string): string {
   if (typeof window !== "undefined") return path;
   const base = (
-    process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.NEXT_PUBLIC_APP_URL && resolveBrandUrl(process.env.NEXT_PUBLIC_APP_URL)) ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "") ||
     "http://localhost:3000"
   ).replace(/\/$/, "");

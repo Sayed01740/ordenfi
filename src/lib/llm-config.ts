@@ -1,3 +1,5 @@
+import { resolveBrandUrl } from "@/lib/brand";
+
 /**
  * Server-only LLM provider resolution.
  *
@@ -205,8 +207,8 @@ function buildBazaarConfig(rawKey: string): LlmConfig | null {
     BAZAARLINK_DEFAULT_MODEL;
   // Google's own endpoint uses different model names than the BazaarLink gateway.
   const fallbacks = /\.googleapis\.com(\/|$)/i.test(baseUrl) ? GOOGLE_FALLBACKS : BAZAARLINK_FALLBACKS;
-  const appUrl =
-    process.env.NEXT_PUBLIC_APP_URL?.trim() || process.env.VERCEL_URL?.trim();
+  const siteUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const appUrl = siteUrl ? resolveBrandUrl(siteUrl) : process.env.VERCEL_URL?.trim();
   const referer = appUrl
     ? appUrl.startsWith("http")
       ? appUrl

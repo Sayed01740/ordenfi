@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { verifyMessage } from "viem";
 import { getPrisma, isDbConfigured } from "@/lib/db";
 import { ARC_CHAIN_ID } from "@/lib/arc-chain";
+import { resolveBrandUrl } from "@/lib/brand";
 
 /** EIP-4361 (SIWE) helpers. */
 
@@ -60,7 +61,9 @@ function parseAuthorityHost(authority: string): string | null {
 export function resolveSiweOrigin(req: Request): SiweOrigin {
   const headers = req.headers;
   const envDomain = process.env.NEXT_PUBLIC_APP_DOMAIN?.trim();
-  const envUri = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  // The old agfusion address becomes ordenfi.xyz: wallets warn when the message names another site.
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const envUri = appUrl && resolveBrandUrl(appUrl);
 
   if (process.env.NODE_ENV === "production" && envUri) {
     try {

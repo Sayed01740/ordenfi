@@ -29,6 +29,6 @@ All addresses are on Arc Mainnet (5042). Only the `main` branch receives fixes.
 
 ## Audit status
 
-No external firm has audited Ordenfi. The contracts have unit, fuzz and invariant tests, and GitHub Actions runs Slither, Aderyn and CodeQL. [docs/SECURITY-AUDIT.md](../docs/SECURITY-AUDIT.md) is our own review, not a third-party audit.
+No external firm has audited Ordenfi. The contracts have unit, fuzz and invariant tests, and GitHub Actions runs Slither, Semgrep and CodeQL. [docs/SECURITY-AUDIT.md](../docs/SECURITY-AUDIT.md) is our own review, not a third-party audit.
 
 What protects users and what they have to trust, including the single owner wallet, is described on the [security page](https://ordenfi.xyz/docs/security).

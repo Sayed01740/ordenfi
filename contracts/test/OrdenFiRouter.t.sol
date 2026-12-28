@@ -288,6 +288,8 @@ contract OrdenFiRouterTest is Test {
     function testFuzz_sendNative_conservesBalance(uint96 amount, address to) public {
         vm.assume(to != address(0) && to.code.length == 0);
         vm.assume(uint160(to) > 0x100);
+        // Sending to yourself leaves the balance unchanged, so it is not a transfer to check here.
+        vm.assume(to != user);
         uint256 val = bound(uint256(amount), 1, 10 ether);
         vm.deal(user, val);
 

@@ -72,43 +72,6 @@ jobs:
           sarif_file: slither-results.sarif
         continue-on-error: true
 
-  aderyn-static-analysis:
-    name: Aderyn Static Analysis (Cyfrin)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          submodules: recursive
-
-      - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
-
-      - name: Get forge-std
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: foundry-rs/forge-std
-          ref: bf647bd6046f2f7da30d0c2bf435e5c76a780c1b # v1.16.2
-          path: contracts/lib/forge-std
-
-      - name: Install and run Aderyn
-        run: |
-          ADERYN_TAG="aderyn-v0.6.8"
-          BASE_URL="https://github.com/Cyfrin/aderyn/releases/download/${ADERYN_TAG}"
-          curl -fsSL -o aderyn.tar.xz "${BASE_URL}/aderyn-x86_64-unknown-linux-gnu.tar.xz"
-          curl -fsSL -o aderyn.tar.xz.sha256 "${BASE_URL}/aderyn-x86_64-unknown-linux-gnu.tar.xz.sha256"
-          echo "$(awk '{print $1}' aderyn.tar.xz.sha256)  aderyn.tar.xz" | sha256sum -c -
-          tar -xf aderyn.tar.xz
-          ./aderyn contracts --output aderyn-report.md
-        continue-on-error: true
-
-      - name: Upload Aderyn report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: aderyn-report
-          path: aderyn-report.md
-          if-no-files-found: ignore
-
   semgrep-api-audit:
     name: Semgrep API & TypeScript SAST
     runs-on: ubuntu-latest

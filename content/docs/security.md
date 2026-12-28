@@ -23,7 +23,7 @@
 
 ## How the code is tested
 
-The contracts have unit, fuzz and invariant tests in Foundry. GitHub Actions also runs Slither, Aderyn and CodeQL. The app has its own test suite and dependency checks. You can read the [test files](https://github.com/Sayed01740/ordenfi/tree/main/contracts/test) and the [workflow runs](https://github.com/Sayed01740/ordenfi/actions).
+The contracts have unit, fuzz and invariant tests in Foundry. GitHub Actions also runs Slither, Semgrep and CodeQL. The app has its own test suite and dependency checks. You can read the [test files](https://github.com/Sayed01740/ordenfi/tree/main/contracts/test) and the [workflow runs](https://github.com/Sayed01740/ordenfi/actions).
 
 ## Report a vulnerability
 

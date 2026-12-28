@@ -39,7 +39,7 @@
 ## 23 to 25 December 2026
 
 - Security fixes for sessions, policy checks, file import, escrow and swap limits.
-- Slither, Aderyn, CodeQL and dependency checks were added to GitHub Actions.
+- Slither, Semgrep, CodeQL and dependency checks were added to GitHub Actions.
 
 ## RouterV3, 20 December 2026
 

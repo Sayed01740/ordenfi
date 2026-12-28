@@ -14,6 +14,9 @@ function isPostgresUrl(value: string | undefined): value is string {
 
 function resolveDatabaseUrl(): string | undefined {
   const candidates = [
+    // Set by the Neon database connected to the Vercel project.
+    process.env.ORDENFI_DB_POSTGRES_PRISMA_URL,
+    process.env.ORDENFI_DB_POSTGRES_URL,
     process.env.POSTGRES_PRISMA_URL,
     process.env.POSTGRES_URL,
     process.env.POSTGRES_URL_NON_POOLING,

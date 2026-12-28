@@ -269,7 +269,7 @@ export async function enforceAgentSpendingPolicy(params: {
       error,
       walletAddress,
       action: params.action,
-      dbConfigured: Boolean(process.env.POSTGRES_PRISMA_URL || process.env.DATABASE_URL || process.env.POSTGRES_URL),
+      dbConfigured: isDbConfigured(),
     });
     if (policy.failClosedWithoutDb) {
       return {

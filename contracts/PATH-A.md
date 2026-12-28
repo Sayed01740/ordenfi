@@ -34,7 +34,7 @@ forge --version
 ## 3. Deploy (this session only)
 
 ```powershell
-cd C:\Users\sayed\.grok\bin\ordenfi\contracts
+cd contracts
 $env:Path = "$env:USERPROFILE\.foundry\bin;$env:Path"
 
 # NEVER commit this. NEVER paste into chat.

@@ -55,16 +55,7 @@ export function getAppConfigPublic() {
     kitKeyConfigured,
     /** @deprecated never return full key — use NEXT_PUBLIC_KIT_KEY or paste */
     kitKey: null as string | null,
-    ...(() => {
-      const s = llmPublicStatus();
-      return {
-        llmConfigured: s.configured,
-        llmProvider: s.provider,
-        llmModel: s.model,
-        llmProvidersAvailable: s.providersAvailable,
-        llmBaseHost: s.baseUrlHost,
-      };
-    })(),
+    llmConfigured: llmPublicStatus().configured,
   };
 }
 

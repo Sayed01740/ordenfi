@@ -3,7 +3,6 @@ import { clientIp } from "@/lib/rate-limit";
 import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 import {
-  fetchOwnedWallet,
   getCircleApiKey,
   isValidEthereumAddress,
   isValidUserToken,
@@ -15,9 +14,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Verify a Circle User-Controlled Wallet ownership and create an authenticated session.
- * Circle Programmable Wallets sign actions via PIN/biometric challenge rather than EIP-191/SIWE,
- * so wallet ownership is verified against Circle's authenticated API using the userToken and walletId.
+ * Circle email wallets get no server session outside local development.
+ * Before allowing one here, require proof from the wallet's owner, such as an approved PIN challenge.
  */
 export async function POST(req: Request) {
   const ip = clientIp(req);
@@ -48,45 +46,31 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid_address" }, { status: 400 });
   }
 
-  const apiKey = getCircleApiKey();
-  let resolvedAddress = "";
-
-  if (!apiKey) {
-    if (process.env.NODE_ENV !== "production") {
-      console.warn("[circle-auth] Local development mode: CIRCLE_API_KEY not configured, creating dev session for", address);
-      resolvedAddress = typeof address === "string" ? address.toLowerCase() : "";
-      if (!isValidEthereumAddress(resolvedAddress)) {
-        return NextResponse.json({ error: "invalid_address", message: "Valid address is required for local Circle auth." }, { status: 400 });
-      }
-    } else {
-      return NextResponse.json(
-        { error: "circle_config_missing", message: "CIRCLE_API_KEY is not configured on the server." },
-        { status: 500 },
-      );
-    }
-  } else {
-    const wId = typeof walletId === "string" ? walletId.trim() : "";
-    if (!wId) {
+  if (getCircleApiKey()) {
+    if (typeof walletId !== "string" || !walletId.trim()) {
       return NextResponse.json(
         { error: "wallet_id_required", message: "walletId is required to verify Circle wallet ownership." },
         { status: 400 },
       );
     }
-    const ownedResult = await fetchOwnedWallet(userToken, wId);
-    if (!ownedResult.ok) {
-      return NextResponse.json(
-        { error: "unauthorized", message: ownedResult.reason },
-        { status: ownedResult.status },
-      );
-    }
-    resolvedAddress = (ownedResult.wallet.address || "").toLowerCase();
+    // Circle hands out a user token for an email alone, so it does not prove who is asking.
+    return NextResponse.json(
+      { error: "pin_verification_required", message: "A Circle user token alone cannot start a session." },
+      { status: 403 },
+    );
+  }
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "circle_config_missing", message: "CIRCLE_API_KEY is not configured on the server." },
+      { status: 500 },
+    );
   }
 
-  if (!isValidEthereumAddress(resolvedAddress)) {
-    return NextResponse.json({ error: "wallet_address_unresolved" }, { status: 400 });
+  console.warn("[circle-auth] Local development mode: CIRCLE_API_KEY not configured, creating dev session for", address);
+  if (typeof address !== "string" || !isValidEthereumAddress(address)) {
+    return NextResponse.json({ error: "invalid_address", message: "Valid address is required for local Circle auth." }, { status: 400 });
   }
-
-  const user = await upsertUser(resolvedAddress);
+  const user = await upsertUser(address.toLowerCase());
   const token = await createSession(user.id, user.address);
   await setSessionCookie(token);
 

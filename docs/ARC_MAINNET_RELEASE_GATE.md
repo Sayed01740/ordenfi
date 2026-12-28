@@ -112,12 +112,12 @@ The Worker source, D1 schema, Wrangler template, Next.js client, and unit tests 
 Cloudflare resources were provisioned and checked on 2026-11-09:
 
 - Dedicated D1 database `OrdenFi-quote-sessions` exists with the `arc_quote_sessions` table and both supporting indexes.
-- Dedicated Worker `OrdenFi-quote-session-store` is deployed at `https://OrdenFi-quote-session-store.sayedhasan01740.workers.dev`.
+- Dedicated Worker `OrdenFi-quote-session-store` is deployed at `https://OrdenFi-quote-session-store.<account>.workers.dev`.
 - The Worker has its D1 binding, write-only `API_TOKEN` secret binding, and hourly cleanup cron.
 - The OpenNext Cloudflare feature-branch build and `wrangler preview` deploy completed successfully on commit `c64f32fa9db0554201481998aa82ffd15c8d90d2`.
 - Vercel Preview is READY for the feature branch. Its Preview environment contains `OrdenFi_QUOTE_SESSION_STORE_URL`, a sensitive `OrdenFi_QUOTE_SESSION_SECRET`, and `OrdenFi_MAINNET_SWAP_PREPARATION_ENABLED=false`.
 - The one missing Preview credential is `OrdenFi_QUOTE_SESSION_STORE_TOKEN`. Rotate the write-only Worker `API_TOKEN` in Cloudflare, then enter the same new value directly in Vercel Preview. Do not paste it into chat or commit it.
-- The dedicated quote-session Worker has its authenticated `workers.dev` route enabled at `https://OrdenFi-quote-session-store.sayedhasan01740.workers.dev`, with its Preview URL disabled. The main application Worker `OrdenFi` still has both `workers.dev` and Preview routes disabled. The quote-session endpoint will reject Vercel requests until the exact Cloudflare `API_TOKEN` value is entered directly in Vercel Preview as `OrdenFi_QUOTE_SESSION_STORE_TOKEN`.
+- The dedicated quote-session Worker has its authenticated `workers.dev` route enabled at `https://OrdenFi-quote-session-store.<account>.workers.dev`, with its Preview URL disabled. The main application Worker `OrdenFi` still has both `workers.dev` and Preview routes disabled. The quote-session endpoint will reject Vercel requests until the exact Cloudflare `API_TOKEN` value is entered directly in Vercel Preview as `OrdenFi_QUOTE_SESSION_STORE_TOKEN`.
 
 The direct D1 SQL validation used synthetic test hashes and confirmed:
 - Concurrent conditional consume updates returned changes `1` and `0` for the same row.

@@ -17,7 +17,7 @@
 
 ## Public API surface
 
-- `GET /api/config` → `{ product, network, liveOnly }`
+- `GET /api/config` → product, network, and whether the server keys are set (never the keys or the AI provider)
 - `GET /api/auth/me` → `{ authenticated }` or `{ authenticated, user: { address } }`
 - `GET /api/balances` → empty without session
 - `GET /api/transactions` → only signed-in user’s txs

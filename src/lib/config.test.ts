@@ -11,5 +11,6 @@ it("the public config says a key is set without revealing any of it", () => {
   expect(config.llmConfigured).toBe(true);
   const text = JSON.stringify(config);
   expect(text).not.toMatch(/WXYZ|kitid|sk-a|QRST/);
+  expect(text).not.toMatch(/anthropic|bazaarlink|googleapis/i);
   expect(Object.keys(config).filter((key) => /hint|prefix|len$|shape/i.test(key))).toEqual([]);
 });

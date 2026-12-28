@@ -23,7 +23,7 @@ Verified on 2026-11-09:
 | Table | `arc_quote_sessions` |
 | Indexes | Expiry and account/expiry indexes |
 | Dedicated Worker | `OrdenFi-quote-session-store` |
-| Worker URL | `https://OrdenFi-quote-session-store.sayedhasan01740.workers.dev` |
+| Worker URL | `https://OrdenFi-quote-session-store.<account>.workers.dev` |
 | D1 binding | `DB` |
 | Worker secret binding | `API_TOKEN` |
 | Scheduled cleanup | `17 * * * *` (hourly) |
@@ -84,7 +84,7 @@ A local HTTP harness is included at `scripts/test-arc-quote-session-worker-http.
 2. Confirm that Cloudflare `API_TOKEN` and the Vercel Preview variable `OrdenFi_QUOTE_SESSION_STORE_TOKEN` contain the same random 32-byte hex value. If the original value is no longer available, generate a new value locally with `openssl rand -hex 32`, then update both secret stores directly. Do not paste the value into chat or commit it.
 3. Run the script from a local terminal. It prompts for the token without echoing it:
    ```bash
-   export OrdenFi_QUOTE_SESSION_STORE_URL="https://OrdenFi-quote-session-store.sayedhasan01740.workers.dev"
+   export OrdenFi_QUOTE_SESSION_STORE_URL="https://OrdenFi-quote-session-store.<account>.workers.dev"
    read -rsp "Worker API_TOKEN: " OrdenFi_QUOTE_SESSION_STORE_TOKEN
    echo
    export OrdenFi_QUOTE_SESSION_STORE_TOKEN

@@ -5,10 +5,7 @@
 **https://ordenfi.xyz** (Vercel production: `https://ordenfi.vercel.app`)
 
 - Hosted on Vercel (production)
-- Project: `sayeds-projects-e086c1e7/ordenfi`
 - Stays online without your local machine
-
-Dashboard: https://vercel.com/sayeds-projects-e086c1e7/ordenfi
 
 ### For Arc reviewers
 

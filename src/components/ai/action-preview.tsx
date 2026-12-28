@@ -32,7 +32,6 @@ export function ActionPreviewCard({ preview, onExecute, onReviewPlan, onGuide, b
 }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const walletType = usePilotStore((s) => s.walletType);
   const walletAddress = usePilotStore((s) => s.walletAddress);
   const done = Boolean(preview.executed);
   const cta = preview.type === "swap" ? "Confirm Swap" : preview.type === "send" ? "Confirm Send" : preview.type === "bridge" ? "Confirm Bridge" : "Confirm";
@@ -48,44 +47,11 @@ export function ActionPreviewCard({ preview, onExecute, onReviewPlan, onGuide, b
     }
   }
 
-  async function ensureWalletServerSession() {
-    try {
-      const current = await fetch("/api/auth/me", { cache: "no-store" });
-      const currentData = await current.json().catch(() => ({}));
-      if (currentData?.authenticated === true) return;
-
-      const { getActiveWalletMeta } = await import("@/sdk/active-wallet");
-      const meta = getActiveWalletMeta();
-      const isCircle = walletType === "circle" || meta?.uuid === "circle-pw";
-
-      if (isCircle) {
-        const targetAddr = walletAddress || meta?.address;
-        if (!targetAddr) return;
-        const { getCircleSession } = await import("@/sdk/circle-pw");
-        const circleSession = getCircleSession();
-        if (!circleSession?.userToken) return;
-
-        await fetch("/api/auth/circle", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            userToken: circleSession.userToken,
-            walletId: circleSession.wallets?.[0]?.id || "",
-            address: targetAddr,
-          }),
-        }).catch(() => {});
-      }
-    } catch {
-      // Best-effort session sync; never block wallet transaction execution
-    }
-  }
-
   async function confirmAndExecute() {
     if (!preview.canExecute || done || busy || confirming) return;
     setConfirming(true);
     setError(null);
     try {
-      void ensureWalletServerSession();
       let confirmToken = preview.confirmToken;
       if (!confirmToken) {
         try {

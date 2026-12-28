@@ -27,7 +27,7 @@ Cloudflare account access was used on 2026-11-09 to provision and verify:
 
 - D1 database `OrdenFi-quote-sessions` (`1e10c8f3-2dbe-4574-b599-65fe690d17b5`).
 - Table `arc_quote_sessions` and indexes `arc_quote_sessions_expires_at_idx` and `arc_quote_sessions_account_expires_at_idx`.
-- Worker `OrdenFi-quote-session-store` at `https://OrdenFi-quote-session-store.sayedhasan01740.workers.dev`.
+- Worker `OrdenFi-quote-session-store` at `https://OrdenFi-quote-session-store.<account>.workers.dev`.
 - D1 binding `DB`, write-only Worker secret binding `API_TOKEN`, and hourly cleanup cron.
 - Vercel Preview-only Worker URL and `OrdenFi_MAINNET_SWAP_PREPARATION_ENABLED=false` for branch `feature/arc-quote-session-d1-worker-20261109`.
 

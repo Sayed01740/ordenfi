@@ -8,7 +8,7 @@ Provisioned on 2026-11-09:
 
 - D1: `agfusion-quote-sessions`, ID `1e10c8f3-2dbe-4574-b599-65fe690d17b5`.
 - Worker: `agfusion-quote-session-store`.
-- URL: `https://agfusion-quote-session-store.sayedhasan01740.workers.dev`.
+- URL: `https://agfusion-quote-session-store.<account>.workers.dev`.
 - Binding: D1 as `DB`; secret `API_TOKEN`.
 - Cron: `17 * * * *`.
 

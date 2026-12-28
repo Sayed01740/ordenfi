@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { UnconfirmedSubmissionError } from "@/lib/dapp/arc-confirmation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Bookmark, Download, Plus, Trash2 } from "lucide-react";
@@ -286,6 +287,7 @@ export function BatchPayrollCard({ initialDraft }: { initialDraft?: BatchDraft |
               : tx.message || "Batch transaction did not confirm.",
           );
         } catch (disperseErr) {
+          reportError("batch", disperseErr);
           const msg = formatErrorMessage(disperseErr, "Batch transaction failed.");
           // Fall back to sequential sends only if Disperse isn't deployed/configured on this chain yet.
           if (!/not deployed on|not configured/i.test(msg)) {

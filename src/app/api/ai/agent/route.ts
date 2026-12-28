@@ -1,8 +1,10 @@
+import { saveServerError } from "@/lib/error-store";
 import { NextResponse } from "next/server";
 import { runSmartAgent } from "@/ai/agent-llm";
 import type { AgentEvent } from "@/ai/agent-loop";
 import { agentRateLimitConfig } from "@/lib/config";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { sanitizeAgentText } from "@/lib/sanitize";
 import { getSessionUser } from "@/lib/session";
 import { consumeConfirmationToken, issueConfirmationToken } from "@/lib/confirmation-token";
@@ -85,7 +87,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const rlKey = body.execute ? `agent-exec:${ip}` : `agent:${ip}`; const rlMax = body.execute ? limits.maxExecute : limits.maxRequests; const rl = rateLimit(rlKey, { windowMs: limits.windowMs, max: rlMax }); if (!rl.ok) { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); return NextResponse.json({ error: "rate_limited" }, { status: 429 }); }
+  const rlKey = body.execute ? `agent-exec:${ip}` : `agent:${ip}`; const rlMax = body.execute ? limits.maxExecute : limits.maxRequests; const rl = await sharedRateLimit(rlKey, { windowMs: limits.windowMs, max: rlMax }); if (!rl.ok) { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); return NextResponse.json({ error: "rate_limited" }, { status: 429 }); }
   let confirmationToken = body.execute ? body.confirmToken! : ""; const wantStream = body.stream !== false;
 
   const scrubResult = (result: Awaited<ReturnType<typeof runSmartAgent>>) => {
@@ -129,7 +131,7 @@ export async function POST(req: Request) {
 
   if (!wantStream) {
     try { const result = await runSmartAgent({ message: body.message, history: body.history, signal: aborter.signal, execute: body.execute && body.confirmed, confirmedPreview: body.execute && body.confirmed ? body.confirmationPreview : undefined, wallet }); await persistAndLog(result); return Response.json(scrubResult(result)); }
-    catch { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); return NextResponse.json({ error: "agent_failed" }, { status: 500 }); }
+    catch (error) { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); await saveServerError("kona", error); return NextResponse.json({ error: "agent_failed" }, { status: 500 }); }
   }
 
   const encoder = new TextEncoder();
@@ -149,7 +151,7 @@ export async function POST(req: Request) {
       controller.enqueue(encoder.encode(`data: ${JSON.stringify(out)}\n\n`));
     };
     try { send({ type: "status", message: "Working…" }); const result = await runSmartAgent({ message: body.message, history: body.history, signal: aborter.signal, execute: body.execute && body.confirmed, confirmedPreview: body.execute && body.confirmed ? body.confirmationPreview : undefined, wallet, onEvent: (e) => send(e) }); await persistAndLog(result); if (result.transaction) send({ type: "transaction", transaction: result.transaction }); }
-    catch { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); send({ type: "error", message: "Something went wrong." }); }
+    catch (error) { if (policyReservationId) await releaseAgentSpendReservation(policyReservationId); send({ type: "error", message: "Something went wrong." }); await saveServerError("kona", error); }
     finally { if (!closed) { closed = true; controller.close(); } }
   }, cancel() { closed = true; if (!body.execute) aborter.abort(); } });
   return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" } });

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 import { getCircleApiKey, isValidUserToken } from "@/lib/circle-pw-server";
 
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
  * resulting session is bound to the exact wallet address.
  */
 export async function POST(req: Request) {
-  const rl = rateLimit(`circle-session:${clientIp(req)}`, {
+  const rl = await sharedRateLimit(`circle-session:${clientIp(req)}`, {
     windowMs: 60_000,
     max: 15,
   });

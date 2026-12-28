@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 import {
   getCircleApiKey,
@@ -12,7 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  const rl = rateLimit(`circle-challenge:${clientIp(req)}`, {
+  const rl = await sharedRateLimit(`circle-challenge:${clientIp(req)}`, {
     windowMs: 60_000,
     max: 15,
   });

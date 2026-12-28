@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight, Check, Copy, RefreshCw, Trash2 } from "lucide-react";
 import { formatUnits } from "viem";
@@ -63,6 +64,7 @@ export function InvoicePanel({ initialDraft }: { initialDraft?: InvoiceFormDraft
       recordInvoicePayments(walletAddress, new Set(open.map((item) => item.invoice.id)), found.payments, found.next);
       setCheckError("");
     } catch (error) {
+      reportError("invoice", error);
       setCheckError(formatErrorMessage(error, "Could not read payments from Arc. Try again shortly."));
     } finally {
       busyCheck.current = false;

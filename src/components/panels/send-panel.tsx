@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useId, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
       setActiveTx(transaction.id);
       if (transaction.txHash || transaction.status === "success") onDraftSubmitted?.();
     } catch (e) {
+      reportError("send", e);
       setError(
         formatErrorMessage(e, "Send failed — check wallet / funds"),
       );

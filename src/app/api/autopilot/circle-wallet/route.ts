@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAddress, type Address, type Hex } from "viem";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/session";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 import {
   executeCircleVaultTx,
@@ -53,7 +54,7 @@ const postBodySchema = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(req: NextRequest) {
-  const rl = rateLimit(`circle-wallet-get:${clientIp(req)}`, { windowMs: 60_000, max: 60 });
+  const rl = await sharedRateLimit(`circle-wallet-get:${clientIp(req)}`, { windowMs: 60_000, max: 60 });
   if (!rl.ok) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
@@ -100,7 +101,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const rl = rateLimit(`circle-wallet-post:${clientIp(req)}`, { windowMs: 60_000, max: 30 });
+  const rl = await sharedRateLimit(`circle-wallet-post:${clientIp(req)}`, { windowMs: 60_000, max: 30 });
   if (!rl.ok) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }

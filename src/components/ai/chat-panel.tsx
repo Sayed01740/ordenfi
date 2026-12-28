@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -561,6 +562,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           });
           setReplyId(msgId);
         } catch (err) {
+          reportError("vault", err);
           const msg = formatErrorMessage(err, "Auto-Pilot could not complete.");
           const msgId = uid("msg");
           addMessage({
@@ -722,6 +724,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         }
       }
     } catch (e) {
+      reportError("kona", e);
       setChatError(`Agent failed: ${e instanceof Error ? e.message : "unknown error"}. See the conversation for retry guidance.`);
       addMessage({
         id: uid("msg"),
@@ -940,6 +943,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         transactionId: tx.id,
       });
     } catch (e) {
+      reportError("kona-action", e);
       const err = formatErrorMessage(e, "Transaction failed.");
       setChatError(`Could not complete ${preview.title}: ${err}`);
       addMessage({

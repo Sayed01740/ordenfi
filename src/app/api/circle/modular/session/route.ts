@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 
 export const runtime = "nodejs";
@@ -38,7 +39,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const rl = rateLimit(`circle-modular-session:${clientIp(request)}`, { windowMs: 60_000, max: 30 });
+  const rl = await sharedRateLimit(`circle-modular-session:${clientIp(request)}`, { windowMs: 60_000, max: 30 });
   if (!rl.ok) {
     return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
   }

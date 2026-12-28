@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleAlert, CircleDashed, Clock3, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -381,6 +382,7 @@ export function BridgePanelBody() {
         });
         resolvedFeeLabel = quoted.feeLabel;
       } catch (err) {
+        reportError("quote", err);
         setError(formatErrorMessage(err, `Unable to quote ${bridgeToken} CCTPx route.`));
         return;
       } finally {
@@ -507,6 +509,7 @@ export function BridgePanelBody() {
         bridgeState: finalState ?? undefined,
       });
     } catch (e: unknown) {
+      reportError("bridge", e);
       const err = formatErrorMessage(e, "Bridge failed. Please check wallet activity and try again.");
       setError(err);
       const bridgeErr = e as BridgeErrorWithState | null;

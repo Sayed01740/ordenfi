@@ -1,3 +1,4 @@
+import { saveServerError } from "@/lib/error-store";
 import { NextResponse } from "next/server";
 import { isAddress } from "viem";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -194,7 +195,7 @@ export async function POST(req: Request) {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.error("[OrdenFi] Circle App Kit swap preparation failed", error);
+    await saveServerError("swap-prepare", error);
     return NextResponse.json(
       { error: message || "Circle App Kit could not prepare this swap." },
       { status: 502 },

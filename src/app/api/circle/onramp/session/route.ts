@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createAppServerKit, KitError } from "@circle-fin/app-kit/server";
 import { getSessionUser } from "@/lib/session";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ function isValidEvmAddress(value: unknown): value is string {
  * and ONRAMP_REFERRER_DOMAIN never reach the browser.
  */
 export async function POST(request: Request) {
-  const rl = rateLimit(`onramp-session:${clientIp(request)}`, {
+  const rl = await sharedRateLimit(`onramp-session:${clientIp(request)}`, {
     windowMs: 60_000,
     max: 20,
   });

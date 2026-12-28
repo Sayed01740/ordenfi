@@ -1,3 +1,4 @@
+import { ErrorListener } from "@/components/layout/error-listener";
 import type { Metadata, Viewport } from "next";
 import { Host_Grotesk, JetBrains_Mono } from "next/font/google";
 import { BRAND_DESCRIPTION, BRAND_NAME, BRAND_URL } from "@/lib/brand";
@@ -51,5 +52,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#111315" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className={sans.variable + " " + mono.variable}><body className="antialiased">{children}</body></html>;
+  return <html lang="en" className={sans.variable + " " + mono.variable}><body className="antialiased"><ErrorListener />{children}</body></html>;
 }

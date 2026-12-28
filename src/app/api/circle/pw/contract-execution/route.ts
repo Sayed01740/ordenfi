@@ -1,7 +1,9 @@
+import { saveServerError } from "@/lib/error-store";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { formatUnits } from "viem";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 import {
   circleBlockchainForChainId,
@@ -29,7 +31,7 @@ export const dynamic = "force-dynamic";
  * must send amount="1", not "1000000000000000000".
  */
 export async function POST(req: Request) {
-  const rl = rateLimit(`circle-exec:${clientIp(req)}`, {
+  const rl = await sharedRateLimit(`circle-exec:${clientIp(req)}`, {
     windowMs: 60_000,
     max: 12,
   });
@@ -178,6 +180,7 @@ export async function POST(req: Request) {
       requestId,
     });
   } catch (error) {
+    await saveServerError("circle-execution", error);
     console.error("[Circle PW] Contract execution challenge error:", {
       requestId,
       error: error instanceof Error ? error.message : String(error),

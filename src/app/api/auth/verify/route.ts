@@ -6,7 +6,8 @@ import {
   verifySiwe,
 } from "@/lib/siwe";
 import { createSession, setSessionCookie } from "@/lib/session";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 /** Verify a server-issued EIP-4361 SIWE challenge and create a session. */
 export async function POST(req: Request) {
   const ip = clientIp(req);
-  const rl = rateLimit(`verify:${ip}`, { windowMs: 60_000, max: 15 });
+  const rl = await sharedRateLimit(`verify:${ip}`, { windowMs: 60_000, max: 15 });
   if (!rl.ok) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }

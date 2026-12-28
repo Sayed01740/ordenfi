@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Printer } from "lucide-react";
 import { formatUnits } from "viem";
@@ -107,6 +108,7 @@ export function InvoiceView() {
         await check(invoice).catch(() => []);
       }
     } catch (error) {
+      reportError("invoice", error);
       const message = formatErrorMessage(error, "Payment failed. Check your wallet activity before trying again.");
       if (/did not return a valid transaction hash/i.test(message)) remember(invoice, "sent");
       setError(message);

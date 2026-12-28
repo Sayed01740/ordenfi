@@ -168,3 +168,29 @@ model ProtocolEvent {
   @@unique([txHash, logIndex])
   @@index([routerAddress, chainId, blockNumber])
 }
+
+/// Created on first use by src/lib/shared-table.ts. Keep both the same.
+model RateLimitBucket {
+  keyHash     String
+  windowStart DateTime
+  count       Int      @default(0)
+  expiresAt   DateTime
+
+  @@id([keyHash, windowStart])
+  @@index([expiresAt])
+}
+
+/// Created on first use by src/lib/shared-table.ts. Keep both the same.
+model AppError {
+  id        String   @id
+  source    String
+  message   String
+  stack     String?
+  path      String?
+  release   String?
+  count     Int      @default(1)
+  firstSeen DateTime @default(now())
+  lastSeen  DateTime @default(now())
+
+  @@index([lastSeen])
+}

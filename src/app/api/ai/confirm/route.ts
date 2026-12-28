@@ -6,7 +6,8 @@ import {
   issueConfirmationToken,
 } from "@/lib/confirmation-token";
 import { readLimitedJson } from "@/lib/read-limited-json";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ const bodySchema = z.object({
  * that capability immediately before opening the wallet.
  */
 export async function POST(req: Request) {
-  const rl = rateLimit(`aiconfirm:${clientIp(req)}`, { windowMs: 60_000, max: 60 });
+  const rl = await sharedRateLimit(`aiconfirm:${clientIp(req)}`, { windowMs: 60_000, max: 60 });
   if (!rl.ok) {
     return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
   }

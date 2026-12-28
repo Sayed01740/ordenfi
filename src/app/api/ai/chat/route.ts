@@ -1,10 +1,12 @@
+import { saveServerError } from "@/lib/error-store";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { orchestrateUserMessage } from "@/ai/orchestrator";
 import { resolveLlmConfig } from "@/lib/llm-config";
 import { sanitizeAgentText } from "@/lib/sanitize";
 import { readLimitedJson } from "@/lib/read-limited-json";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 
 export const runtime = "nodejs";
 
@@ -19,7 +21,7 @@ const bodySchema = z.object({
  * when a server LLM key is present.
  */
 export async function POST(req: Request) {
-  const rl = rateLimit(`chat:${clientIp(req)}`, { windowMs: 60_000, max: 30 });
+  const rl = await sharedRateLimit(`chat:${clientIp(req)}`, { windowMs: 60_000, max: 30 });
   if (!rl.ok) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
@@ -60,6 +62,7 @@ export async function POST(req: Request) {
     return NextResponse.json(result);
   } catch (err) {
     console.error(err);
+    await saveServerError("ai-chat", err);
     return NextResponse.json({ error: "orchestration failed" }, { status: 500 });
   }
 }

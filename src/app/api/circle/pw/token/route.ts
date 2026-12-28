@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash } from "crypto";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
 import { getCircleApiKey, isValidEmail } from "@/lib/circle-pw-server";
 
@@ -8,7 +9,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  const rl = rateLimit(`circle-token:${clientIp(req)}`, {
+  const rl = await sharedRateLimit(`circle-token:${clientIp(req)}`, {
     windowMs: 60_000,
     max: 15,
   });
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
   // still requires the wallet owner to approve every challenge with their PIN,
   // so deriving it from a known email grants no execution ability.
   const hash = createHash("md5").update(body.email.toLowerCase()).digest("hex");
-  const emailRl = rateLimit(`circle-token-email:${hash}`, { windowMs: 300_000, max: 5 });
+  const emailRl = await sharedRateLimit(`circle-token-email:${hash}`, { windowMs: 300_000, max: 5 });
   if (!emailRl.ok) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }

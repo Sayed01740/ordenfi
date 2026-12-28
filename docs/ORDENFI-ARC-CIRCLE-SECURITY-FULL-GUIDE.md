@@ -66,7 +66,7 @@ This document provides the full, codebase-verified technical breakdown of every 
 ## Part 3: Circle Products, SDKs & Plugins (Items 7–16)
 
 ### 7. Circle App Kit (`@circle-fin/app-kit` & `@circle-fin/adapter-viem-v2`)
-- **How It Works:** Bridges `viem` v2 wallet providers with Circle SDKs for cross-chain unified balances, swap preparation (`/api/circle/swap/prepare`), and Onramp flows, normalized at build time by `scripts/patch-circle-zod-compat.mjs` and `scripts/patch-multichain-appkit-adapter.mjs`.
+- **How It Works:** Bridges `viem` v2 wallet providers with Circle SDKs for cross-chain unified balances, swap preparation (`/api/circle/swap/prepare`), and Onramp flows, with Circle packages patched at build time by `scripts/patch-circle-zod-compat.mjs`.
 
 ### 8. Circle CCTP v2 & Forwarding Service
 - **Files:** [bridge-kit-service.ts](file:///c:/Users/sayed/.grok/bin/agfusion/src/blockchain/bridge-kit-service.ts), [cctp-chains.ts](file:///c:/Users/sayed/.grok/bin/agfusion/src/lib/cctp-chains.ts)

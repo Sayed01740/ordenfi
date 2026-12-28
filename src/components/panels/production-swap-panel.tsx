@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, Loader2, Pause, Play, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import {
@@ -933,6 +934,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
         setQuote({ amountOut: raw.amountOut, minimumAmountOut: raw.minimumAmountOut, route: raw.route, network: "testnet" });
       }
     } catch (e) {
+      reportError("quote", e);
       setQuote(null);
       setError(formatErrorMessage(e, "Unable to obtain a live Arc swap quote."));
     } finally {
@@ -1012,6 +1014,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
       setQuote(refreshedQuote);
       setNotice("Permit2 approval confirmed ✓ Fresh quote loaded — click 'Confirm & Swap' to finish.");
     } catch (e) {
+      reportError("swap", e);
       setError(formatErrorMessage(e, "Permit2 approval failed."));
     } finally {
       setSwapBusy(false);
@@ -1126,6 +1129,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
       setQuote(null);
       setNotice(pending ? PENDING_FINALITY_MESSAGE : `Swap confirmed on Arc Mainnet! Tx: ${txHash.slice(0, 14)}…`);
     } catch (e) {
+      reportError("swap", e);
       if (e instanceof UnconfirmedSubmissionError) clearMaybeSentSwap();
       setError(formatErrorMessage(e, "Mainnet swap execution failed."));
     } finally {
@@ -1564,6 +1568,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
         setError(tx.message || "Swap failed.");
       }
     } catch (e) {
+      reportError("swap", e);
       if (e instanceof UnconfirmedSubmissionError) clearMaybeSentSwap();
       setError(formatErrorMessage(e, "Swap failed."));
     } finally {

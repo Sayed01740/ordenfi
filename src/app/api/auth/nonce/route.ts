@@ -1,3 +1,4 @@
+import { saveServerError } from "@/lib/error-store";
 import { NextResponse } from "next/server";
 import { getAddress } from "viem";
 import { z } from "zod";
@@ -8,7 +9,8 @@ import {
   isAllowedSiweDomain,
   SIWE_STATEMENT,
 } from "@/lib/siwe";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +23,7 @@ const querySchema = z.object({
 export async function GET(req: Request) {
   try {
     const ip = clientIp(req);
-    const rl = rateLimit(`nonce:${ip}`, { windowMs: 60_000, max: 30 });
+    const rl = await sharedRateLimit(`nonce:${ip}`, { windowMs: 60_000, max: 30 });
     if (!rl.ok) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
@@ -60,7 +62,7 @@ export async function GET(req: Request) {
       },
     });
   } catch (error) {
-    console.error("[auth/nonce]", error);
+    await saveServerError("sign-in", error);
     return NextResponse.json(
       {
         error: "nonce_failed",

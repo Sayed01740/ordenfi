@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -66,6 +67,7 @@ export function StatementExport({ wallet }: { wallet: string }) {
       const count = new Set(rows.map((row) => row.hash)).size;
       setResult(`Saved ${count} transaction${count === 1 ? "" : "s"} for ${monthLabel(selected)}.${skipped}`);
     } catch (error) {
+      reportError("statement", error);
       setError(`No file was saved. ${formatErrorMessage(error, "Could not read Arc. Try again shortly.")}`);
     } finally {
       setBusy(false);

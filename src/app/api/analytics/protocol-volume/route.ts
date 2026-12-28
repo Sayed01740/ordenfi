@@ -1,3 +1,4 @@
+import { saveServerError } from "@/lib/error-store";
 import { NextResponse } from "next/server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { getArcMainnetProtocolVolume, syncProtocolVolume } from "@/lib/protocol-volume";
@@ -29,7 +30,7 @@ export async function GET(req: Request) {
     const headers = { "Cache-Control": "private, no-cache, no-store, max-age=0" };
     return NextResponse.json({ configured: true, data: summary }, { status: 200, headers });
   } catch (err) {
-    console.error("[protocol-volume] summary failed", err);
+    await saveServerError("analytics", err);
     return NextResponse.json(
       { configured: true, data: null, error: "protocol_volume_unavailable" },
       { status: 503 },

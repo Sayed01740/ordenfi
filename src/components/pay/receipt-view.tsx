@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useCallback, useEffect, useId, useState } from "react";
 import { ArrowUpRight, Printer } from "lucide-react";
 import { formatUnits } from "viem";
@@ -34,6 +35,7 @@ export function ReceiptView() {
         setCanRetry(true);
       }
     } catch (error) {
+      reportError("receipt", error);
       setProblem(formatErrorMessage(error, "Could not read Arc. Try again shortly."));
       setCanRetry(true);
     }

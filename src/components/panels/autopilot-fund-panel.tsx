@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useCallback, useEffect, useId, useState } from "react";
 import {
   ArrowDownToLine,
@@ -190,6 +191,7 @@ export function AutopilotFundPanel() {
       });
       await loadVault();
     } catch (e) {
+      reportError("vault", e);
       setStatusMsg({
         type: "error",
         text: formatErrorMessage(e, "Deposit failed or cancelled."),
@@ -240,6 +242,7 @@ export function AutopilotFundPanel() {
       });
       await loadVault();
     } catch (e) {
+      reportError("vault", e);
       setStatusMsg({
         type: "error",
         text: formatErrorMessage(e, "Withdrawal failed."),

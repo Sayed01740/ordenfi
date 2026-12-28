@@ -6,7 +6,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { listLlmConfigs, type LlmConfig } from "@/lib/llm-config";
 import { HELP_SYSTEM, anthropicMessages } from "@/lib/claude-client";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { sanitizeAgentText } from "@/lib/sanitize";
 import { readLimitedJson } from "@/lib/read-limited-json";
 import { ARC_CHAIN_ID, ARC_NETWORK_NAME, IS_ARC_MAINNET } from "@/lib/arc-chain";
@@ -121,7 +122,7 @@ async function helpWithProvider(
 }
 
 export async function POST(req: Request) {
-  const rl = rateLimit(`ai-help:${clientIp(req)}`, {
+  const rl = await sharedRateLimit(`ai-help:${clientIp(req)}`, {
     windowMs: 60_000,
     max: 40,
   });

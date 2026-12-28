@@ -1,5 +1,6 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
 import { useState } from "react";
 import { ArrowRight, ChevronDown, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ export function RecoveryPanelBody() {
       addTransaction(tx);
       setActiveTx(tx.id);
     } catch (e) {
+      reportError("bridge-recovery", e);
       setError(formatErrorMessage(e, "Bridge recovery failed. Please try again."));
     } finally {
       setBusy(false);

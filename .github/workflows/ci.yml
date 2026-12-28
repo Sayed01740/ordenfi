@@ -25,3 +25,37 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_ARC_NETWORK: mainnet
+          NEXT_PUBLIC_ORDENFI_MAINNET_ROUTER_ADDRESS: "0x11a77a75f468e57fa8c009f54764e389b4f3fe32"
+      - name: Shared limits and error list on a real database
+        run: npx vitest run src/lib/shared-table.integration.test.ts
+        env:
+          POSTGRES_INTEGRATION: "1"
+          POSTGRES_PRISMA_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

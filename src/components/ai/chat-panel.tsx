@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { usePilotStore } from "@/store/pilot-store";
 import { uid, transactionStatusLabel } from "@/lib/utils";
 import { formatErrorMessage } from "@/lib/format-error";
-import type { ActionPreview, ChatMessage, TransactionRecord } from "@/types";
+import { bridgeChainForWallet } from "@/lib/bridge-route";
+import type { ActionPreview, ChainId, ChatMessage, TransactionRecord } from "@/types";
 import { ActionPreviewCard } from "@/components/ai/action-preview";
 import {
   executeBridge,
@@ -361,10 +362,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
     const arcOr = (c: string | undefined, fallback: string) =>
       isArcId(c) ? defaultArcChain : c || fallback;
     const peerOr = (c: string | undefined) => {
-      if (!c) return defaultPeerChain;
-      if (isMainnetActive && c === "Base_Sepolia") return "Base";
-      if (!isMainnetActive && c === "Base") return "Base_Sepolia";
-      return c;
+      return c ? bridgeChainForWallet(c as ChainId, isMainnetActive) : defaultPeerChain;
     };
 
     if (
@@ -458,6 +456,10 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         });
       }
       if (preview.type === "bridge") {
+        // The spending limit is counted in USDC, so it cannot cap another token.
+        if ((preview.token || "USDC") !== "USDC") {
+          throw new Error("Auto-Pilot bridges USDC only. Turn Auto-Pilot off to bridge " + preview.token + " from your own wallet.");
+        }
         return await executeBridge({
           amount: preview.amount || "1",
           fromChain: (preview.fromChain ? (isArcId(preview.fromChain) ? defaultArcChain : peerOr(preview.fromChain)) : defaultArcChain) as never,
@@ -805,10 +807,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
       const arcOr = (c: string | undefined, fallback: string) =>
         isArcId(c) ? defaultArcChain : c || fallback;
       const peerOr = (c: string | undefined) => {
-        if (!c) return defaultPeerChain;
-        if (isMainnetActive && c === "Base_Sepolia") return "Base";
-        if (!isMainnetActive && c === "Base") return "Base_Sepolia";
-        return c;
+        return c ? bridgeChainForWallet(c as ChainId, isMainnetActive) : defaultPeerChain;
       };
 
       if (preview.type === "swap") {
@@ -866,7 +865,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           amount,
           fromChain: (preview.fromChain ? (isArcId(preview.fromChain) ? defaultArcChain : peerOr(preview.fromChain)) : defaultArcChain) as never,
           toChain: (preview.toChain ? (isArcId(preview.toChain) ? defaultArcChain : peerOr(preview.toChain)) : defaultPeerChain) as never,
-          token: "USDC",
+          token: preview.token || "USDC",
           bridgeMode: "auto-relayer",
           preferLive: true,
           onStatus: (m) => { setStatusLine(m); updateLiveOperation(m); },

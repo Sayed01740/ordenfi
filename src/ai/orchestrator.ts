@@ -6,6 +6,7 @@ import type {
   TransactionRecord,
 } from "@/types";
 import { parseIntent } from "@/ai/intent";
+import { bridgeRouteProblem } from "@/lib/bridge-route";
 import { CHAINS } from "@/lib/chains";
 import { CODE_TEMPLATES } from "@/lib/demo-data";
 import { formatUsd, uid } from "@/lib/utils";
@@ -40,9 +41,11 @@ function buildPreview(intent: ParsedIntent): ActionPreview | undefined {
   switch (intent.type) {
     case "bridge": {
       const complete = hasAmount && Boolean(intent.fromChain && intent.toChain && intent.fromChain !== intent.toChain);
+      const problem = complete ? bridgeRouteProblem(intent.fromChain!, intent.toChain!, intent.token ?? "USDC") : null;
+      if (problem) return { type: "bridge", title: "Bridge not available", summary: problem, amount: intent.amount, token: intent.token, fromChain: intent.fromChain, toChain: intent.toChain, plan: [], canExecute: false, requiresWallet: true };
       if (!complete) return { type: "bridge", title: "Bridge USDC", summary: "I need the amount and both source and destination networks before I can prepare a bridge.", amount: intent.amount, token: intent.token, fromChain: intent.fromChain, toChain: intent.toChain, plan: [{ id: "details", label: "Specify amount + source + destination" }], canExecute: false, requiresWallet: true };
       const est = estimateBridgeDemo(intent.amount!, intent.fromChain!, intent.toChain!);
-      return { type: "bridge", title: "Transfer USDC", summary: `Move ${intent.amount} ${intent.token} from ${from?.label ?? "source"} → ${to?.label ?? "destination"}`, amount: intent.amount, token: intent.token, fromChain: intent.fromChain, toChain: intent.toChain, estimatedFeeUsd: est.feeUsd + est.gasUsd, estimatedTime: est.eta, route: [from?.short ?? "?", "→", to?.short ?? "?"], plan: [{ id: "est", label: "Estimate fees", detail: formatUsd(est.feeUsd + est.gasUsd) }, { id: "approve", label: "Approve USDC" }, { id: "burn", label: "Lock on source" }, { id: "attest", label: "Attestation" }, { id: "mint", label: "Credit on destination" }], canExecute: true, requiresWallet: true };
+      return { type: "bridge", title: `Transfer ${intent.token}`, summary: `Move ${intent.amount} ${intent.token} from ${from?.label ?? "source"} → ${to?.label ?? "destination"}`, amount: intent.amount, token: intent.token, fromChain: intent.fromChain, toChain: intent.toChain, estimatedFeeUsd: est.feeUsd + est.gasUsd, estimatedTime: est.eta, route: [from?.short ?? "?", "→", to?.short ?? "?"], plan: [{ id: "est", label: "Estimate fees", detail: formatUsd(est.feeUsd + est.gasUsd) }, { id: "approve", label: `Approve ${intent.token}` }, { id: "burn", label: "Lock on source" }, { id: "attest", label: "Attestation" }, { id: "mint", label: "Credit on destination" }], canExecute: true, requiresWallet: true };
     }
     case "swap": {
       const complete = hasAmount && Boolean(intent.token && intent.tokenOut && intent.toChain);
@@ -71,7 +74,7 @@ function narrative(intent: ParsedIntent, preview?: ActionPreview, networkMode?: 
 
   switch (intent.type) {
     case "balance": return ["**Balances**", "", "Connect your wallet to load **live Arc USDC** from RPC.", "We never invent multi-chain demo balances.", "", `Try: \`Show my balances\` after connecting on ${networkName}.`].join("\n");
-    case "bridge": return [preview?.canExecute ? `Preparing to move **${intent.amount} ${intent.token}**.` : "I can prepare the bridge, but I need the missing amount and/or source/destination networks first.", "", preview?.route ? `**Route:** ${preview.route.join(" → ")}` : "**Route:** source → destination", preview?.estimatedFeeUsd !== undefined ? `**Est. fees:** ${formatUsd(preview.estimatedFeeUsd)}` : "**Fees:** calculated after the route is specified", preview?.estimatedTime ? `**ETA:** ${preview.estimatedTime}` : "", "", "Steps: approve → burn on source → attestation → mint on destination. Final success requires an on-chain receipt."].filter(Boolean).join("\n");
+    case "bridge": if (preview?.title === "Bridge not available") return preview.summary; return [preview?.canExecute ? `Preparing to move **${intent.amount} ${intent.token}**.` : "I can prepare the bridge, but I need the missing amount and/or source/destination networks first.", "", preview?.route ? `**Route:** ${preview.route.join(" → ")}` : "**Route:** source → destination", preview?.estimatedFeeUsd !== undefined ? `**Est. fees:** ${formatUsd(preview.estimatedFeeUsd)}` : "**Fees:** calculated after the route is specified", preview?.estimatedTime ? `**ETA:** ${preview.estimatedTime}` : "", "", "Steps: approve → burn on source → attestation → mint on destination. Final success requires an on-chain receipt."].filter(Boolean).join("\n");
     case "swap": return preview?.canExecute ? [`Swapping **${intent.amount} ${intent.token} → ${intent.tokenOut}** on ${intent.toChain ? CHAINS[intent.toChain]?.label ?? intent.toChain : networkName}.`, "", "Confirm the exact quote and approve in your wallet before execution."].join("\n") : `I can prepare the swap once you provide the amount, token pair, and supported network. ${networkName} supports USDC, EURC, and cirBTC.`;
     case "send": return [`Payment ${preview?.canExecute ? "ready" : "needs details"}: **${intent.amount ?? "amount"} ${intent.token}** → **${intent.recipientLabel || intent.recipient || "recipient"}**.`, "", intent.recipient ? `Recipient: \`${intent.recipient}\` on ${intent.toChain ? CHAINS[intent.toChain]?.label ?? intent.toChain : networkName}.` : "I need a valid 0x recipient before any payment can be executed.", "", "The transaction will only be sent after explicit confirmation and wallet signing."].join("\n");
     case "route": return preview?.canExecute ? [`**Payment plan**`, "", `1. Validate ${intent.fromChain ? CHAINS[intent.fromChain]?.short ?? intent.fromChain : "source"} → ${intent.toChain ? CHAINS[intent.toChain]?.short ?? intent.toChain : "destination"}`, `2. Move **${intent.amount} ${intent.token}**`, `3. Verify destination settlement`, `4. Pay **${intent.recipientLabel || intent.recipient}**`, "", "Confirm to run the complete flow."].join("\n") : "I can build the transfer-and-pay plan once the amount, source, destination, and recipient are explicit.";
@@ -84,7 +87,7 @@ function narrative(intent: ParsedIntent, preview?: ActionPreview, networkMode?: 
 }
 
 export async function orchestrateUserMessage(content: string, options?: { execute?: boolean; networkMode?: "mainnet" | "testnet" }): Promise<OrchestratorResult> {
-  const intent = parseIntent(content);
+  const intent = parseIntent(content, options?.networkMode ? options.networkMode === "mainnet" : undefined);
   const preview = buildPreview(intent);
   const codeBlocks = intent.type === "code" || intent.type === "deploy" ? codeForTopic(intent.codeTopic) : undefined;
   let transaction: TransactionRecord | undefined;

@@ -1,6 +1,7 @@
 import type { ChainId, TransactionRecord } from "@/types";
 import { getAppKit, getAppKitLoadError } from "@/sdk/appkit-client";
 import { createAppKitAdapterFromBrowser } from "@/sdk/wallet-adapter";
+import { arcOnSameNetwork } from "@/lib/bridge-route";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { rpcKeyForChain } from "./appkit-service";
 import { runBridgeFlow, runSendFlow } from "./appkit-service";
@@ -168,11 +169,12 @@ export async function runUnifiedRouteFlow(params: {
   recipient: string;
   recipientLabel?: string;
 }): Promise<TransactionRecord> {
+  const arcChain = arcOnSameNetwork(params.fromChain);
   const bridged = await runBridgeFlow({
     amount: params.amount,
     token: params.token,
     fromChain: params.fromChain,
-    toChain: "Arc_Testnet",
+    toChain: arcChain,
     preferLive: true,
   });
 
@@ -182,7 +184,7 @@ export async function runUnifiedRouteFlow(params: {
   return runSendFlow({
     amount: params.amount,
     token: params.token,
-    chain: "Arc_Testnet",
+    chain: arcChain,
     recipient: params.recipient,
     recipientLabel: params.recipientLabel,
     preferLive: true,

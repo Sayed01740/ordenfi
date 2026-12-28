@@ -27,6 +27,7 @@ import {
   runUnifiedRouteFlow,
 } from "@/blockchain/appkit-service";
 import { runCircleSafeSwapFlow } from "@/blockchain/circle-safe-swap";
+import { bridgeChainForWallet, bridgeRouteProblem, bridgeToken } from "@/lib/bridge-route";
 import { CHAINS, resolveChain } from "@/lib/chains";
 import { formatUsd } from "@/lib/utils";
 import { ARC_NETWORK_NAME, IS_ARC_MAINNET } from "@/lib/arc-chain";
@@ -94,6 +95,8 @@ export function absoluteApiUrl(path: string): string {
 export type ToolResult = {
   ok: boolean;
   summary: string;
+  /** The request itself is not possible, so planning it another way would change it. */
+  refused?: boolean;
   data?: unknown;
   /** Money move — UI must confirm before execute_* */
   needsConfirm?: boolean;
@@ -174,7 +177,7 @@ export const AGENT_TOOL_DEFINITIONS = [
     function: {
       name: "prepare_payment",
       description:
-        "Build a confirmable action plan (bridge/swap/send/route). Does NOT move funds.",
+        "Build a confirmable action plan (bridge/swap/send/route). Does NOT move funds. For a bridge, always pass the token and networks exactly as the user named them. If the result is not ok, tell the user why and never retry with a token or network they did not ask for.",
       parameters: {
         type: "object",
         properties: {
@@ -409,6 +412,32 @@ function asChain(v: unknown, fallback: ChainId): ChainId {
   return fallback;
 }
 
+/**
+ * The networks and token of a bridge request, or why it cannot be prepared.
+ * A name we do not know is refused: it must never fall back to another chain.
+ */
+function readBridgeRoute(
+  args: Record<string, unknown>,
+  isMainnet: boolean,
+  fallback: { from: ChainId; to: ChainId },
+): { fromChain: ChainId; toChain: ChainId; token: string } | { problem: string } {
+  const read = (value: unknown, missing: ChainId): ChainId | string => {
+    const name = String(value ?? "").trim();
+    if (!name) return missing;
+    return name in CHAINS ? (name as ChainId) : (resolveChain(name, isMainnet) ?? name);
+  };
+  const from = read(args.fromChain, fallback.from);
+  const to = read(args.toChain, fallback.to);
+  for (const chain of [from, to]) {
+    if (!(chain in CHAINS)) return { problem: `I don't know the network "${chain}". Which network do you mean?` };
+  }
+  const fromChain = bridgeChainForWallet(from as ChainId, isMainnet);
+  const toChain = bridgeChainForWallet(to as ChainId, isMainnet);
+  const named = String(args.token || "USDC");
+  const problem = bridgeRouteProblem(fromChain, toChain, named);
+  return problem ? { problem } : { fromChain, toChain, token: bridgeToken(named)! };
+}
+
 export async function executeTool(
   name: string,
   args: Record<string, unknown>,
@@ -491,8 +520,9 @@ export async function executeTool(
           return { ok: false, summary: "Invalid bridge amount: must be a positive number." };
         }
         const amount = rawAmount;
-        const fromChain = asChain(args.fromChain, defaultPeer);
-        const toChain = asChain(args.toChain, defaultArc);
+        const bridgeRoute = readBridgeRoute(args, isMainnetMode, { from: defaultPeer, to: defaultArc });
+        if ("problem" in bridgeRoute) return { ok: false, summary: bridgeRoute.problem };
+        const { fromChain, toChain } = bridgeRoute;
         const est: BridgeEstimate = estimateBridgeDemo(
           amount,
           fromChain,
@@ -590,15 +620,24 @@ export async function executeTool(
         }
 
         const amount = rawAmount || "0";
-        const token = String(args.token || "USDC");
+        let token = String(args.token || "USDC");
         const tokenOut = String(args.tokenOut || "EURC");
         // Prefer explicit args; only default when non-bridge fallback is needed
-        const fromChain = args.fromChain
-          ? asChain(args.fromChain, defaultPeer)
-          : asChain(undefined, defaultPeer);
-        const toChain = args.toChain
-          ? asChain(args.toChain, defaultArc)
-          : asChain(undefined, defaultArc);
+        let fromChain = asChain(args.fromChain, defaultPeer);
+        let toChain = asChain(args.toChain, defaultArc);
+        if (kind === "bridge" || kind === "route") {
+          // "route" always lands on the wallet's own Arc network, then pays there.
+          const bridgeRoute = readBridgeRoute(
+            kind === "route" ? { ...args, toChain: defaultArc } : args,
+            isMainnetMode,
+            { from: defaultPeer, to: defaultArc },
+          );
+          if ("problem" in bridgeRoute) return { ok: false, refused: true, summary: bridgeRoute.problem };
+          if (kind === "route" && bridgeRoute.token !== "USDC") {
+            return { ok: false, refused: true, summary: `Bridge and pay works with USDC only. Bridge the ${bridgeRoute.token} first, then send it.` };
+          }
+          ({ fromChain, toChain, token } = bridgeRoute);
+        }
         const recipientRaw = args.recipient ? String(args.recipient) : "";
         const recipient = isValidEvmAddress(recipientRaw)
           ? recipientRaw
@@ -647,8 +686,9 @@ export async function executeTool(
           return { ok: false, summary: "Invalid bridge amount: must be a positive number." };
         }
         const amount = rawAmount;
-        const fromChain = asChain(args.fromChain, defaultPeer);
-        const toChain = asChain(args.toChain, defaultArc);
+        const bridgeRoute = readBridgeRoute(args, isMainnetMode, { from: defaultPeer, to: defaultArc });
+        if ("problem" in bridgeRoute) return { ok: false, summary: bridgeRoute.problem };
+        const { fromChain, toChain, token } = bridgeRoute;
         let bridgeRecipient: string | undefined;
         if (
           args.recipient !== undefined &&
@@ -699,7 +739,7 @@ export async function executeTool(
         try {
           const transaction = await runBridgeFlow({
             amount,
-            token: "USDC",
+            token,
             fromChain,
             toChain,
             preferLive,
@@ -834,7 +874,7 @@ export async function executeTool(
         const transaction = await runUnifiedRouteFlow({
           amount: rawRouteAmount,
           token: "USDC",
-          fromChain: asChain(args.fromChain, DEFAULT_PEER_CHAIN),
+          fromChain: bridgeChainForWallet(asChain(args.fromChain, defaultPeer), isMainnetMode),
           recipient: routeRecipient,
           recipientLabel: args.recipientLabel
             ? String(args.recipientLabel)
@@ -1167,16 +1207,16 @@ function buildPreviewFromKind(p: {
     return {
       type: "bridge",
       title: `Bridge ${from.short} → ${to.short}`,
-      summary: `Move ${p.amount} USDC from ${from.label} to ${to.label}`,
+      summary: `Move ${p.amount} ${p.token} from ${from.label} to ${to.label}`,
       amount: p.amount,
-      token: "USDC",
+      token: p.token,
       fromChain: p.fromChain,
       toChain: p.toChain,
       estimatedFeeUsd: est.feeUsd + est.gasUsd,
       estimatedTime: est.eta,
       route: [from.short, "→", to.short],
       plan: [
-        { id: "src", label: `Use USDC on ${from.short}` },
+        { id: "src", label: `Use ${p.token} on ${from.short}` },
         { id: "est", label: "Estimate fees", detail: formatUsd(est.feeUsd + est.gasUsd) },
         { id: "switch", label: `Wallet on ${from.short}` },
         { id: "burn", label: `Lock on ${from.short}` },

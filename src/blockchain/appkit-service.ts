@@ -10,6 +10,7 @@ import type {
   TxStep,
 } from "@/types";
 import { CHAINS } from "@/lib/chains";
+import { arcOnSameNetwork } from "@/lib/bridge-route";
 import { CIRCLE_BRIDGE_CHAINS, getCctpConfig } from "@/lib/cctp-chains";
 import { uid } from "@/lib/utils";
 import { formatErrorMessage } from "@/lib/format-error";
@@ -917,7 +918,7 @@ export async function runUnifiedDeposit(params: {
         amount: params.amount,
         token: "USDC",
         fromChain: params.fromChain,
-        toChain: "Arc_Testnet",
+        toChain: arcOnSameNetwork(params.fromChain),
         preferLive: true,
       });
     } catch (bridgeErr) {
@@ -1272,18 +1273,19 @@ export async function runUnifiedRouteFlow(params: {
   recipientLabel?: string;
 }): Promise<TransactionRecord> {
   // Bridge then send — do not silently fall back to sending on Arc if the bridge fails
+  const arcChain = arcOnSameNetwork(params.fromChain);
   const bridged = await runBridgeFlow({
     amount: params.amount,
     token: params.token,
     fromChain: params.fromChain,
-    toChain: "Arc_Testnet",
+    toChain: arcChain,
     preferLive: true,
   });
   if (bridged.status === "success") {
     return runSendFlow({
       amount: params.amount,
       token: params.token,
-      chain: "Arc_Testnet",
+      chain: arcChain,
       recipient: params.recipient,
       recipientLabel: params.recipientLabel,
       preferLive: true,

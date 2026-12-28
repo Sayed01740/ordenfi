@@ -1,4 +1,5 @@
 import type { IntentType, ParsedIntent, StableToken } from "@/types";
+import { bridgeTokenFromText } from "@/lib/bridge-route";
 import { resolveChain } from "@/lib/chains";
 import { IS_ARC_MAINNET } from "@/lib/arc-chain";
 
@@ -70,25 +71,25 @@ function extractRecipient(text: string): { recipient?: string; recipientLabel?: 
 }
 
 const CHAIN_WORD =
-  "arc(?:\\s*testnet)?|base(?:\\s*sepolia)?|ethereum|eth(?:ereum)?(?:\\s*sepolia)?|arbitrum|arb|optimism|op|polygon|amoy|solana|sol|avalanche|avax|fuji";
+  "arc(?:\\s*(?:testnet|mainnet))?|base(?:\\s*(?:sepolia|mainnet))?|eth(?:ereum)?(?:\\s*(?:sepolia|mainnet))?|arbitrum(?:\\s*(?:sepolia|mainnet))?|arb|optimism(?:\\s*(?:sepolia|mainnet))?|op(?:\\s*mainnet)?|polygon(?:\\s*(?:amoy|mainnet))?|amoy|solana|sol|avalanche(?:\\s*(?:fuji|mainnet))?|avax|fuji|linea(?:\\s*(?:sepolia|mainnet))?|unichain(?:\\s*(?:sepolia|mainnet))?|hyperevm(?:\\s*testnet)?|world\\s*chain(?:\\s*sepolia)?";
 
-function extractChains(text: string): {
+function extractChains(text: string, isMainnet: boolean): {
   fromChain?: ReturnType<typeof resolveChain>;
   toChain?: ReturnType<typeof resolveChain>;
 } {
   const t = text.replace(/\s+/g, " ").trim();
   const fromTo = t.match(new RegExp(`from\\s+(${CHAIN_WORD})\\s+to\\s+(${CHAIN_WORD})(?:\\s|$|,|\\.|and)`, "i"));
-  if (fromTo) return { fromChain: resolveChain(fromTo[1]), toChain: resolveChain(fromTo[2]) };
+  if (fromTo) return { fromChain: resolveChain(fromTo[1], isMainnet), toChain: resolveChain(fromTo[2], isMainnet) };
 
   const toFrom = t.match(new RegExp(`(?:to|onto)\\s+(${CHAIN_WORD})\\s+from\\s+(${CHAIN_WORD})(?:\\s|$|,|\\.)`, "i"));
-  if (toFrom) return { toChain: resolveChain(toFrom[1]), fromChain: resolveChain(toFrom[2]) };
+  if (toFrom) return { toChain: resolveChain(toFrom[1], isMainnet), fromChain: resolveChain(toFrom[2], isMainnet) };
 
   const arrow = t.match(new RegExp(`\\b(${CHAIN_WORD})\\s*(?:to|→|->|⇒)\\s*(${CHAIN_WORD})\\b`, "i"));
-  if (arrow) return { fromChain: resolveChain(arrow[1]), toChain: resolveChain(arrow[2]) };
+  if (arrow) return { fromChain: resolveChain(arrow[1], isMainnet), toChain: resolveChain(arrow[2], isMainnet) };
 
   const toOnly = t.match(new RegExp(`(?:to|onto|on|in)\\s+(${CHAIN_WORD})(?:\\s|$|,|\\.)`, "i"));
   const fromOnly = t.match(new RegExp(`from\\s+(${CHAIN_WORD})(?:\\s|$|,|\\.)`, "i"));
-  return { toChain: resolveChain(toOnly?.[1]), fromChain: resolveChain(fromOnly?.[1]) };
+  return { toChain: resolveChain(toOnly?.[1], isMainnet), fromChain: resolveChain(fromOnly?.[1], isMainnet) };
 }
 
 function classify(text: string): { type: IntentType; confidence: number } {
@@ -109,11 +110,11 @@ function classify(text: string): { type: IntentType; confidence: number } {
   return { type: "unknown", confidence: 0.4 };
 }
 
-export function parseIntent(raw: string): ParsedIntent {
+export function parseIntent(raw: string, isMainnet: boolean = IS_ARC_MAINNET): ParsedIntent {
   const classified = classify(raw);
   const amount = extractAmount(raw);
   const { token, tokenOut } = extractTokensPair(raw);
-  const { fromChain, toChain } = extractChains(raw);
+  const { fromChain, toChain } = extractChains(raw, isMainnet);
   const { recipient, recipientLabel } = extractRecipient(raw);
 
   let codeTopic: string | undefined;
@@ -160,7 +161,7 @@ export function parseIntent(raw: string): ParsedIntent {
     type,
     confidence,
     amount,
-    token: token ?? "USDC",
+    token: type === "bridge" || type === "route" ? (bridgeTokenFromText(raw) as StableToken) : (token ?? "USDC"),
     tokenOut: tokenOut ?? (type === "swap" ? undefined : undefined),
     fromChain: finalFrom,
     toChain: finalTo,

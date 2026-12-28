@@ -19,7 +19,8 @@ import type {
 import { formatUsd, uid } from "@/lib/utils";
 import { toolLabel } from "@/ai/status-labels";
 import { IS_ARC_MAINNET } from "@/lib/arc-chain";
-import { CHAINS } from "@/lib/chains";
+import { getCctpConfig } from "@/lib/cctp-chains";
+import { CHAINS, chainForNetwork } from "@/lib/chains";
 
 const NETWORK_LABEL = IS_ARC_MAINNET ? "Arc Mainnet" : "Arc Testnet";
 
@@ -107,6 +108,8 @@ export type AgentRunResult = {
   message: ChatMessage;
   transaction?: TransactionRecord;
   toolTrace: Array<{ name: string; summary: string; ok: boolean }>;
+  /** The request itself cannot be done. Another model must not re-plan it differently. */
+  refused?: boolean;
 };
 
 async function runTool(
@@ -182,7 +185,7 @@ export async function runAgentLoop(
   };
 
   onEvent?.({ type: "status", message: "Thinking…" });
-  const intent = parseIntent(input.message);
+  const intent = parseIntent(input.message, isMainnet);
   const raw = input.message.trim();
   const rawLower = raw.toLowerCase();
 
@@ -328,6 +331,19 @@ export async function runAgentLoop(
       const toChain = intent.toChain || defaultArcChain;
       let from = fromChain;
       let to = toChain;
+      const token = intent.token || "USDC";
+      const refuse = (reason: string) => ({
+        ...finish(reason, "bridge", { toolTrace, onEvent }),
+        refused: true,
+      });
+      // The user named the other kind of network than the one their wallet is on.
+      const otherNetwork = [from, to].find((c) => getCctpConfig(c) && CHAINS[c].testnet === isMainnet);
+      if (otherNetwork) {
+        const same = chainForNetwork(otherNetwork, isMainnet);
+        return refuse(
+          `Your wallet is on **${networkLabel}**, but ${chainDisplay(otherNetwork)} is a ${isMainnet ? "testnet" : "mainnet"}. Switch your wallet to ${isMainnet ? "Arc Testnet" : "Arc Mainnet"}${same === otherNetwork ? "" : `, or ask for ${chainDisplay(same)} instead`}.`,
+        );
+      }
       const rawL = intent.raw.toLowerCase();
       if (
         /\barc\b/.test(rawL) &&
@@ -353,15 +369,17 @@ export async function runAgentLoop(
       const prep = await emitTool("prepare_payment", {
         kind: "bridge",
         amount,
+        token,
         fromChain: from,
         toChain: to,
       });
+      if (prep.refused) return refuse(prep.summary);
       preview = prep.preview ?? {
         type: "bridge" as const,
         title: `Bridge ${String(from).replace(/_.*/, "")} → ${String(to).replace(/_.*/, "")}`,
-        summary: `Move ${amount} USDC from ${from} to ${to}`,
+        summary: `Move ${amount} ${token} from ${from} to ${to}`,
         amount,
-        token: "USDC",
+        token,
         fromChain: from,
         toChain: to,
         estimatedFeeUsd: 0.08,
@@ -380,20 +398,20 @@ export async function runAgentLoop(
           ...preview,
           fromChain: from,
           toChain: to,
-          title: `Bridge ${String(from).includes("Arc") ? "Arc" : String(from).includes("Base") ? "Base" : from} → ${String(to).includes("Arc") ? "Arc" : String(to).includes("Base") ? "Base" : to}`,
-          summary: `Move ${amount} USDC from ${from} to ${to}`,
+          title: `Bridge ${String(from).includes("Arc") ? "Arc" : String(from).includes("Base") ? "Base" : chainDisplay(from)} → ${String(to).includes("Arc") ? "Arc" : String(to).includes("Base") ? "Base" : chainDisplay(to)}`,
+          summary: `Move ${amount} ${preview.token} from ${chainDisplay(from)} to ${chainDisplay(to)}`,
           route: [
             String(from).includes("Arc")
               ? "Arc"
               : String(from).includes("Base")
                 ? "Base"
-                : String(from),
+                : chainDisplay(from),
             "→",
             String(to).includes("Arc")
               ? "Arc"
               : String(to).includes("Base")
                 ? "Base"
-                : String(to),
+                : chainDisplay(to),
           ],
         };
         onEvent?.({ type: "confirm", preview });
@@ -406,6 +424,7 @@ export async function runAgentLoop(
         });
         const ex = await emitTool("execute_bridge", {
           amount,
+          token,
           fromChain: from,
           toChain: to,
           confirmed: true,
@@ -439,7 +458,7 @@ export async function runAgentLoop(
       return finish(
         [
           planBlurb("Bridge", preview, toolTrace, wallet),
-          `You'll need ${amount} USDC plus gas on ${fromLabel}. It arrives on ${toLabel} through Circle CCTP.`,
+          `You'll need ${amount} ${preview?.token ?? token} plus gas on ${fromLabel}. It arrives on ${toLabel} through Circle CCTP.`,
         ].join("\n"),
         "bridge",
         {
@@ -632,10 +651,14 @@ export async function runAgentLoop(
       const prep = await emitTool("prepare_payment", {
         kind: "route",
         amount,
+        token: intent.token,
         fromChain,
         ...(hasAddr ? { recipient } : {}),
         ...(recipientLabel ? { recipientLabel } : {}),
       });
+      if (prep.refused) {
+        return { ...finish(prep.summary, "route", { toolTrace, onEvent }), refused: true };
+      }
       preview = prep.preview;
       if (preview && hasAddr) onEvent?.({ type: "confirm", preview });
 

@@ -6,6 +6,7 @@
  * across turns and produces an executable ActionPreview once complete.
  */
 
+import { bridgeTokenFromText } from "@/lib/bridge-route";
 import { resolveChain } from "@/lib/chains";
 import type { ActionPreview, ChainId } from "@/types";
 
@@ -85,7 +86,7 @@ function extractBridgeChains(
     if (r.includes("eth")) return isMainnet ? "Ethereum" : "Ethereum_Sepolia";
     if (r.includes("arb")) return isMainnet ? "Arbitrum" : "Arbitrum_Sepolia";
     if (r.includes("opt") || r === "op") return isMainnet ? "Optimism" : "Optimism_Sepolia";
-    return resolveChain(raw);
+    return resolveChain(raw, isMainnet);
   };
 
   const fromTo = text.match(/\bfrom\s+([a-z0-9_\s]+?)\s+to\s+([a-z0-9_\s]+?)(?:\s|$|,|\.)/i);
@@ -243,7 +244,20 @@ export function processAutopilotTurn(
     };
   }
 
-  // Bridge
+  // Bridge. Auto-Pilot signs without asking, so anything it would have to guess stops here.
+  const token = bridgeTokenFromText(text);
+  if (token !== "USDC") {
+    return {
+      status: "cancelled",
+      reply: `Auto-Pilot bridges **USDC** only, so I did not bridge ${token}. Turn Auto-Pilot off to bridge it from your own wallet.`,
+    };
+  }
+  if (isMainnet && /\b(testnet|sepolia|amoy|fuji|devnet)\b/i.test(text)) {
+    return {
+      status: "cancelled",
+      reply: "Your wallet is on **Arc Mainnet**, so I did not bridge to or from a testnet. Switch to Arc Testnet first.",
+    };
+  }
   const chains = extractBridgeChains(text, isMainnet);
   if (chains.fromChain) draft.fromChain = chains.fromChain;
   if (chains.toChain) draft.toChain = chains.toChain;

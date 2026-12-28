@@ -623,6 +623,7 @@ export async function runSmartAgent(input: {
       message: "Preparing your plan…",
     });
     const local = await runAgentLoop(input);
+    if (local.refused) return local;
 
     if (local.message.actionPreview) {
       try {

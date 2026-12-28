@@ -10,6 +10,7 @@
  * without submitting another burn.
  */
 import type { ChainId, TransactionRecord, TxStep } from "@/types";
+import { assertSameNetworkType } from "@/lib/bridge-route";
 import { getCctpConfig } from "@/lib/cctp-chains";
 import { explorerTxUrl } from "@/lib/arc-chain";
 import { arcPublicClient } from "@/lib/dapp/erc20";
@@ -459,6 +460,7 @@ async function runBridgeKitFlowInternal(
   const bridgeMode = destination?.isSui ? "fast-direct" : (params.bridgeMode || "fast-direct");
   if (!source || !destination) throw new Error("Selected chains are not configured for CCTP v2.");
   if (params.fromChain === params.toChain) throw new Error("Source and destination must be different chains.");
+  assertSameNetworkType(params.fromChain, params.toChain);
   if (!EVM_CHAIN_PARAMS[params.fromChain]) throw new Error(`Unsupported EVM source chain ${params.fromChain}.`);
 
   const isSandbox = isTestnetChain(params.fromChain) || isTestnetChain(params.toChain);

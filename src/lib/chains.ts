@@ -99,57 +99,97 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
 /** Ordered list used by UI and agent tooling. */
 export const CHAIN_LIST: ChainMeta[] = Object.values(CHAINS);
 
-const CHAIN_ALIASES: Record<string, ChainId> = {
-  arc: IS_ARC_MAINNET ? "Arc_Mainnet" : "Arc_Testnet",
+/** Each bridgeable mainnet and its testnet. */
+const NETWORK_PAIRS: [ChainId, ChainId][] = [
+  ["Arc_Mainnet", "Arc_Testnet"],
+  ["Base", "Base_Sepolia"],
+  ["Ethereum", "Ethereum_Sepolia"],
+  ["Arbitrum", "Arbitrum_Sepolia"],
+  ["Optimism", "Optimism_Sepolia"],
+  ["Polygon", "Polygon_Amoy_Testnet"],
+  ["Avalanche", "Avalanche_Fuji"],
+  ["Unichain", "Unichain_Sepolia"],
+  ["Linea", "Linea_Sepolia"],
+  ["HyperEVM", "HyperEVM_Testnet"],
+  ["World_Chain", "World_Chain_Sepolia"],
+  ["Sonic", "Sonic_Testnet"],
+  ["XDC", "XDC_Apothem"],
+  ["Sui", "Sui_Testnet"],
+];
+
+/** The same chain on the asked-for network, or the chain itself when it has no pair. */
+export function chainForNetwork(chain: ChainId, isMainnet: boolean): ChainId {
+  const pair = NETWORK_PAIRS.find((p) => p.includes(chain));
+  return pair ? pair[isMainnet ? 0 : 1] : chain;
+}
+
+/** Names that do not say which network they mean: they follow the active one. */
+const PLAIN_NAMES: Record<string, ChainId> = {
+  arc: "Arc_Mainnet",
+  base: "Base",
+  ethereum: "Ethereum",
+  eth: "Ethereum",
+  arbitrum: "Arbitrum",
+  arb: "Arbitrum",
+  optimism: "Optimism",
+  op: "Optimism",
+  polygon: "Polygon",
+  avalanche: "Avalanche",
+  avax: "Avalanche",
+  linea: "Linea",
+  unichain: "Unichain",
+  hyperevm: "HyperEVM",
+  "world chain": "World_Chain",
+  worldchain: "World_Chain",
+  sonic: "Sonic",
+  xdc: "XDC",
+  sui: "Sui",
+};
+
+/** Names that say which network they mean. */
+const EXACT_NAMES: Record<string, ChainId> = {
   "arc mainnet": "Arc_Mainnet",
   "arc testnet": "Arc_Testnet",
-  // Peer chains — resolve to mainnet when on Arc Mainnet, testnets otherwise
-  base: IS_ARC_MAINNET ? "Base" : "Base_Sepolia",
   "base mainnet": "Base",
   "base sepolia": "Base_Sepolia",
-  ethereum: IS_ARC_MAINNET ? "Ethereum" : "Ethereum_Sepolia",
-  eth: IS_ARC_MAINNET ? "Ethereum" : "Ethereum_Sepolia",
   "ethereum mainnet": "Ethereum",
   "eth mainnet": "Ethereum",
   "ethereum sepolia": "Ethereum_Sepolia",
   "eth sepolia": "Ethereum_Sepolia",
-  arbitrum: IS_ARC_MAINNET ? "Arbitrum" : "Arbitrum_Sepolia",
-  arb: IS_ARC_MAINNET ? "Arbitrum" : "Arbitrum_Sepolia",
   "arbitrum mainnet": "Arbitrum",
   "arbitrum sepolia": "Arbitrum_Sepolia",
-  optimism: IS_ARC_MAINNET ? "Optimism" : "Optimism_Sepolia",
-  op: IS_ARC_MAINNET ? "Optimism" : "Optimism_Sepolia",
+  "op mainnet": "Optimism",
   "optimism mainnet": "Optimism",
   "optimism sepolia": "Optimism_Sepolia",
-  polygon: "Polygon_Amoy_Testnet",
+  "polygon mainnet": "Polygon",
   amoy: "Polygon_Amoy_Testnet",
   "polygon amoy": "Polygon_Amoy_Testnet",
-  avalanche: "Avalanche_Fuji",
-  avax: "Avalanche_Fuji",
+  "avalanche mainnet": "Avalanche",
   fuji: "Avalanche_Fuji",
   "avalanche fuji": "Avalanche_Fuji",
+  "linea mainnet": "Linea",
+  "linea sepolia": "Linea_Sepolia",
+  "unichain mainnet": "Unichain",
+  "unichain sepolia": "Unichain_Sepolia",
+  "world chain sepolia": "World_Chain_Sepolia",
+  "sonic testnet": "Sonic_Testnet",
+  "xdc apothem": "XDC_Apothem",
   solana: "Solana_Devnet",
   sol: "Solana_Devnet",
   "solana devnet": "Solana_Devnet",
-  linea: "Linea_Sepolia",
-  "linea sepolia": "Linea_Sepolia",
-  unichain: "Unichain_Sepolia",
-  "unichain sepolia": "Unichain_Sepolia",
-  sonic: "Sonic_Testnet",
-  "sonic testnet": "Sonic_Testnet",
-  "world chain": "World_Chain_Sepolia",
-  "world chain sepolia": "World_Chain_Sepolia",
-  xdc: "XDC_Apothem",
-  "xdc apothem": "XDC_Apothem",
 };
 
-/** Resolve natural-language chain names to the app's canonical testnet ChainId. */
-export function resolveChain(value: string | null | undefined): ChainId | undefined {
+/** Resolve a chain name. A plain name such as "Polygon" follows the active network. */
+export function resolveChain(
+  value: string | null | undefined,
+  isMainnet: boolean = IS_ARC_MAINNET,
+): ChainId | undefined {
   if (!value) return undefined;
   const normalized = value.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
   if (!normalized) return undefined;
 
-  if (CHAIN_ALIASES[normalized]) return CHAIN_ALIASES[normalized];
+  if (PLAIN_NAMES[normalized]) return chainForNetwork(PLAIN_NAMES[normalized], isMainnet);
+  if (EXACT_NAMES[normalized]) return EXACT_NAMES[normalized];
 
   const direct = Object.keys(CHAINS).find(
     (id) => id.toLowerCase().replace(/_/g, " ") === normalized,

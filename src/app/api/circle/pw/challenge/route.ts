@@ -12,6 +12,8 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const USER_ALREADY_INITIALIZED = 155106;
+
 export async function POST(req: Request) {
   const rl = await sharedRateLimit(`circle-challenge:${clientIp(req)}`, {
     windowMs: 60_000,
@@ -55,23 +57,25 @@ export async function POST(req: Request) {
     );
   }
 
-  // Call Circle API to create a wallet challenge
-  const idempotencyKey = randomUUID();
-  let response = await fetch("https://api.circle.com/v1/w3s/user/wallets", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-      "X-User-Token": body.userToken,
-    },
-    body: JSON.stringify({
-      idempotencyKey,
-      blockchains,
-      accountType: "SCA",
-    }),
-  });
+  const userToken = body.userToken;
+  const createChallenge = (path: string) =>
+    fetch(`https://api.circle.com/v1/w3s/user/${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+        "X-User-Token": userToken,
+      },
+      body: JSON.stringify({ idempotencyKey: randomUUID(), blockchains, accountType: "SCA" }),
+    });
 
+  // A first-time user is set up with their wallets; a known one only gets the missing wallets.
+  let response = await createChallenge("initialize");
   let data = await response.json();
+  if (!response.ok && data?.code === USER_ALREADY_INITIALIZED) {
+    response = await createChallenge("wallets");
+    data = await response.json();
+  }
 
   // If the user hasn't set up a PIN, create a PIN setup challenge instead
   if (!response.ok && data?.message?.includes("User has not set up a PIN yet")) {

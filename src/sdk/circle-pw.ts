@@ -176,17 +176,65 @@ async function executeChallenge(challengeId: string): Promise<void> {
   }
 }
 
+const EMAIL_CODE_WAIT_MS = 10 * 60_000;
+/** Circle keeps its window open after a wrong code, so the user can type it again. */
+const WRONG_CODE_ERRORS = new Set([155133, 155134]);
+
+/** Circle emails a code and checks it in its own window. Only a correct code gives a user token. */
+export async function verifyEmailCode(
+  sdk: W3SSdk,
+  email: string,
+): Promise<{ userToken: string; encryptionKey: string }> {
+  const appId = process.env.NEXT_PUBLIC_CIRCLE_APP_ID?.trim() || "";
+  const deviceId = await sdk.getDeviceId();
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error("The email code was not entered in time. Please try again.")),
+      EMAIL_CODE_WAIT_MS,
+    );
+    const fail = (error: unknown) => {
+      clearTimeout(timer);
+      reject(error instanceof Error ? error : new Error(String((error as { message?: string })?.message || "Email check failed.")));
+    };
+    const sendCode = async () => {
+      const res = await fetch("/api/circle/pw/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, deviceId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not send the email code.");
+      sdk.updateConfigs(
+        {
+          appSettings: { appId },
+          loginConfigs: {
+            deviceToken: data.deviceToken,
+            deviceEncryptionKey: data.deviceEncryptionKey,
+            otpToken: data.otpToken,
+          },
+        },
+        (error, result) => {
+          if (result?.userToken && !error) {
+            clearTimeout(timer);
+            resolve({ userToken: result.userToken, encryptionKey: result.encryptionKey });
+          } else if (!WRONG_CODE_ERRORS.has(Number(error?.code))) {
+            fail(error);
+          }
+        },
+      );
+      sdk.verifyOtp();
+    };
+    sdk.setOnResendOtpEmail(() => void sendCode().catch(fail));
+    void sendCode().catch(fail);
+  });
+}
+
 export async function authenticateWithCircleEmail(
   email: string,
 ): Promise<{ address: string; wallets: CircleWallet[] }> {
   const sdk = await getCircleSdk();
-  const res = await fetch("/api/circle/pw/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Failed to authenticate with Circle");
+  const data = await verifyEmailCode(sdk, email);
   sdk.setAuthentication({ userToken: data.userToken, encryptionKey: data.encryptionKey });
 
   let wallets = await listWallets(data.userToken);
@@ -392,25 +440,8 @@ export async function restoreCircleSession(): Promise<{
   if (!arcWallet) return null;
   const sdk = await getCircleSdk();
 
-  let userToken = session.userToken;
-  let encryptionKey = session.encryptionKey || "";
-  if (session.email) {
-    try {
-      const res = await fetch("/api/circle/pw/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: session.email }),
-      });
-      const data = await res.json();
-      if (res.ok && data.userToken) {
-        userToken = data.userToken;
-        encryptionKey = data.encryptionKey || encryptionKey;
-        saveCircleSession({ ...session, userToken, encryptionKey });
-      }
-    } catch {}
-  }
-
-  sdk.setAuthentication({ userToken, encryptionKey });
+  // A new token needs a new email code, so an expired session means signing in again.
+  sdk.setAuthentication({ userToken: session.userToken, encryptionKey: session.encryptionKey || "" });
   const chainIdRef = { value: ARC_CHAIN_ID_HEX };
   const { provider } = createCircleMockProvider({ address: arcWallet.address, chainIdRef });
   return { address: arcWallet.address, wallets: session.wallets, provider };

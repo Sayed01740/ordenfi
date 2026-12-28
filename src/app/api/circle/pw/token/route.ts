@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { clientIp } from "@/lib/rate-limit";
 import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
@@ -8,6 +8,11 @@ import { getCircleApiKey, isValidEmail } from "@/lib/circle-pw-server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/**
+ * Ask Circle to email a one-time code. The reply only lets this device check that code:
+ * the user token comes from Circle's own code window, never from here, because an email
+ * address alone does not prove who is asking.
+ */
 export async function POST(req: Request) {
   const rl = await sharedRateLimit(`circle-token:${clientIp(req)}`, {
     windowMs: 60_000,
@@ -33,10 +38,13 @@ export async function POST(req: Request) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
-  const body = raw as { email?: unknown };
+  const body = raw as { email?: unknown; deviceId?: unknown };
 
   if (!isValidEmail(body.email)) {
     return NextResponse.json({ error: "invalid_email" }, { status: 400 });
+  }
+  if (typeof body.deviceId !== "string" || !body.deviceId.trim() || body.deviceId.length > 200) {
+    return NextResponse.json({ error: "invalid_device_id" }, { status: 400 });
   }
 
   const apiKey = getCircleApiKey();
@@ -47,77 +55,31 @@ export async function POST(req: Request) {
     );
   }
 
-  // userId is a deterministic *identifier* derived from the email so the same
-  // person always gets the same Circle wallet. It is not a credential: Circle
-  // still requires the wallet owner to approve every challenge with their PIN,
-  // so deriving it from a known email grants no execution ability.
-  const hash = createHash("md5").update(body.email.toLowerCase()).digest("hex");
+  const email = body.email.toLowerCase();
+  const hash = createHash("sha256").update(email).digest("hex");
   const emailRl = await sharedRateLimit(`circle-token-email:${hash}`, { windowMs: 300_000, max: 5 });
   if (!emailRl.ok) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
-  const userId = [
-    hash.substring(0, 8),
-    hash.substring(8, 12),
-    hash.substring(12, 16),
-    hash.substring(16, 20),
-    hash.substring(20, 32),
-  ].join("-");
 
-  let response = await fetch("https://api.circle.com/v1/w3s/users/token", {
+  const response = await fetch("https://api.circle.com/v1/w3s/users/email/token", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({ userId }),
-  });
+    body: JSON.stringify({ idempotencyKey: randomUUID(), deviceId: body.deviceId, email }),
+  }).catch(() => null);
+  const data = await response?.json().catch(() => null);
 
-  let data = await response.json();
-
-  // If user doesn't exist, create the user and try again
-  if (!response.ok && data?.message?.includes("Cannot find the userId")) {
-    const createRes = await fetch("https://api.circle.com/v1/w3s/users", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({ userId }),
-    });
-
-    if (!createRes.ok) {
-      const createData = await createRes.json();
-      console.error("[Circle PW] Create User Error:", createData);
-      return NextResponse.json(
-        { error: createData.message || "Failed to create Circle user" },
-        { status: createRes.status },
-      );
-    }
-
-    // Retry token generation
-    response = await fetch("https://api.circle.com/v1/w3s/users/token", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({ userId }),
-    });
-    data = await response.json();
+  const { deviceToken, deviceEncryptionKey, otpToken } = data?.data ?? {};
+  if (!response?.ok || !deviceToken || !deviceEncryptionKey || !otpToken) {
+    console.error("[Circle PW] Email code error:", { status: response?.status, code: data?.code });
+    return NextResponse.json({ error: "Could not send the email code. Try again later." }, { status: 502 });
   }
 
-  if (!response.ok) {
-    console.error("[Circle PW] Token Error:", data);
-    return NextResponse.json(
-      { error: data.message || "Failed to generate Circle user token" },
-      { status: response.status },
-    );
-  }
-
-  return NextResponse.json({
-    userToken: data.data.userToken,
-    encryptionKey: data.data.encryptionKey,
-    userId,
-  });
+  return NextResponse.json(
+    { deviceToken, deviceEncryptionKey, otpToken },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

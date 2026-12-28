@@ -120,7 +120,7 @@ Contract tests need [Foundry](https://getfoundry.sh):
 
 ```bash
 cd contracts
-forge install foundry-rs/forge-std --no-git
+git clone --depth 1 --branch v1.16.2 https://github.com/foundry-rs/forge-std lib/forge-std
 forge test -vv
 ```
 

@@ -31,7 +31,7 @@ This folder contains **OrdenFi’s own Solidity** — separate from Circle USDC 
 
 ```bash
 cd contracts
-forge install foundry-rs/forge-std --no-commit
+git clone --depth 1 --branch v1.16.2 https://github.com/foundry-rs/forge-std lib/forge-std
 ```
 
 Create `contracts/.env` (gitignored):

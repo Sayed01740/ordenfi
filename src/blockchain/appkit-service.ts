@@ -308,6 +308,8 @@ export async function runBridgeFlow(params: {
   txId?: string;
   recipient?: string;
 }): Promise<TransactionRecord> {
+  // This path burns USDC whatever token it is given, so refuse the others.
+  if (params.token !== "USDC") throw new Error(`This bridge moves USDC only, not ${params.token}.`);
   return tryLiveAppKitBridge({
     amount: params.amount,
     fromChain: params.fromChain,
@@ -331,6 +333,9 @@ export async function runBridgeWithRecovery(params: {
   txId?: string;
 }): Promise<TransactionRecord> {
   // PERMANENT-CCTP-RECOVERY-GUARD
+  if (params.token && params.token !== "USDC") {
+    throw new Error(`Recovery works for USDC bridges only. ${params.token} bridges are delivered by Circle automatically.`);
+  }
   return runBridgeKitRecovery({
     amount: params.amount,
     fromChain: params.fromChain,

@@ -220,7 +220,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         );
         if (res.ok) {
           const data = await res.json();
-          const amt = data?.balances?.[0]?.amount ?? data?.totalUsd;
+          const amt = data?.balances?.[0]?.amount;
           if (amt != null) setLiveBalance(String(amt));
         }
       } catch {

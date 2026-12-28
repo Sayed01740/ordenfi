@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Check, ExternalLink, Loader2, CheckCircle2, XCircle, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { readErc20Balance } from "@/lib/dapp/erc20";
+import { formatUnits } from "viem";
+import { readErc20BalanceRaw } from "@/lib/dapp/erc20";
 import type { ArcToken } from "@/lib/dapp/tokens";
 import { TokenMark } from "@/components/brand/token-mark";
 import { usePilotStore } from "@/store/pilot-store";
@@ -21,28 +22,34 @@ export function useArcBalance(token: ArcToken | null, isMainnet?: boolean) {
   const [balance, setBalance] = useState<string>("0");
   const [loading, setLoading] = useState(false);
 
+  const balanceVersion = usePilotStore((s) => s.balanceVersion);
+  const latestRead = useRef(0);
+
   const refresh = useCallback(async () => {
-    if (!walletAddress || !token) {
-      setBalance("0");
-      return;
-    }
-    setLoading(true);
+    const thisRead = ++latestRead.current;
+    if (!walletAddress || !token) return;
     try {
-      const b = await readErc20Balance(
-        token.address,
-        walletAddress as `0x${string}`,
-        token.decimals,
-        isMainnet,
-      );
-      setBalance(b);
+      const raw = await readErc20BalanceRaw(token.address, walletAddress as `0x${string}`, isMainnet);
+      if (thisRead === latestRead.current) setBalance(formatUnits(raw, token.decimals));
+    } catch {
+      // Keep the last known amount.
     } finally {
-      setLoading(false);
+      if (thisRead === latestRead.current) setLoading(false);
     }
   }, [walletAddress, token, isMainnet]);
 
+  // Another wallet or token: never show the previous one's amount.
   useEffect(() => {
+    setBalance("0");
+    setLoading(Boolean(walletAddress && token));
     void refresh();
-  }, [refresh]);
+    const id = window.setInterval(() => void refresh(), 15_000);
+    return () => window.clearInterval(id);
+  }, [refresh, walletAddress, token]);
+
+  useEffect(() => {
+    if (balanceVersion) void refresh();
+  }, [balanceVersion, refresh]);
 
   return { balance, loading, refresh };
 }

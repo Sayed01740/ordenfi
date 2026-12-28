@@ -104,18 +104,13 @@ export async function GET(req: Request) {
         }
       }
 
-      let tokenBalance = 0;
-      if (tokenRes.ok) {
-        const data = (await tokenRes.json()) as {
-          result?: string;
-          error?: { message?: string };
-        };
-        if (data.result && !data.error) {
-          const valHex = data.result === "0x" ? "0x0" : data.result;
-          const val = BigInt(valHex);
-          tokenBalance = Number(val) / 1e6; // ERC-20 USDC uses 6 decimals
-        }
-      }
+      const token = (await tokenRes.json()) as {
+        result?: string;
+        error?: { message?: string };
+      };
+      // An error is not a zero balance: try the next upstream.
+      if (!tokenRes.ok || token.error || !token.result) continue;
+      const tokenBalance = Number(BigInt(token.result === "0x" ? "0x0" : token.result)) / 1e6; // ERC-20 USDC uses 6 decimals
 
       const tokenAmountStr = Number.isFinite(tokenBalance)
         ? tokenBalance.toLocaleString("en-US", {

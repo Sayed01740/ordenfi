@@ -11,8 +11,10 @@ const ROUTER_ALLOWS_TARGET = toFunctionSelector("allowedTargets(address)");
 
 const word = (value: bigint) => `0x${value.toString(16).padStart(64, "0")}`;
 
+export type FakeChain = (method: string, params?: unknown[]) => unknown;
+
 /** Fixed answers, so a test never depends on a live network. The account holds 100 of everything. */
-function chainAnswer(method: string, params?: unknown[]): unknown {
+export function chainAnswer(method: string, params?: unknown[]): unknown {
   switch (method) {
     case "eth_chainId": return ARC_MAINNET;
     case "net_version": return "5042";
@@ -33,9 +35,12 @@ function chainAnswer(method: string, params?: unknown[]): unknown {
   }
 }
 
-/** Adds a wallet that records every request and presses Reject on anything that signs or sends. */
-export async function installFakeWallet(page: Page): Promise<() => Promise<WalletRequest[]>> {
-  await page.exposeFunction("fakeChainAnswer", chainAnswer);
+/**
+ * Adds a wallet that records every request and presses Reject on anything that signs or sends.
+ * A `chain` that answers eth_sendTransaction with a hash makes it press Confirm instead.
+ */
+export async function installFakeWallet(page: Page, chain: FakeChain = chainAnswer): Promise<() => Promise<WalletRequest[]>> {
+  await page.exposeFunction("fakeChainAnswer", (method: string, params?: unknown[]) => chain(method, params));
   await page.addInitScript(({ account }) => {
     const w = window as unknown as { walletRequests: unknown[]; fakeChainAnswer: (method: string, params?: unknown[]) => Promise<unknown> };
     w.walletRequests = [];
@@ -48,8 +53,9 @@ export async function installFakeWallet(page: Page): Promise<() => Promise<Walle
         if (method === "eth_requestAccounts") connected = true;
         if (method === "eth_requestAccounts" || method === "eth_accounts") return connected ? [account] : [];
         if (/^wallet_(switch|add)EthereumChain$/.test(method)) return null;
-        if (/send|sign/i.test(method)) throw Object.assign(new Error("User rejected the request."), { code: 4001 });
-        return w.fakeChainAnswer(method, params);
+        const answer = await w.fakeChainAnswer(method, params);
+        if (/send|sign/i.test(method) && !answer) throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+        return answer;
       },
     };
     const announce = () => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", {
@@ -62,14 +68,14 @@ export async function installFakeWallet(page: Page): Promise<() => Promise<Walle
 }
 
 /** Blocks everything outside the browser and answers the site's own API with fixed values. */
-export async function isolate(page: Page, answers: Record<string, unknown> = {}): Promise<void> {
+export async function isolate(page: Page, answers: Record<string, unknown> = {}, chain: FakeChain = chainAnswer): Promise<void> {
   await page.route((url) => url.hostname !== "localhost" && url.protocol.startsWith("http"), (route) => route.abort());
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/rpc") {
       type Call = { id: number; method: string; params?: unknown[] };
       const body = route.request().postDataJSON() as Call | Call[];
-      const answer = (call: Call) => ({ jsonrpc: "2.0", id: call.id, result: chainAnswer(call.method, call.params) });
+      const answer = (call: Call) => ({ jsonrpc: "2.0", id: call.id, result: chain(call.method, call.params) });
       return route.fulfill({ json: Array.isArray(body) ? body.map(answer) : answer(body) });
     }
     if (path in answers) return route.fulfill({ json: answers[path] });

@@ -115,6 +115,10 @@ interface PilotState {
   loadServerTransactions: (wallet?: string) => Promise<void>;
   loadDemoTransactions: () => void;
   refreshBalances: () => void;
+  /** Goes up whenever token balances should be read again. */
+  balanceVersion: number;
+  /** Call when funds may have moved: reads now and again shortly after, as a node can be a block behind. */
+  refreshAfterTransaction: () => void;
   resetChat: () => void;
   markPreviewExecuted: (messageId: string) => void;
   hydrate: () => void;
@@ -122,6 +126,10 @@ interface PilotState {
   clearTransactions: () => void;
   resetInMemoryTransactions: () => void;
 }
+
+const REREAD_AFTER_MS = [1_000, 3_000, 7_000];
+let rereads: ReturnType<typeof setTimeout>[] = [];
+let latestBalanceRead = 0;
 
 /**
  * A bridge leaving Arc finishes with the destination mint hash, which the
@@ -185,6 +193,7 @@ export const usePilotStore = create<PilotState>((set, get) => ({
   walletType: "evm",
   networkMode: IS_ARC_MAINNET ? "mainnet" : "testnet",
   liveBalanceUsdc: null,
+  balanceVersion: 0,
   hydrated: false,
   authenticated: false,
   autoPilotEnabled: false,
@@ -207,10 +216,11 @@ export const usePilotStore = create<PilotState>((set, get) => ({
       persistTxAndSyncVolume(record, wallet);
       return { transactions, activeTxId: record.id };
     });
-    get().refreshBalances();
+    get().refreshAfterTransaction();
   },
 
-  updateTransaction: (id, patch) =>
+  updateTransaction: (id, patch) => {
+    const before = get().transactions.find((t) => t.id === id);
     set((s) => {
       let updatedRecord: TransactionRecord | undefined;
       const transactions = s.transactions.map((t) => {
@@ -225,7 +235,15 @@ export const usePilotStore = create<PilotState>((set, get) => ({
         persistTxAndSyncVolume(updatedRecord, s.walletAddress);
       }
       return { transactions };
-    }),
+    });
+    const after = get().transactions.find((t) => t.id === id);
+    if (
+      before && after &&
+      (before.status !== after.status || before.txHash !== after.txHash || before.bridgeState?.state !== after.bridgeState?.state)
+    ) {
+      get().refreshAfterTransaction();
+    }
+  },
 
   setActiveTx: (id) => set({ activeTxId: id }),
   setThinking: (v, operation) =>
@@ -311,6 +329,15 @@ export const usePilotStore = create<PilotState>((set, get) => ({
       return { transactions: merged };
     });
   },
+  refreshAfterTransaction: () => {
+    const read = () => {
+      set((s) => ({ balanceVersion: s.balanceVersion + 1 }));
+      get().refreshBalances();
+    };
+    rereads.forEach(clearTimeout);
+    rereads = REREAD_AFTER_MS.map((ms) => setTimeout(read, ms));
+    read();
+  },
   refreshBalances: () => {
     const addr = get().walletAddress;
     const live = get().liveBalanceUsdc;
@@ -329,12 +356,13 @@ export const usePilotStore = create<PilotState>((set, get) => ({
       set({ balances: { totalUsd: amount, balances: [{ chain: activeChain, chainLabel: meta.name, token: "USDC", amount, usdValue: amount, color: "#22d3ee" }], updatedAt: new Date().toISOString() } });
       if (addr) {
         const cIdQuery = `&chainId=${effectiveChainId}`;
+        const thisRead = ++latestBalanceRead;
         void fetch(`/api/balances?address=${encodeURIComponent(addr)}${cIdQuery}`, { cache: "no-store" })
           .then((r) => r.json())
           .then((data) => {
-            const row = data?.balances?.[0];
-            const amt = Number(row?.amount ?? data?.totalUsd ?? 0);
-            if (!Number.isFinite(amt)) return;
+            // A failed read has no row: keep the last known amount instead of showing 0.
+            const amt = Number(data?.balances?.[0]?.amount ?? NaN);
+            if (!Number.isFinite(amt) || thisRead !== latestBalanceRead || get().walletAddress !== addr) return;
             set({ liveBalanceUsdc: String(amt), balances: { totalUsd: amt, balances: [{ chain: activeChain, chainLabel: meta.name, token: "USDC", amount: amt, usdValue: amt, color: "#22d3ee" }], updatedAt: new Date().toISOString() } });
           })
           .catch(() => {});

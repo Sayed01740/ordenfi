@@ -8,7 +8,6 @@
 import {
   createPublicClient,
   encodeFunctionData,
-  formatUnits,
   http,
   maxUint256,
   type Address,
@@ -91,20 +90,6 @@ export async function readErc20BalanceRaw(
     functionName: "balanceOf",
     args: [owner],
   })) as bigint;
-}
-
-export async function readErc20Balance(
-  token: Address,
-  owner: Address,
-  decimals: number,
-  isMainnet?: boolean,
-): Promise<string> {
-  try {
-    const raw = await readErc20BalanceRaw(token, owner, isMainnet);
-    return formatUnits(raw, decimals);
-  } catch {
-    return "0";
-  }
 }
 
 export async function readAllowance(

@@ -8,6 +8,7 @@ import {
 const ACCOUNT = "0x1111111111111111111111111111111111111111";
 const USDC = "0x3600000000000000000000000000000000000000";
 const EURC = "0xbEf5f6d51CB62b58e6A8f77868681825C6fe21c1";
+const OTHER_TOKEN = "0x3333333333333333333333333333333333333333";
 const NOW = 1_800_000_000;
 const AMOUNT_IN = 1_000_000n;
 const MIN_OUT = 880_000n;
@@ -18,9 +19,9 @@ function buildTransaction(planner: RoutePlanner, options: { deadline?: bigint; v
   const data = CommandParser.INTERFACE.encodeFunctionData("execute(bytes,bytes[],uint256)", [planner.commands, planner.inputs, options.deadline ?? BigInt(NOW + 600)]);
   return { chainId: options.chainId ?? ARC_MAINNET_CHAIN_ID, from: options.from ?? ACCOUNT, to: options.to ?? ARC_UNIVERSAL_ROUTER_2_1_2, data, value: options.value ?? "0", gasLimit: options.gasLimit ?? "250000", maxFeePerGas: "1000000000" };
 }
-function makeV3Planner(options: { recipient?: string; amountIn?: bigint; amountOutMin?: bigint; payerIsUser?: boolean } = {}): RoutePlanner {
+function makeV3Planner(options: { recipient?: string; amountIn?: bigint; amountOutMin?: bigint; payerIsUser?: boolean; path?: string; hopPrices?: bigint[] } = {}): RoutePlanner {
   const planner = new RoutePlanner();
-  planner.addCommand(CommandType.V3_SWAP_EXACT_IN, [options.recipient ?? ACCOUNT, options.amountIn ?? AMOUNT_IN, options.amountOutMin ?? MIN_OUT, USDC + "0001f4" + EURC.slice(2), options.payerIsUser ?? true, [0n]], false, UniversalRouterVersion.V2_1_2);
+  planner.addCommand(CommandType.V3_SWAP_EXACT_IN, [options.recipient ?? ACCOUNT, options.amountIn ?? AMOUNT_IN, options.amountOutMin ?? MIN_OUT, options.path ?? USDC + "0001f4" + EURC.slice(2), options.payerIsUser ?? true, options.hopPrices ?? [0n]], false, UniversalRouterVersion.V2_1_2);
   return planner;
 }
 
@@ -64,18 +65,23 @@ describe("Arc Mainnet Universal Router 2.1.2 transaction validation", () => {
   it("rejects minimum output below quote", () => {
     expect(() => validateArcMainnetSwapTransaction(buildTransaction(makeV3Planner({ amountOutMin: MIN_OUT - 1n })), expected)).toThrow(/minimum output is outside/);
   });
-  it("rejects tokens outside the Arc Mainnet allowlist", () => {
-    expect(() => validateArcMainnetSwapTransaction(buildTransaction(makeV3Planner()), {
-      ...expected,
-      tokenOut: "0x3333333333333333333333333333333333333333",
-    })).toThrow(/token pair is not in the Arc Mainnet allowlist/);
+  // Any Arc token can be swapped, so the route has to start and end with the quoted pair.
+  it.each([
+    ["output", { tokenOut: OTHER_TOKEN }],
+    ["input", { tokenIn: OTHER_TOKEN }],
+  ] as const)("rejects a route whose %s token is not the quoted one", (_label, quoted) => {
+    expect(() => validateArcMainnetSwapTransaction(buildTransaction(makeV3Planner()), { ...expected, ...quoted })).toThrow(/token path does not match quote pair/);
   });
-  it("rejects unsupported intermediate route tokens", () => {
-    const planner = new RoutePlanner();
-    const middle = "0x3333333333333333333333333333333333333333";
-    const path = USDC + "0001f4" + middle.slice(2) + "0001f4" + EURC.slice(2);
-    planner.addCommand(CommandType.V3_SWAP_EXACT_IN, [ACCOUNT, AMOUNT_IN, MIN_OUT, path, true, [0n, 0n]], false, UniversalRouterVersion.V2_1_2);
-    expect(() => validateArcMainnetSwapTransaction(buildTransaction(planner), expected)).toThrow(/intermediate token outside the Arc Mainnet allowlist/);
+  it("accepts a pair outside USDC, EURC and cirBTC when the route matches the quote", () => {
+    const planner = makeV3Planner({ path: USDC + "0001f4" + OTHER_TOKEN.slice(2) });
+    const result = validateArcMainnetSwapTransaction(buildTransaction(planner), { ...expected, tokenOut: OTHER_TOKEN });
+    expect(result.minimumAmountOut).toBe(MIN_OUT);
+  });
+  it("accepts a route through another token but still enforces the quoted minimum output", () => {
+    const path = USDC + "0001f4" + OTHER_TOKEN.slice(2) + "0001f4" + EURC.slice(2);
+    const build = (amountOutMin: bigint) => buildTransaction(makeV3Planner({ path, hopPrices: [0n, 0n], amountOutMin }));
+    expect(validateArcMainnetSwapTransaction(build(MIN_OUT), expected).commandNames).toEqual(["V3_SWAP_EXACT_IN"]);
+    expect(() => validateArcMainnetSwapTransaction(build(MIN_OUT - 1n), expected)).toThrow(/minimum output is outside/);
   });
   it("rejects minimum output greater than the quote output", () => {
     expect(() => validateArcMainnetSwapTransaction(buildTransaction(makeV3Planner({ amountOutMin: 900_001n })), expected)).toThrow(/outside the user-confirmed quote bounds/);

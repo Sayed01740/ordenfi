@@ -54,8 +54,15 @@ describe("Arc Mainnet exact Permit2 approval builder", () => {
     expect(() => buildExactPermit2Approval(ACCOUNT, USDC, amount)).toThrow(/positive uint160/);
   });
 
-  it("rejects tokens outside the Arc Mainnet allowlist", () => {
-    expect(() => buildExactPermit2Approval(ACCOUNT, "0x2222222222222222222222222222222222222222", 1n)).toThrow(/allowlist/);
+  it("approves only Permit2, for the exact amount, on any other Arc token", () => {
+    const token = "0x2222222222222222222222222222222222222222";
+    const tx = buildExactPermit2Approval(ACCOUNT, token, 7n);
+    expect(tx.to).toBe(token);
+    expect(tx.data).toBe(encodeFunctionData({ abi: APPROVE_ABI, functionName: "approve", args: [ARC_PERMIT2_CONTRACT, 7n] }));
+  });
+
+  it("rejects an invalid token address", () => {
+    expect(() => buildExactPermit2Approval(ACCOUNT, "0x2222", 1n)).toThrow(/token address/);
   });
 
   it("rejects an invalid wallet address", () => {

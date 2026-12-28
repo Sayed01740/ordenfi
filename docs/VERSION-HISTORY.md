@@ -26,7 +26,7 @@
 **Contract:** [`0xa207bb7c8550311a5d255eb6f78207935f2e7523`](https://explorer.arc.io/address/0xa207bb7c8550311a5d255eb6f78207935f2e7523)
 
 ### What Shipped
-- **Unified Multi-Engine Routing:** Uniswap V3/V4 (`unitflow-v3` with fallback to all Arc DEX pools and Universal Router), KyberSwap, and LI.FI all execute through `OrdenFiRouterV3`.
+- **Unified Multi-Engine Routing:** Uniswap V3/V4 (`uniswap-v3,uniswap-v4` with fallback to all Arc DEX pools and Universal Router), KyberSwap, and LI.FI all execute through `OrdenFiRouterV3`.
 - **Gasless EIP-2612 `permit()`:** Eliminates separate on-chain `approve` transactions and gas fees when swapping `USDC` or `EURC` on EOA wallets.
 - **KyberSwap Official Partner API:** Upgraded to `https://api.kyberswap.com/swap/arc/api/v1` using server-side `x-api-key` (dropped `x-client-id` per KyberSwap team standard); full quote + build verified live.
 - **Real-Time Analytics Accuracy:** Added `SwapExecutedV2.grossOut` decoding across RPC, Explorer, and write-through ingestion so non-USDC-input swaps (e.g. `EURC → USDC`) count accurately in USD volume; disabled stale CDN caching (`private, no-cache, no-store, max-age=0`).

@@ -13,9 +13,11 @@ import {
   fetchLifiQuote,
   fetchLifiTokensForChains,
   runLifiBridgeOrSwapFlow,
+  type LifiQuoteResponse,
   type LifiTokenOption,
 } from "@/blockchain/lifi-service";
 import { PENDING_FINALITY_MESSAGE, UnconfirmedSubmissionError, confirmArcTransaction, sendFundsTransaction } from "@/lib/dapp/arc-confirmation";
+import { HIGH_LOSS_PCT, priceImpact, rankByNetOutput, savingsPct, UNISWAP_SOURCES } from "@/components/panels/swap-ranking";
 import { fetchKyberQuote, runKyberSwapFlow } from "@/blockchain/kyberswap-service";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -187,6 +189,11 @@ function SlippagePicker({
   );
 }
 
+const lifiGasUsd = (quote: LifiQuoteResponse) => {
+  const total = (quote.estimate?.gasCosts ?? []).reduce((sum, cost) => sum + Number(cost.amountUSD || 0), 0);
+  return total > 0 ? String(total) : null;
+};
+
 export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
   initialPlan?: AssistantSwapPlan;
   onDraftSubmitted?: () => void;
@@ -332,6 +339,10 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
   useEffect(() => () => setActiveSwapDraft(null), [setActiveSwapDraft]);
   const [slippage, setSlippage] = useState("1");
   const [quote, setQuote] = useState<SwapQuote | null>(null);
+  /** The exact quote whose loss the user accepted. A new quote asks again. */
+  const [lossAcceptedFor, setLossAcceptedFor] = useState<SwapQuote | null>(null);
+  const highLoss = typeof quote?.priceImpactPct === "number" && quote.priceImpactPct >= HIGH_LOSS_PCT ? quote.priceImpactPct : null;
+  const lossBlocked = highLoss !== null && lossAcceptedFor !== quote;
   const [expiredQuote, setExpiredQuote] = useState<SwapQuote | null>(null);
   const [prepared, setPrepared] = useState<PreparedMainnetTransaction | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApprovalTransaction | null>(null);
@@ -613,6 +624,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
     setPrepared(null);
     setPendingApproval(null);
     setQuote(null);
+    const usdcAmount = tokenIn === "USDC" ? amount : undefined;
     try {
       if (swapEngine === "auto") {
         setNeedsTokenApproval(false);
@@ -641,7 +653,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
               tokenInAddress: inTok.address,
               tokenOutAddress: outTok.address,
               amountInBaseUnits: amountInUnits,
-              includedSources: "unitflow-v3",
+              includedSources: UNISWAP_SOURCES,
             }),
             fetchKyberQuote({
               tokenInAddress: inTok.address,
@@ -653,26 +665,25 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
           type Candidate = {
             engine: "lifi" | "native" | "kyberswap";
             outNum: number;
-            outUsd: number;
-            score: number;
+            inUsd: unknown;
+            outUsd: unknown;
+            gasUsd: string | null;
             quote: SwapQuote;
           };
           const candidates: Candidate[] = [];
-          const isStableOut = /^(USDC|EURC|USDT|USDE|DAI|PYUSD)$/i.test(tokenOut);
 
           if (lifiRes.status === "fulfilled" && lifiRes.value.estimate?.toAmount) {
             const lq = lifiRes.value;
             const outDec = outMeta?.decimals ?? lq.action?.toToken?.decimals ?? 6;
             const outStr = formatUnits(BigInt(lq.estimate!.toAmount!), outDec);
             const outNum = Number(outStr);
-            const outUsd = Number((lq.estimate as { toAmountUSD?: string } | undefined)?.toAmountUSD || 0);
-            const gasUsd = Number(lq.estimate?.gasCosts?.[0]?.amountUSD || 0.02);
             if (Number.isFinite(outNum) && outNum > 0) {
               candidates.push({
                 engine: "lifi",
                 outNum,
-                outUsd: Number.isFinite(outUsd) ? outUsd : 0,
-                score: isStableOut && Number.isFinite(gasUsd) ? outNum - gasUsd : outNum,
+                inUsd: lq.estimate?.fromAmountUSD,
+                outUsd: lq.estimate?.toAmountUSD,
+                gasUsd: lifiGasUsd(lq),
                 quote: {
                   amountOut: outStr,
                   minimumAmountOut: lq.estimate?.toAmountMin ? formatUnits(BigInt(lq.estimate.toAmountMin), outDec) : undefined,
@@ -690,18 +701,17 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
             const minOut = (rawOut * BigInt(10_000 - slippageBps)) / 10_000n;
             const outStr = formatUnits(rawOut, outTok.decimals);
             const outNum = Number(outStr);
-            const outUsd = Number(uq.routeSummary.amountOutUsd || 0);
-            const gasUsd = Number(uq.routeSummary.gasUsd || 0.02);
             if (Number.isFinite(outNum) && outNum > 0) {
               candidates.push({
                 engine: "native",
                 outNum,
-                outUsd: Number.isFinite(outUsd) ? outUsd : 0,
-                score: isStableOut && Number.isFinite(gasUsd) ? outNum - gasUsd : outNum,
+                inUsd: uq.routeSummary.amountInUsd,
+                outUsd: uq.routeSummary.amountOutUsd,
+                gasUsd: uq.routeSummary.gasUsd || null,
                 quote: {
                   amountOut: outStr,
                   minimumAmountOut: formatUnits(minOut, outTok.decimals),
-                  route: "Auto → Uniswap V3 (OrdenFiRouterV3)",
+                  route: "Auto → Uniswap (OrdenFiRouterV3)",
                   network: "mainnet",
                   estimatedGasUsd: uq.routeSummary.gasUsd || null,
                   resolvedEngine: "native",
@@ -716,15 +726,14 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
             const minOut = (rawOut * BigInt(10_000 - slippageBps)) / 10_000n;
             const outStr = formatUnits(rawOut, outTok.decimals);
             const outNum = Number(outStr);
-            const outUsd = Number(kq.routeSummary.amountOutUsd || 0);
-            const gasUsd = Number(kq.routeSummary.gasUsd || 0.02);
             const dexName = kq.routeSummary.route?.[0]?.[0]?.exchange || "Aggregator";
             if (Number.isFinite(outNum) && outNum > 0) {
               candidates.push({
                 engine: "kyberswap",
                 outNum,
-                outUsd: Number.isFinite(outUsd) ? outUsd : 0,
-                score: isStableOut && Number.isFinite(gasUsd) ? outNum - gasUsd : outNum,
+                inUsd: kq.routeSummary.amountInUsd,
+                outUsd: kq.routeSummary.amountOutUsd,
+                gasUsd: kq.routeSummary.gasUsd || null,
                 quote: {
                   amountOut: outStr,
                   minimumAmountOut: formatUnits(minOut, outTok.decimals),
@@ -738,33 +747,21 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
           }
 
           if (candidates.length > 0) {
-            candidates.sort((a, b) => b.score - a.score);
-            const best = candidates[0];
-            const runnerUp = candidates[1];
-            const savingsPct = runnerUp && runnerUp.outNum > 0 ? ((best.outNum - runnerUp.outNum) / runnerUp.outNum) * 100 : 0;
-            const inNum = Number(amount);
-            const isUsdIn = /^(USDC|USDT|USDE|DAI|PYUSD)$/i.test(tokenIn);
-            const isUsdOut = /^(USDC|USDT|USDE|DAI|PYUSD)$/i.test(tokenOut);
-            let impactPct: number | null = null;
-            if (isUsdIn && Number.isFinite(inNum) && inNum > 0) {
-              if (best.outUsd > 0 && best.outUsd < inNum) {
-                impactPct = ((inNum - best.outUsd) / inNum) * 100;
-              } else if (isUsdOut && best.outNum < inNum) {
-                impactPct = ((inNum - best.outNum) / inNum) * 100;
-              }
-            }
-            const comparedQuotes = candidates.map((c, idx) => ({
+            const ranked = rankByNetOutput(candidates, tokenOut);
+            const best = ranked[0];
+            const savings = savingsPct(ranked);
+            const comparedQuotes = ranked.map((c, idx) => ({
               engine: c.engine,
-              label: c.engine === "native" ? "Uniswap V3" : c.engine === "kyberswap" ? "KyberSwap" : "LI.FI",
-              amountOut: c.quote.amountOut || "0",
-              gasUsd: c.quote.estimatedGasUsd ?? null,
+              label: c.engine === "native" ? "Uniswap" : c.engine === "kyberswap" ? "KyberSwap" : "LI.FI",
+              amountOut: c.netOut.toFixed(8),
+              gasUsd: c.gasUsd,
               isBest: idx === 0,
             }));
             setQuote({
               ...best.quote,
-              bestRateBadge: savingsPct >= 0.01 ? `Best rate · Save +${savingsPct.toFixed(2)}%` : "Best rate",
+              bestRateBadge: savings >= 0.01 ? `Best rate · Save +${savings.toFixed(2)}%` : "Best rate",
               comparedQuotes,
-              priceImpactPct: impactPct,
+              priceImpactPct: priceImpact(best.inUsd ?? usdcAmount, best.outUsd),
             });
             return;
           }
@@ -816,10 +813,10 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
             bestTestnet.sort((a, b) => b.outNum - a.outNum);
             const best = bestTestnet[0];
             const runnerUp = bestTestnet[1];
-            const savingsPct = runnerUp && runnerUp.outNum > 0 ? ((best.outNum - runnerUp.outNum) / runnerUp.outNum) * 100 : 0;
+            const gain = runnerUp && runnerUp.outNum > 0 ? ((best.outNum - runnerUp.outNum) / runnerUp.outNum) * 100 : 0;
             setQuote({
               ...best.quote,
-              bestRateBadge: savingsPct >= 0.01 ? `Best rate · Save +${savingsPct.toFixed(2)}%` : "Best rate",
+              bestRateBadge: gain >= 0.01 ? `Best rate · Save +${gain.toFixed(2)}%` : "Best rate",
             });
             return;
           }
@@ -856,6 +853,8 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
           minimumAmountOut: minStr,
           route: `LI.FI (${lq.toolDetails?.name || lq.tool || "Aggregator"})`,
           network: meta.isMainnet ? "mainnet" : "testnet",
+          estimatedGasUsd: lifiGasUsd(lq),
+          priceImpactPct: meta.isMainnet ? priceImpact(lq.estimate?.fromAmountUSD ?? usdcAmount, lq.estimate?.toAmountUSD) : undefined,
         });
         return;
       }
@@ -878,6 +877,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
           route: `KyberSwap (${dexName})`,
           network: "mainnet",
           estimatedGasUsd: kq.routeSummary.gasUsd || null,
+          priceImpactPct: priceImpact(kq.routeSummary.amountInUsd ?? usdcAmount, kq.routeSummary.amountOutUsd),
         });
         return;
       }
@@ -886,14 +886,16 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
         const outTok = resolveBalanceToken(tokenOut) || getToken(tokenOut, true);
         const amountInUnits = parseUnits(amount.trim(), inTok.decimals).toString();
         let routerV3Quote: Awaited<ReturnType<typeof fetchKyberQuote>> | null = null;
+        let onUniswap = true;
         try {
           routerV3Quote = await fetchKyberQuote({
             tokenInAddress: inTok.address,
             tokenOutAddress: outTok.address,
             amountInBaseUnits: amountInUnits,
-            includedSources: "unitflow-v3",
+            includedSources: UNISWAP_SOURCES,
           });
         } catch {
+          onUniswap = false;
           try {
             routerV3Quote = await fetchKyberQuote({
               tokenInAddress: inTok.address,
@@ -911,9 +913,10 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
           setQuote({
             amountOut: formatUnits(rawOut, outTok.decimals),
             minimumAmountOut: formatUnits(minOut, outTok.decimals),
-            route: "Uniswap V3 (OrdenFiRouterV3)",
+            route: onUniswap ? "Uniswap (OrdenFiRouterV3)" : "KyberSwap (no Uniswap pool for this pair)",
             network: "mainnet",
             estimatedGasUsd: routerV3Quote.routeSummary.gasUsd || null,
+            priceImpactPct: priceImpact(routerV3Quote.routeSummary.amountInUsd ?? usdcAmount, routerV3Quote.routeSummary.amountOutUsd),
           });
           return;
         }
@@ -1416,6 +1419,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
       return;
     }
     if (!canUseQuote()) return;
+    if (lossBlocked) return;
     if (!walletAddress) {
       setError("Connect your wallet before swapping.");
       return;
@@ -1521,8 +1525,8 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
             slippageBps,
             minReviewedAmountOut: quote?.minimumAmountOut,
             expectedWalletAddress: walletAddress,
-            includedSources: "unitflow-v3",
-            routeLabel: "Uniswap V3",
+            includedSources: UNISWAP_SOURCES,
+            routeLabel: "Uniswap",
             onStatus: (m) => setNotice(m),
           });
           addTransaction(tx);
@@ -1533,7 +1537,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
           setActiveTx(tx.id);
           setAmount("");
           setQuote(null);
-          setNotice(tx.message || "Uniswap V3 trade confirmed via OrdenFiRouterV3!");
+          setNotice(tx.message || "Uniswap trade confirmed via OrdenFiRouterV3!");
           void inBal.refresh();
           void outBal.refresh();
           return;
@@ -1655,7 +1659,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                 swapEngine === "native" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
               }`}
             >
-              {meta.isMainnet ? "Uniswap V3" : "ApexiSwap"}
+              {meta.isMainnet ? "Uniswap" : "ApexiSwap"}
             </button>
             {meta.isMainnet && (
               <button
@@ -1862,7 +1866,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
             <Button
               type="button"
               size="lg"
-              disabled={swapBusy || !!prepared}
+              disabled={swapBusy || !!prepared || lossBlocked}
               onClick={() => void swap()}
               className="min-h-12 px-8 rounded-2xl bg-accent text-accent-foreground font-bold hover:bg-accent/90 transition-all text-sm gap-2 shadow-lg"
             >
@@ -1908,6 +1912,21 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
         </div>
       </div>
 
+      {quote && !quoteExpired && highLoss !== null && (
+        <div role="alert" className="space-y-2 rounded-xl border border-red-400/40 bg-red-400/10 px-3 py-2.5 text-sm leading-relaxed text-red-100">
+          <p>
+            <strong>You would lose about {highLoss.toFixed(1)}%.</strong> What you receive is worth that much less than what you pay.
+            {swapEngine === "auto" ? " Try a smaller amount." : " Try Auto (Best) or a smaller amount."}
+          </p>
+          <label className="flex min-h-10 cursor-pointer items-center gap-2">
+            <input type="checkbox" className="size-4 accent-red-400" disabled={swapBusy} checked={!lossBlocked} onChange={(e) => setLossAcceptedFor(e.target.checked ? quote : null)} />
+            I understand and want to swap anyway
+          </label>
+        </div>
+      )}
+      {quote && !quoteExpired && quote.priceImpactPct === null && (
+        <p role="note" className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5 text-xs leading-relaxed text-amber-200">The market price of this token is unknown, so a bad rate cannot be detected. Check the rate yourself.</p>
+      )}
       {tokenWarnings.map((warning) => (
         <div key={warning} role="note" className="break-words rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5 text-xs leading-relaxed text-amber-200">{warning}</div>
       ))}

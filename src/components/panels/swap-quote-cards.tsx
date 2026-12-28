@@ -87,7 +87,7 @@ export function SwapQuoteSummaryCard({
             onClick={() => setCompareOpen((v) => !v)}
             className="flex w-full items-center justify-between text-left text-[11px] font-medium text-slate-300 hover:text-white"
           >
-            <span>Compare {quote.comparedQuotes.length} routes (Net output)</span>
+            <span>Compare {quote.comparedQuotes.length} routes (after gas)</span>
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${compareOpen ? "rotate-180" : ""}`} />
           </button>
           {compareOpen && (
@@ -174,7 +174,7 @@ export function SwapQuoteSummaryCard({
         </p>
       )}
       {isMainnet && quote.estimatedGasUsd && (
-        <p className="text-xs text-slate-500">Estimated gas: ${quote.estimatedGasUsd}</p>
+        <p className="text-xs text-slate-500">Estimated gas: ${Number(quote.estimatedGasUsd).toFixed(4)}</p>
       )}
     </div>
   );

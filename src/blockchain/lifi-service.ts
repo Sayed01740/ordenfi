@@ -126,6 +126,8 @@ export interface LifiQuoteResponse {
     fromAmount?: string;
     toAmount?: string;
     toAmountMin?: string;
+    fromAmountUSD?: string;
+    toAmountUSD?: string;
     approvalAddress?: Address;
     executionDuration?: number;
     feeCosts?: Array<{ amountUSD?: string; name?: string }>;

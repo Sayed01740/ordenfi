@@ -42,6 +42,7 @@ const ERC20_APPROVE_ABI = [
 export interface KyberRouteResponse {
   routeSummary: Record<string, unknown> & {
     amountIn?: string;
+    amountInUsd?: string;
     amountOut?: string;
     amountOutUsd?: string;
     gasUsd?: string;

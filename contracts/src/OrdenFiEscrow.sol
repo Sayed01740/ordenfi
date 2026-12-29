@@ -16,10 +16,12 @@ interface IERC20Minimal {
 
 contract OrdenFiEscrow {
     string public constant NAME = "OrdenFiEscrow";
-    string public constant VERSION = "1.1.0";
+    string public constant VERSION = "1.2.0";
     uint256 public constant MAX_FEE_BPS = 500; // 5.00% max fee
 
     address public arbitrator;
+    /// @notice Proposed arbitrator. Has no power until it calls acceptArbitrator().
+    address public pendingArbitrator;
     uint256 public feeBps;
     address public feeRecipient;
 
@@ -46,6 +48,8 @@ contract OrdenFiEscrow {
 
     uint256 private _taskIdCounter;
     mapping(uint256 => Task) public tasks;
+    /// @notice Fee fixed when the task was created, so a later fee change cannot touch it.
+    mapping(uint256 => uint256) public taskFeeBps;
     mapping(address => uint256[]) private _clientTasks;
     mapping(address => uint256[]) private _agentTasks;
 
@@ -75,6 +79,8 @@ contract OrdenFiEscrow {
     event TaskRefunded(uint256 indexed taskId, address indexed client, uint256 amount);
     event FeeRecipientUpdated(address indexed newFeeRecipient);
     event FeeBpsUpdated(uint256 newFeeBps);
+    event ArbitratorTransferStarted(address indexed currentArbitrator, address indexed pendingArbitrator);
+    event ArbitratorUpdated(address indexed previousArbitrator, address indexed newArbitrator);
 
     modifier onlyArbitrator() {
         require(msg.sender == arbitrator, "ONLY_ARBITRATOR");
@@ -97,6 +103,21 @@ contract OrdenFiEscrow {
         feeRecipient = feeRecipient_;
     }
 
+    /// @notice Propose a new arbitrator. Pass address(0) to cancel a pending proposal.
+    /// @dev Two steps, so a mistyped address cannot take or lose control of disputes.
+    function transferArbitrator(address newArbitrator) external onlyArbitrator {
+        pendingArbitrator = newArbitrator;
+        emit ArbitratorTransferStarted(arbitrator, newArbitrator);
+    }
+
+    /// @notice Become the arbitrator. Only callable by the proposed address.
+    function acceptArbitrator() external {
+        require(msg.sender == pendingArbitrator, "ONLY_PENDING_ARBITRATOR");
+        emit ArbitratorUpdated(arbitrator, msg.sender);
+        arbitrator = msg.sender;
+        pendingArbitrator = address(0);
+    }
+
     /// @notice Update fee recipient. Only callable by arbitrator (owner).
     function setFeeRecipient(address newFeeRecipient) external onlyArbitrator {
         require(newFeeRecipient != address(0), "INVALID_FEE_RECIPIENT");
@@ -104,7 +125,7 @@ contract OrdenFiEscrow {
         emit FeeRecipientUpdated(newFeeRecipient);
     }
 
-    /// @notice Update protocol fee. Only callable by arbitrator (owner).
+    /// @notice Update protocol fee for new tasks. Only callable by arbitrator (owner).
     function setFeeBps(uint256 newFeeBps) external onlyArbitrator {
         require(newFeeBps <= MAX_FEE_BPS, "FEE_TOO_HIGH");
         feeBps = newFeeBps;
@@ -143,6 +164,7 @@ contract OrdenFiEscrow {
             proofUri: ""
         });
 
+        taskFeeBps[taskId] = feeBps;
         _clientTasks[msg.sender].push(taskId);
         _agentTasks[agent].push(taskId);
 
@@ -184,6 +206,7 @@ contract OrdenFiEscrow {
             proofUri: ""
         });
 
+        taskFeeBps[taskId] = feeBps;
         _clientTasks[msg.sender].push(taskId);
         _agentTasks[agent].push(taskId);
 
@@ -286,7 +309,7 @@ contract OrdenFiEscrow {
     // --- Internal Payment Settlement with Protocol Fee ---
     function _settlePayment(Task storage task) internal {
         uint256 total = task.amount;
-        uint256 fee = (total * feeBps) / 10000;
+        uint256 fee = (total * taskFeeBps[task.id]) / 10000;
         uint256 net = total - fee;
         address agent = task.agent;
         address token = task.token;
@@ -360,8 +383,6 @@ contract OrdenFiEscrow {
         }
         return size > 0;
     }
-
-    receive() external payable {}
 }
 
 

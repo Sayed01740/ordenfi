@@ -34,7 +34,7 @@ interface IERC20 {
 
 contract OrdenFiDisperse {
     string public constant NAME = "OrdenFiDisperse";
-    string public constant VERSION = "1.0.0";
+    string public constant VERSION = "1.1.0";
     uint256 public constant MAX_BATCH_SIZE = 200;
 
     // --- Reentrancy guard (cheap, 1/2 pattern) ---
@@ -230,8 +230,6 @@ contract OrdenFiDisperse {
         }
         return size > 0;
     }
-
-    receive() external payable {}
 }
 
 

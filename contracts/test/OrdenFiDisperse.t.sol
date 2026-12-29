@@ -285,6 +285,39 @@ contract OrdenFiDisperseTest is Test {
         assertEq(address(disperse).balance, 0);
     }
 
+    /// Regression: a wrapped sum must never create credits that were not paid for.
+    function test_disperseNative_cannotTakeOthersCredits() public {
+        address[] memory one = new address[](1);
+        one[0] = r1;
+        uint256[] memory oneValue = new uint256[](1);
+        oneValue[0] = 5 ether;
+        vm.deal(sender, 5 ether);
+        vm.prank(sender);
+        disperse.disperseNative{value: 5 ether}(one, oneValue);
+
+        address[] memory to = new address[](2);
+        to[0] = r2;
+        to[1] = r3;
+        uint256[] memory v = new uint256[](2);
+        v[0] = 5 ether;
+        v[1] = type(uint256).max - 5 ether + 1; // the sum wraps to zero
+        vm.prank(r2);
+        vm.expectRevert();
+        disperse.disperseNative(to, v);
+
+        assertEq(disperse.nativeCredits(r2), 0);
+        vm.prank(r1);
+        disperse.withdraw();
+        assertEq(r1.balance, 5 ether);
+    }
+
+    function test_rejectsPlainNativeTransfer() public {
+        vm.deal(sender, 1 ether);
+        vm.prank(sender);
+        (bool ok, ) = address(disperse).call{value: 1 ether}("");
+        assertFalse(ok);
+    }
+
     function test_disperseNative_revertsOnOverflow() public {
         address[] memory to = new address[](2);
         to[0] = r1;

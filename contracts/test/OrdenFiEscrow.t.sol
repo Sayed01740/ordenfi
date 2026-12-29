@@ -160,6 +160,89 @@ contract OrdenFiEscrowTest is Test {
         escrow.setFeeBps(200);
     }
 
+    function test_transferArbitrator_needsAcceptance() public {
+        address next = address(0x7777);
+
+        vm.prank(client);
+        vm.expectRevert("ONLY_ARBITRATOR");
+        escrow.transferArbitrator(client);
+
+        vm.prank(arbitrator);
+        escrow.transferArbitrator(next);
+        assertEq(escrow.arbitrator(), arbitrator); // nothing changes until accepted
+
+        vm.prank(client);
+        vm.expectRevert("ONLY_PENDING_ARBITRATOR");
+        escrow.acceptArbitrator();
+
+        vm.prank(next);
+        escrow.acceptArbitrator();
+        assertEq(escrow.arbitrator(), next);
+        assertEq(escrow.pendingArbitrator(), address(0));
+
+        vm.prank(arbitrator);
+        vm.expectRevert("ONLY_ARBITRATOR");
+        escrow.setFeeBps(100);
+    }
+
+    function test_transferArbitrator_canBeCancelled() public {
+        address next = address(0x7777);
+        vm.startPrank(arbitrator);
+        escrow.transferArbitrator(next);
+        escrow.transferArbitrator(address(0));
+        vm.stopPrank();
+
+        vm.prank(next);
+        vm.expectRevert("ONLY_PENDING_ARBITRATOR");
+        escrow.acceptArbitrator();
+    }
+
+    function test_newArbitrator_resolvesOldDispute() public {
+        vm.startPrank(client);
+        uint256 taskId = escrow.createTaskNative{value: 10 ether}(agent, 3600, "details");
+        escrow.disputeTask(taskId, "reason");
+        vm.stopPrank();
+
+        address next = address(0x7777);
+        vm.prank(arbitrator);
+        escrow.transferArbitrator(next);
+        vm.prank(next);
+        escrow.acceptArbitrator();
+
+        vm.prank(next);
+        escrow.resolveDispute(taskId, false);
+        assertEq(client.balance, 100 ether);
+        assertEq(address(escrow).balance, 0);
+    }
+
+    function test_feeChange_doesNotTouchExistingTasks() public {
+        vm.startPrank(client);
+        uint256 nativeId = escrow.createTaskNative{value: 10 ether}(agent, 3600, "native");
+        token.approve(address(escrow), 100 ether);
+        uint256 tokenId = escrow.createTask(agent, address(token), 10 ether, 3600, "token");
+        vm.stopPrank();
+
+        vm.prank(arbitrator);
+        escrow.setFeeBps(500);
+
+        vm.startPrank(client);
+        uint256 laterId = escrow.createTaskNative{value: 10 ether}(address(0x2223), 3600, "later");
+        escrow.releasePayment(nativeId);
+        escrow.releasePayment(tokenId);
+        escrow.releasePayment(laterId);
+        vm.stopPrank();
+
+        assertEq(agent.balance, 9.95 ether); // 0.5%, as agreed
+        assertEq(token.balanceOf(agent), 9.95 ether);
+        assertEq(address(0x2223).balance, 9.5 ether); // 5% for the new task
+    }
+
+    function test_rejectsPlainNativeTransfer() public {
+        vm.prank(client);
+        (bool ok, ) = address(escrow).call{value: 1 ether}("");
+        assertFalse(ok);
+    }
+
     function test_SettlePayment_feeFailureDecoupled() public {
         // Set fee recipient to a contract that rejects native payments or token
         // Even if feeRecipient rejects, agent still receives full payment!

@@ -83,3 +83,24 @@ test("bridge: the balance changes as soon as the funds leave Arc", async ({ page
   await page.getByRole("dialog", { name: "Review bridge" }).getByRole("button", { name: "Continue in wallet" }).click();
   await expect(page.getByRole("tabpanel")).toContainText("98 USDC available", await sent());
 });
+
+test("Kona shows the status of her own transactions, not of ones made by hand", async ({ page }) => {
+  await open(page, { usdc: 98.75, eurc: 100 });
+  await page.getByRole("tab", { name: "Send" }).click();
+  const panel = page.getByRole("tabpanel", { name: "Send" });
+  await panel.getByLabel("Amount (USDC)").fill("1.25");
+  await panel.getByLabel("Recipient address").fill(RECIPIENT);
+  await page.getByRole("button", { name: /Review payment/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm" }).click();
+  await expect(panel).toContainText("98.75 USDC available");
+
+  const kona = page.locator("#workspace-assistant");
+  await page.getByRole("button", { name: "Ask Kona" }).click();
+  await expect(kona.getByPlaceholder("Message Kona…")).toBeVisible();
+  await expect(kona.getByText("Transaction status", { exact: true })).toHaveCount(0);
+
+  await kona.getByPlaceholder("Message Kona…").fill(`Send 1 USDC to ${RECIPIENT}`);
+  await kona.getByRole("button", { name: "Send message" }).click();
+  await kona.locator("summary", { hasText: "Transaction status" }).click();
+  await expect(kona.getByRole("region", { name: "Transaction receipt" })).toContainText("1 USDC · Arc Mainnet");
+});

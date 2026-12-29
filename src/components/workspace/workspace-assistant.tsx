@@ -45,18 +45,16 @@ export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, o
   const walletChainId = usePilotStore(state => state.walletChainId);
   const networkMode = usePilotStore(state => state.networkMode);
   const busy = usePilotStore(state => state.isThinking);
-  const activeTx = usePilotStore(state => state.transactions.find(tx => tx.id === state.activeTxId));
-  const recentTx = usePilotStore(state => state.transactions[0]);
-  const tx = activeTx ?? recentTx;
+  const tx = usePilotStore(state => state.transactions.find(item => item.id === state.konaTxId));
   const planConflict = assistantNetworkConflict(planChain, Boolean(walletAddress), walletChainId, networkMode);
   const requestConflict = assistantNetworkConflict(requestChain, Boolean(walletAddress), walletChainId, networkMode);
   const networkConflict = planConflict ?? requestConflict;
   const requiredChain = planConflict ? planChain : requestChain;
-  const status = activeTx ? transactionStatus(activeTx) : undefined;
+  const status = tx ? transactionStatus(tx) : undefined;
   const pending = Boolean(tx && tx.executionMode !== "demo" && tx.status !== "success" && tx.status !== "error" && tx.status !== "retryable");
   const signal = networkConflict ? "network" : quoteExpired ? "expired" : pending ? "pending" : undefined;
-  const receipt = activeTx?.status === "success" ? assistantReceipt(activeTx) : null;
-  const receiptReady = Boolean(receipt && (activeTx?.type !== "bridge" || receipt.scope === "Destination receipt"));
+  const receipt = tx?.status === "success" ? assistantReceipt(tx) : null;
+  const receiptReady = Boolean(receipt && (tx?.type !== "bridge" || receipt.scope === "Destination receipt"));
 
   function showGuide(guide: AssistantGuide) {
     revealWorkspace();

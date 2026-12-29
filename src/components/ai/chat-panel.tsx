@@ -246,8 +246,8 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
     addMessage,
     setThinking,
     updateLiveOperation,
-    addTransaction,
-    setActiveTx,
+    addKonaTransaction,
+    clearKonaTransaction,
     markPreviewExecuted,
     walletAddress,
     walletChainId,
@@ -541,8 +541,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         try {
           const tx = await executeViaAutoPilotVault(turn.preview, isMainnetActive);
 
-          addTransaction(tx);
-          setActiveTx(tx.id);
+          addKonaTransaction(tx);
           const msgId = uid("msg");
           addMessage({
             id: msgId,
@@ -637,8 +636,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
             if (transaction) {
               // Always surface activity — live preferred; allow demo in UI if live fails policy
               try {
-                addTransaction(transaction);
-                setActiveTx(transaction.id);
+                addKonaTransaction(transaction);
               } catch {
                 /* store may reject demo in live-only mode */
               }
@@ -675,8 +673,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         };
         if (result.transaction) {
           try {
-            addTransaction(result.transaction);
-            setActiveTx(result.transaction.id);
+            addKonaTransaction(result.transaction);
           } catch {
             /* ignore */
           }
@@ -786,6 +783,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
     }
 
     sendingRef.current = true;
+    clearKonaTransaction();
     setThinking(true, {
       title: OPERATION_TITLES[preview.type] ?? preview.title,
       ...(movesMoney ? { amount: preview.amount, token: preview.token || "USDC", tokenOut: preview.tokenOut } : {}),
@@ -921,8 +919,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
       if (tx.status !== "error") {
         markPreviewExecuted(messageId);
       }
-      addTransaction(tx);
-      setActiveTx(tx.id);
+      addKonaTransaction(tx);
       if (tx.status === "error") setChatError(`${preview.title} failed. See the conversation and activity timeline for details.`);
       addMessage({
         id: uid("msg"),

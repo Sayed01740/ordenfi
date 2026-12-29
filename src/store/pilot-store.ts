@@ -81,6 +81,8 @@ interface PilotState {
   transactions: TransactionRecord[];
   balances: UnifiedBalanceSnapshot;
   activeTxId: string | null;
+  /** The last transaction Kona made in this chat. Ones made by hand never show in her panel. */
+  konaTxId: string | null;
   isThinking: boolean;
   /** The money action running right now; null while Kona is only chatting. */
   liveOperation: LiveOperation | null;
@@ -99,6 +101,8 @@ interface PilotState {
   addMessage: (msg: ChatMessage) => void;
   setMessages: (msgs: ChatMessage[]) => void;
   addTransaction: (tx: TransactionRecord) => void;
+  addKonaTransaction: (tx: TransactionRecord) => void;
+  clearKonaTransaction: () => void;
   updateTransaction: (id: string, patch: Partial<TransactionRecord>) => void;
   setActiveTx: (id: string | null) => void;
   /** Pass the operation when a money action starts, so no earlier transaction is shown as live. */
@@ -185,6 +189,7 @@ export const usePilotStore = create<PilotState>((set, get) => ({
   transactions: [],
   balances: emptyBalanceSnapshot(),
   activeTxId: null,
+  konaTxId: null,
   isThinking: false,
   liveOperation: null,
   forceDemo: false,
@@ -218,6 +223,12 @@ export const usePilotStore = create<PilotState>((set, get) => ({
     });
     get().refreshAfterTransaction();
   },
+
+  addKonaTransaction: (tx) => {
+    get().addTransaction(tx);
+    set({ konaTxId: tx.id });
+  },
+  clearKonaTransaction: () => set({ konaTxId: null }),
 
   updateTransaction: (id, patch) => {
     const before = get().transactions.find((t) => t.id === id);
@@ -371,7 +382,7 @@ export const usePilotStore = create<PilotState>((set, get) => ({
     }
     set({ balances: emptyBalanceSnapshot() });
   },
-  resetChat: () => set({ messages: [welcomeMessage(get().networkMode)] }),
+  resetChat: () => set({ konaTxId: null, messages: [welcomeMessage(get().networkMode)] }),
   markPreviewExecuted: (messageId) => set((s) => ({ messages: s.messages.map((m) => m.id === messageId && m.actionPreview ? { ...m, actionPreview: { ...m.actionPreview, executed: true } } : m) })),
   hydrate: () => {
     if (get().hydrated) return;

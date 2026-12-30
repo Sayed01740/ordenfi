@@ -21,7 +21,7 @@ const CHAINS_REGISTRY: Record<number, ChainFact> = {
   5042002: {
     chainId: 5042002,
     name: "Arc Testnet",
-    rpcUrl: process.env.NEXT_PUBLIC_ARC_RPC_URL?.trim() || "https://rpc.testnet.arc.network",
+    rpcUrl: process.env.NEXT_PUBLIC_ARC_RPC_URL?.trim() || "https://rpc.testnet.arc.io",
     explorerUrl: process.env.NEXT_PUBLIC_ARC_EXPLORER_URL?.trim() || "https://testnet.arcscan.app",
     nativeCurrency: {
       name: "USDC",
@@ -37,7 +37,7 @@ const CHAINS_REGISTRY: Record<number, ChainFact> = {
   5042: {
     chainId: 5042,
     name: "Arc Mainnet",
-    rpcUrl: process.env.NEXT_PUBLIC_ARC_MAINNET_RPC_URL?.trim() || "https://rpc.mainnet.arc.network",
+    rpcUrl: process.env.NEXT_PUBLIC_ARC_MAINNET_RPC_URL?.trim() || "https://rpc.mainnet.arc.io",
     explorerUrl: "https://explorer.arc.io",
     nativeCurrency: {
       name: "USDC",

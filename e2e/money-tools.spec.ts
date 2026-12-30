@@ -136,3 +136,50 @@ test("bridge: reviews the route, then stops cleanly when the wallet rejects", as
   await expect(page.getByRole("button", { name: "Review bridge" })).toBeEnabled();
   expect(crashes).toEqual([]);
 });
+
+test("unified balance: spending is limited by the Circle Gateway balance, not the wallet", async ({ page }) => {
+  const { crashes, walletCalls } = await open(page);
+  await page.route("https://gateway-api.circle.com/v1/balances", (route) =>
+    route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" },
+      json: { token: "USDC", balances: [{ domain: 26, depositor: ACCOUNT, balance: "12.5" }] },
+    }),
+  );
+  await connect(page);
+  await page.getByRole("tab", { name: /Unified Balance/ }).click();
+  const tool = page.getByRole("tabpanel");
+  await tool.getByRole("button", { name: "Spend" }).click();
+  await expect(tool.getByText(/^12\.50* USDC$/)).toBeVisible();
+  await tool.getByLabel("Amount in USDC").fill("50");
+  await tool.getByLabel("Recipient address").fill(RECIPIENT);
+  await expect(tool.getByText(/Your Circle Gateway balance is 12\.50 USDC/)).toBeVisible();
+  await expect(tool.getByRole("button", { name: /Review spend/ })).toBeDisabled();
+  await tool.getByLabel("Amount in USDC").fill("5");
+  await expect(tool.getByRole("button", { name: /Review spend/ })).toBeEnabled();
+  expect(asksToMoveMoney(await walletCalls())).toEqual([]);
+  expect(crashes).toEqual([]);
+});
+
+test("buy USDC: opens Circle in a new window or on the page", async ({ page }) => {
+  const { crashes } = await open(page, {
+    "/api/circle/onramp/session": { sessionId: "s1", sessionToken: "t1", expiresAt: new Date(Date.now() + 1_800_000).toISOString() },
+  });
+  await page.context().route("https://onramp.arc.io/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Circle test page</h1>" }));
+  await page.route("https://onramp.arc.io/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Circle test page</h1>" }));
+  await connect(page);
+  await page.getByRole("tab", { name: /Buy USDC/ }).click();
+  const tool = page.getByRole("tabpanel");
+
+  const opening = page.waitForEvent("popup");
+  await tool.getByRole("button", { name: "Buy USDC" }).click();
+  const popup = await opening;
+  await expect(popup.getByRole("heading", { name: "Circle test page" })).toBeVisible();
+  await expect(tool.getByText("Circle Onramp opened in a secure window.")).toBeVisible();
+  await popup.close();
+
+  await tool.getByRole("button", { name: "Inline" }).click();
+  await tool.getByRole("button", { name: "Buy USDC" }).click();
+  await expect(tool.frameLocator("iframe").getByRole("heading", { name: "Circle test page" })).toBeVisible();
+  expect((await tool.locator("iframe").boundingBox())!.height).toBeGreaterThan(600);
+  expect(crashes).toEqual([]);
+});

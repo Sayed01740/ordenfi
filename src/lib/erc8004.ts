@@ -1,5 +1,6 @@
 /**
- * ERC-8004 IdentityRegistry registration on Arc Testnet.
+ * ERC-8004 IdentityRegistry registration on Arc.
+ * Addresses: https://docs.arc.io/arc/references/contract-addresses
  * Docs: https://docs.arc.io/arc/tutorials/register-your-first-ai-agent
  */
 
@@ -9,6 +10,7 @@ import {
   custom,
   http,
   parseAbiItem,
+  parseEventLogs,
   type Address,
   type Hash,
 } from "viem";
@@ -20,15 +22,13 @@ import {
 } from "@/sdk/wallet-adapter";
 import { ORDENFI_METADATA_URI as AGFUSION_METADATA_URI } from "@/lib/onchain";
 
-/** Official ERC-8004 IdentityRegistry on Arc Testnet */
-export const ERC8004_IDENTITY_REGISTRY =
-  "0x8004A818BFB912233c491871b3d84c89A494BD9e" as const;
+const IDENTITY_REGISTRY: Record<number, Address> = {
+  5042: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+  5042002: "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+};
 
-export const ERC8004_REPUTATION_REGISTRY =
-  "0x8004B663056A597Dffe9eCcC1965A193B7388713" as const;
-
-export const ERC8004_VALIDATION_REGISTRY =
-  "0x8004Cb1BF31DAf7788923b405b754f57acEB4272" as const;
+/** Official ERC-8004 IdentityRegistry on the network this app runs on. Each Arc network has its own. */
+export const ERC8004_IDENTITY_REGISTRY = IDENTITY_REGISTRY[ARC_CHAIN_ID];
 
 const registerAbi = [
   {
@@ -51,7 +51,7 @@ export type Erc8004RegisterResult = {
 
 /**
  * Register OrdenFi (or any agent) on ERC-8004 IdentityRegistry.
- * User signs with connected wallet on Arc Testnet.
+ * User signs with the connected wallet.
  */
 export async function registerErc8004Agent(opts?: {
   metadataURI?: string;
@@ -85,6 +85,12 @@ export async function registerErc8004Agent(opts?: {
     ),
   });
 
+  // A call to an address without a contract succeeds and does nothing, so check first.
+  const code = await publicClient.getCode({ address: ERC8004_IDENTITY_REGISTRY });
+  if (!code || code === "0x") {
+    throw new Error("The agent registry was not found on this network. Nothing was sent.");
+  }
+
   const txHash = await walletClient.writeContract({
     address: ERC8004_IDENTITY_REGISTRY,
     abi: registerAbi,
@@ -94,30 +100,16 @@ export async function registerErc8004Agent(opts?: {
     chain: arcChain,
   });
 
-  await publicClient.waitForTransactionReceipt({ hash: txHash, confirmations: 1 });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash, confirmations: 1 });
+  if (receipt.status !== "success") throw new Error("The agent registration failed on-chain. No agent was created.");
 
-  // Resolve agent tokenId from Transfer events to this owner
-  let agentId: string | null = null;
-  try {
-    const latest = await publicClient.getBlockNumber();
-    const range = BigInt(8000);
-    const fromBlock = latest > range ? latest - range : BigInt(0);
-    const logs = await publicClient.getLogs({
-      address: ERC8004_IDENTITY_REGISTRY,
-      event: parseAbiItem(
-        "event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)",
-      ),
-      args: { to: owner },
-      fromBlock,
-      toBlock: latest,
-    });
-    if (logs.length > 0) {
-      const last = logs[logs.length - 1];
-      agentId = last.args.tokenId?.toString() ?? null;
-    }
-  } catch {
-    /* agentId optional if log query limited */
-  }
+  // The registry mints one identity token to the owner; its id is the agent id.
+  const minted = parseEventLogs({
+    abi: [parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)")],
+    logs: receipt.logs.filter((log) => log.address.toLowerCase() === ERC8004_IDENTITY_REGISTRY.toLowerCase()),
+  }).find((log) => log.args.to.toLowerCase() === owner.toLowerCase());
+  if (!minted) throw new Error("The transaction confirmed, but no agent identity was created.");
+  const agentId = minted.args.tokenId.toString();
 
   return {
     txHash,

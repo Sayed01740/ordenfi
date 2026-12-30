@@ -16,7 +16,9 @@ export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
   const [mode, setMode] = useState<"popup" | "inline">("popup");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showFrame, setShowFrame] = useState(false);
   const iframeHostRef = useRef<HTMLDivElement>(null);
+  const widgetRef = useRef<{ close?: () => void } | null>(null);
 
   async function launchOnramp() {
     if (!walletAddress) {
@@ -24,9 +26,26 @@ export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
       return;
     }
 
+    // Browsers only allow a new window during the click itself, so open it before any waiting.
+    // Circle's kit then loads its page into this window, which it finds by name.
+    const target = `circle-onramp-${Date.now()}`;
+    const popup = mode === "popup" ? window.open("", target, "popup,width=480,height=760") : null;
+    if (mode === "popup" && !popup) {
+      setError("Your browser blocked the new window. Allow pop-ups for this site, or choose Inline.");
+      return;
+    }
+
+    widgetRef.current?.close?.();
+    widgetRef.current = null;
     setBusy(true);
     setError(null);
     setStatus(null);
+    setShowFrame(mode === "inline");
+    const onInitializationError = () => {
+      setStatus(null);
+      setShowFrame(false);
+      setError("Circle Onramp did not load. Try again, or choose the other checkout display.");
+    };
     try {
       const res = await fetch("/api/circle/onramp/session", {
         method: "POST",
@@ -47,19 +66,29 @@ export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
       }
 
       if (mode === "popup" && typeof kit.onramp.openWindow === "function") {
-        await kit.onramp.openWindow({ session });
+        const opened = (await kit.onramp.openWindow({ session, target, onInitializationError })) as {
+          status?: string;
+          widget?: { close?: () => void };
+        };
+        if (opened?.status !== "opened") {
+          throw new Error("The Circle Onramp window cannot open here. Choose Inline and try again.");
+        }
+        widgetRef.current = opened.widget ?? null;
         setStatus("Circle Onramp opened in a secure window.");
       } else if (typeof kit.onramp.mountIframe === "function" && iframeHostRef.current) {
         iframeHostRef.current.innerHTML = "";
-        await kit.onramp.mountIframe({
+        widgetRef.current = (await kit.onramp.mountIframe({
           container: iframeHostRef.current,
           session,
-        });
+          onInitializationError,
+        })) as { close?: () => void };
         setStatus("Circle Onramp widget loaded below.");
       } else {
         throw new Error("Circle Onramp launcher is not available.");
       }
     } catch (e) {
+      popup?.close();
+      setShowFrame(false);
       setError(e instanceof Error ? e.message : "Onramp launch failed.");
     } finally {
       setBusy(false);
@@ -143,7 +172,7 @@ export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
 
       <div
         ref={iframeHostRef}
-        className={mode === "inline" && status ? "min-h-[520px] w-full rounded-xl overflow-hidden border border-border" : "hidden"}
+        className={showFrame ? "h-[720px] w-full rounded-xl overflow-hidden border border-border" : "hidden"}
       />
     </div>
   );

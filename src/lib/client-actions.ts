@@ -130,7 +130,7 @@ export async function executeInvoicePayment(params: { amount: string; recipient:
   });
 }
 
-export async function executeUnifiedDeposit(params: { amount: string; fromChain: ChainId }): Promise<TransactionRecord> { const result = await runUnifiedDeposit(params); return finalizeVerifiedTransaction(result, result.fromChain || params.fromChain); }
+export async function executeUnifiedDeposit(params: { amount: string; fromChain: ChainId }): Promise<TransactionRecord> { return runUnifiedDeposit(params); }
 export async function executeUnifiedSpend(params: { amount: string; recipient: string; recipientLabel?: string; toChain?: ChainId; useForwarder?: boolean }): Promise<TransactionRecord> { await assertAgentPolicy(params.amount, "route", params.recipient); const result = await runUnifiedSpend(params); return finalizeVerifiedTransaction(result, result.toChain || result.fromChain || (IS_ARC_MAINNET ? "Arc_Mainnet" : "Arc_Testnet")); }
-export async function fetchUnifiedGatewayBalances(address: string) { return runUnifiedGetBalances(address); }
+export async function fetchUnifiedGatewayBalances(address: string, isMainnet: boolean) { return runUnifiedGetBalances(address, isMainnet); }
 export function commandFromPreview(preview: ActionPreview): string { const amount = preview.amount || "50", token = preview.token || "USDC"; switch (preview.type) { case "route": return preview.recipient ? `Move $${amount} to Arc and pay ${preview.recipient}` : `Move $${amount} to Arc — need 0x recipient`; case "bridge": return `Bridge $${amount} from ${preview.fromChain || "Arc_Testnet"} to ${preview.toChain || "Base_Sepolia"}`; case "swap": return `Swap ${amount} ${token} to ${preview.tokenOut || "EURC"}`; case "send": return preview.recipient ? `Send $${amount} ${token} to ${preview.recipient}` : `Send $${amount} ${token} — paste 0x address`; default: return `Show my balances`; } }

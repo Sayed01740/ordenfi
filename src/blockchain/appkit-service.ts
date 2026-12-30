@@ -13,7 +13,6 @@ import { CHAINS } from "@/lib/chains";
 import { arcOnSameNetwork } from "@/lib/bridge-route";
 import { CIRCLE_BRIDGE_CHAINS, getCctpConfig } from "@/lib/cctp-chains";
 import { uid } from "@/lib/utils";
-import { formatErrorMessage } from "@/lib/format-error";
 import { explorerTxUrl, ARC_CHAIN_ID, ARC_NETWORK_NAME, ARC_RPC, IS_ARC_MAINNET } from "@/lib/arc-chain";
 import { getAppKit, getAppKitLoadError } from "@/sdk/appkit-client";
 import { createAppKitAdapterFromBrowser } from "@/sdk/wallet-adapter";
@@ -817,6 +816,15 @@ export async function runSendFlow(params: {
   assertDemoAllowed("send");
 }
 
+/** Circle calls Arc Mainnet "Arc"; every other id we use is already Circle's own name. */
+const gatewayChainName = (chain: ChainId): string => (chain === "Arc_Mainnet" ? "Arc" : chain);
+
+/** Circle refused these before anything was sent. Any other failure may have moved money. */
+function nothingWasSent(error: unknown): boolean {
+  const type = error && typeof error === "object" ? (error as { type?: unknown }).type : undefined;
+  return type === "INPUT" || type === "BALANCE";
+}
+
 export async function runUnifiedDeposit(params: {
   amount: string;
   fromChain: ChainId;
@@ -824,116 +832,80 @@ export async function runUnifiedDeposit(params: {
   if (typeof window === "undefined") {
     throw new Error("Unified Balance deposit must run in the browser.");
   }
-
   const n = Number(params.amount);
   if (!params.amount || Number.isNaN(n) || n <= 0) {
     throw new Error("Enter a valid deposit amount (USDC).");
   }
 
-  const { installCircleApiProxy } = await import("@/lib/circle-proxy");
-  installCircleApiProxy();
+  const { formatKitError } = await import("@/lib/kit-key");
+  const { switchToChainId, getInjectedProvider, requestAccounts } = await import("@/sdk/wallet-adapter");
 
-  const { ensureKitKey, normalizeKitKey, formatKitError } = await import(
-    "@/lib/kit-key"
-  );
-  let kitKey: string | undefined = await ensureKitKey();
-  if (kitKey) kitKey = normalizeKitKey(kitKey);
-
-  const { switchToChainId, getInjectedProvider, requestAccounts } =
-    await import("@/sdk/wallet-adapter");
-
-  // Source chain must hold USDC for deposit (e.g. Base Sepolia)
   const provider = await getInjectedProvider();
   await requestAccounts(provider);
-  try {
-    await switchToChainId(provider, params.fromChain);
-  } catch (e) {
-    throw new Error(
-      e instanceof Error
-        ? String(e)
-        : `Switch wallet to ${params.fromChain} to deposit into Unified Balance.`,
-    );
-  }
+  await switchToChainId(provider, params.fromChain);
 
   const kit = await getAppKit();
   if (!kit?.unifiedBalance) {
-    throw new Error(
-      "App Kit Unified Balance unavailable. Hard-refresh and ensure @circle-fin/app-kit is loaded.",
-    );
+    throw new Error("Circle Unified Balance could not load. Refresh the page and try again.");
   }
-
   const wired = await createAppKitAdapterFromBrowser({ requireArc: false });
   if (!wired) {
-    throw new Error("Wallet not ready. Connect Rabby and retry deposit.");
+    throw new Error("Wallet not ready. Reconnect your wallet and try again.");
   }
 
+  let result: { txHash?: string; explorerUrl?: string };
   try {
-    // Re-assert source chain after adapter build
-    await switchToChainId(wired.provider, params.fromChain).catch(() => {});
-
-    const depositParams: Record<string, unknown> = {
-      from: { adapter: wired.adapter, chain: params.fromChain },
+    result = (await kit.unifiedBalance.deposit({
+      from: { adapter: wired.adapter, chain: gatewayChainName(params.fromChain) },
       amount: String(params.amount),
       token: "USDC",
       allowanceStrategy: "approve",
-    };
-    if (kitKey) {
-      depositParams.config = { kitKey };
-    }
-
-    const result = (await kit.unifiedBalance.deposit(depositParams)) as {
-      txHash?: string;
-      explorerUrl?: string;
-      amount?: string;
-      chain?: string;
-    };
-
-    return {
-      id: uid("tx"),
-      type: "bridge",
-      status: "success",
-      amount: params.amount,
-      token: "USDC",
-      fromChain: params.fromChain,
-      toChain: "Arc_Testnet",
-      feeUsd: 0.05,
-      steps: [
-        {
-          name: "Unified Balance deposit",
-          state: "success",
-          txHash: result?.txHash,
-        },
-      ],
-      txHash: result?.txHash,
-      explorerUrl: result?.explorerUrl,
-      createdAt: new Date().toISOString(),
-      message: `Unified Balance deposit ${params.amount} USDC from ${params.fromChain}`,
-      executionMode: "live",
-    };
+    })) as typeof result;
   } catch (e) {
     const msg = formatKitError(e);
     console.error("[Ordenfi] unified deposit failed:", e);
-    if (/4001|user rejected|denied/i.test(msg)) {
-      throw new Error("Deposit cancelled in wallet.");
-    }
-    // Fallback: CCTP bridge toward Arc when Gateway deposit unsupported on chain
-    console.warn("[Ordenfi] falling back to bridge Arc path:", msg);
-    try {
-      return await runBridgeFlow({
-        amount: params.amount,
-        token: "USDC",
-        fromChain: params.fromChain,
-        toChain: arcOnSameNetwork(params.fromChain),
-        preferLive: true,
-      });
-    } catch (bridgeErr) {
-      throw new Error(
-        `Unified Balance deposit failed.\n${msg}\n\nBridge fallback: ${
-          formatErrorMessage(bridgeErr, "Bridge fallback failed.")
-        }`,
-      );
-    }
+    if (/4001|user rejected|denied/i.test(msg)) throw new Error("Deposit cancelled in wallet.");
+    // Never move the money another way here: the deposit may already be on its way.
+    throw new Error(
+      nothingWasSent(e)
+        ? `Deposit not sent. ${msg}`
+        : `The deposit could not be confirmed. Check your wallet activity before trying again. ${msg}`,
+    );
   }
+
+  const chainKey = getCctpConfig(params.fromChain)?.rpcProxyKey;
+  const { verifyReceiptOnChain } = await import("@/lib/tx-verify");
+  const receipt =
+    result.txHash && chainKey
+      ? await verifyReceiptOnChain({ chainKey, txHash: result.txHash, attempts: 5, delayMs: 1_000 })
+      : null;
+  if (receipt?.status === "reverted") throw new Error("The deposit failed on-chain. Your USDC did not move.");
+  if (receipt?.status !== "success") {
+    throw new Error(
+      `The deposit was sent but is not confirmed yet. Do not repeat it. Check your wallet activity${result.txHash ? ` for ${result.txHash}` : ""}.`,
+    );
+  }
+
+  const isArc = params.fromChain === "Arc_Mainnet" || params.fromChain === "Arc_Testnet";
+  return {
+    id: uid("tx"),
+    type: "bridge",
+    status: "success",
+    amount: params.amount,
+    token: "USDC",
+    // The money sits in Circle Gateway on the source network until it is spent.
+    fromChain: params.fromChain,
+    toChain: params.fromChain,
+    feeUsd: 0.05,
+    steps: [{ name: "Unified Balance deposit", state: "success", txHash: result.txHash }],
+    txHash: result.txHash,
+    explorerUrl: result.explorerUrl,
+    createdAt: new Date().toISOString(),
+    message: `Deposited ${params.amount} USDC from ${params.fromChain.replace(/_/g, " ")} into Circle Gateway.${
+      isArc ? "" : " Your Gateway balance updates once that network finalizes, which can take 15 minutes or longer."
+    }`,
+    executionMode: "live",
+  };
 }
 
 export async function runUnifiedSpend(params: {
@@ -958,132 +930,86 @@ export async function runUnifiedSpend(params: {
     throw new Error("Enter a valid spend amount (USDC).");
   }
 
-  const { installCircleApiProxy } = await import("@/lib/circle-proxy");
-  installCircleApiProxy();
-
-  const { ensureKitKey, normalizeKitKey, formatKitError } = await import(
-    "@/lib/kit-key"
-  );
-  let kitKey: string | undefined = await ensureKitKey();
-  if (kitKey) kitKey = normalizeKitKey(kitKey);
-
+  const { formatKitError } = await import("@/lib/kit-key");
   const kit = await getAppKit();
   const wired = await createAppKitAdapterFromBrowser({ requireArc: false });
+  if (!kit?.unifiedBalance || !wired) {
+    throw new Error("Circle Unified Balance could not load. Nothing was sent. Refresh the page and try again.");
+  }
   const targetChain: ChainId =
     params.toChain || (IS_ARC_MAINNET ? "Arc_Mainnet" : "Arc_Testnet");
-  const sdkChainName = targetChain === "Arc_Mainnet" ? "Arc" : targetChain;
+  const chain = gatewayChainName(targetChain);
 
-  if (kit?.unifiedBalance && wired) {
-    try {
-      const depositorAddress = wired.address;
-
-      const spendParams: Record<string, unknown> = {
-        amount: String(params.amount),
-        token: "USDC",
-        from: {
-          adapter: wired.adapter,
-          address: depositorAddress,
-        },
-        to: params.useForwarder
-          ? {
-              chain: sdkChainName,
-              recipientAddress: recipient,
-              useForwarder: true,
-            }
-          : {
-              adapter: wired.adapter,
-              chain: sdkChainName,
-              recipientAddress: recipient,
-            },
-      };
-      if (kitKey) {
-        spendParams.config = { kitKey };
-      }
-
-      const result = (await kit.unifiedBalance.spend(spendParams)) as {
-        txHash?: string;
-        explorerUrl?: string;
-      };
-
-      return {
-        id: uid("tx"),
-        type: "unified_spend",
-        status: "success",
-        amount: params.amount,
-        token: "USDC",
-        toChain: targetChain,
-        recipient,
-        recipientLabel: params.recipientLabel,
-        feeUsd: 0.08,
-        steps: [
-          {
-            name: `Unified Balance spend → ${sdkChainName}`,
-            state: "success",
-            txHash: result?.txHash,
-          },
-        ],
-        txHash: result?.txHash,
-        explorerUrl:
-          result?.explorerUrl ||
-          (result?.txHash ? explorerTxUrl(result.txHash) : undefined),
-        createdAt: new Date().toISOString(),
-        message: `Unified Balance spend ${params.amount} USDC → ${sdkChainName.replace(/_/g, " ")}`,
-        executionMode: "live",
-      };
-    } catch (e) {
-      const msg = formatKitError(e);
-      console.warn("[Ordenfi] unified spend failed, fallback send:", msg);
-      if (/4001|user rejected|denied/i.test(msg)) {
-        throw new Error("Spend cancelled in wallet.");
-      }
-      // Fallback: native Arc send if user already holds USDC on Arc
-      return liveSendUsdcOnArc({
-        amount: params.amount,
-        recipient,
-        recipientLabel: params.recipientLabel || "Unified spend fallback",
-      });
+  let result: { txHash?: string; explorerUrl?: string };
+  try {
+    result = (await kit.unifiedBalance.spend({
+      amount: String(params.amount),
+      token: "USDC",
+      // Circle reads the address from the wallet and refuses the call when one is passed.
+      from: { adapter: wired.adapter },
+      to: params.useForwarder
+        ? { chain, recipientAddress: recipient, useForwarder: true }
+        : { adapter: wired.adapter, chain, recipientAddress: recipient },
+    })) as typeof result;
+  } catch (e) {
+    const msg = formatKitError(e);
+    console.error("[Ordenfi] unified spend failed:", e);
+    if (/BALANCE_INSUFFICIENT_TOKEN/.test(msg)) {
+      throw new Error("Your Circle Gateway balance does not cover this amount and its fee. Nothing was sent. Deposit first, or use Send to pay from your wallet.");
     }
+    if (/4001|user rejected|denied/i.test(msg)) {
+      throw new Error(
+        params.useForwarder
+          ? "Spend cancelled in wallet."
+          : "Spend cancelled in wallet. If you had already signed once, check your Gateway balance before trying again.",
+      );
+    }
+    // Never pay from the wallet instead: Circle may still deliver this one, and the recipient would be paid twice.
+    throw new Error(
+      nothingWasSent(e)
+        ? `Spend not sent. ${msg}`
+        : `The spend could not be confirmed. Check your Gateway balance and the recipient before trying again. ${msg}`,
+    );
   }
 
-  // No kit — direct Arc send
-  return liveSendUsdcOnArc({
+  return {
+    id: uid("tx"),
+    type: "unified_spend",
+    status: "success",
     amount: params.amount,
+    token: "USDC",
+    toChain: targetChain,
     recipient,
     recipientLabel: params.recipientLabel,
-  });
+    feeUsd: 0.08,
+    steps: [{ name: `Unified Balance spend → ${chain.replace(/_/g, " ")}`, state: "success", txHash: result.txHash }],
+    txHash: result.txHash,
+    explorerUrl: result.explorerUrl || (result.txHash ? explorerTxUrl(result.txHash, targetChain) : undefined),
+    createdAt: new Date().toISOString(),
+    message: `Unified Balance spend ${params.amount} USDC → ${chain.replace(/_/g, " ")}`,
+    executionMode: "live",
+  };
 }
 
-export interface UnifiedGatewayBalanceSnapshot {
-  totalUsdc: string;
-  chains: Array<{ chain: string; balance: string }>;
-}
-
-export async function runUnifiedGetBalances(
-  address: string,
-): Promise<UnifiedGatewayBalanceSnapshot> {
+/** Confirmed USDC in Circle Gateway, across every network. */
+export async function runUnifiedGetBalances(address: string, isMainnet: boolean): Promise<{ totalUsdc: string }> {
   if (typeof window === "undefined") {
     throw new Error("Unified Balance lookup must run in the browser.");
   }
   const kit = await getAppKit();
-  if (!kit?.unifiedBalance || typeof kit.unifiedBalance.getBalances !== "function") {
-    throw new Error("Circle App Kit getBalances() is unavailable in this session.");
+  if (typeof kit?.unifiedBalance?.getBalances !== "function") {
+    throw new Error("Circle Unified Balance could not load. Refresh the page and try again.");
   }
-  const raw = (await kit.unifiedBalance.getBalances({ address })) as
-    | { total?: string; totalBalance?: string; balances?: Array<{ chain?: string; balance?: string; amount?: string }> }
-    | Array<{ chain?: string; balance?: string; amount?: string }>;
-
-  const rows = Array.isArray(raw) ? raw : raw?.balances || [];
-  const chains = rows.map((r) => ({
-    chain: String(r.chain || "Unknown"),
-    balance: String(r.balance ?? r.amount ?? "0"),
-  }));
-  const sum = chains.reduce((acc, c) => acc + (Number(c.balance) || 0), 0);
-  const totalUsdc =
-    !Array.isArray(raw) && (raw?.total || raw?.totalBalance)
-      ? String(raw.total || raw.totalBalance)
-      : sum.toFixed(6);
-
-  return { totalUsdc, chains };
+  const { totalConfirmedBalance } = (await kit.unifiedBalance.getBalances({
+    token: "USDC",
+    sources: { address },
+    networkType: isMainnet ? "mainnet" : "testnet",
+  })) as { totalConfirmedBalance?: string };
+  // An unreadable answer must not look like an empty balance.
+  if (!totalConfirmedBalance || !Number.isFinite(Number(totalConfirmedBalance))) {
+    throw new Error("Circle did not return a Gateway balance. Try again shortly.");
+  }
+  return { totalUsdc: totalConfirmedBalance };
 }
 
 export async function quoteCctpxBridge(params: {

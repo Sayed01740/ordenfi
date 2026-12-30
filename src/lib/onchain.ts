@@ -20,10 +20,6 @@ export const ORDENFI_DEPLOY_TX =
 export const ORDENFI_METADATA_URI =
   `${BRAND_URL}/identity/ordenfi-agent.json`;
 
-/** ERC-8004 IdentityRegistry — see src/lib/erc8004.ts */
-export const ERC8004_IDENTITY_REGISTRY =
-  "0x8004A818BFB912233c491871b3d84c89A494BD9e";
-
 export function registryExplorerUrl(address = ORDENFI_REGISTRY): string {
   return `${ARC_EXPLORER}/address/${address}`;
 }

@@ -120,7 +120,7 @@ export const arcTestnet = {
   id: 5042002,
   name: "Arc Testnet",
   nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
-  rpcUrls: { default: { http: ["https://rpc.testnet.arc.network"] } },
+  rpcUrls: { default: { http: ["https://rpc.testnet.arc.io"] } },
   blockExplorers: {
     default: { name: "ArcScan", url: "https://testnet.arcscan.app" },
   },
@@ -149,7 +149,7 @@ const account = privateKeyToAccount(process.env.PRIVATE_KEY as \`0x\${string}\`)
 const wallet = createWalletClient({
   account,
   chain: arcTestnet,
-  transport: http("https://rpc.testnet.arc.network"),
+  transport: http("https://rpc.testnet.arc.io"),
 });
 
 // Native USDC transfer on Arc (value is USDC with 18 decimals)
@@ -176,7 +176,7 @@ console.log("Settled:", hash);
  */
 const ARC = {
   chainId: 5042002,
-  rpc: "https://rpc.testnet.arc.network",
+  rpc: "https://rpc.testnet.arc.io",
   explorer: "https://testnet.arcscan.app",
 };
 

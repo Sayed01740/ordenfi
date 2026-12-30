@@ -7,7 +7,7 @@ Ordenfi runs on Arc. Other chains appear only as sources and destinations in [Br
 | Chain ID | `5042` | `5042002` |
 | Chain ID in hex | `0x13b2` | `0x4cef52` |
 | RPC | `https://rpc.mainnet.arc.io` | `https://rpc.testnet.arc.io` |
-| Explorer | [explorer.arc.io](https://explorer.arc.io) | [testnet.arcscan.app](https://testnet.arcscan.app) |
+| Explorer | [explorer.arc.io](https://explorer.arc.io) | [explorer.testnet.arc.io](https://explorer.testnet.arc.io) |
 | Gas token | USDC | USDC |
 | Test funds | None | [faucet.circle.com](https://faucet.circle.com) |
 

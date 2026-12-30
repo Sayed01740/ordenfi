@@ -113,6 +113,8 @@ export function selectUncountedRows(rows: RecordedLiveTx[], countedHashes: Reado
   for (const tx of rows) {
     if (isTestnetTx(tx as Parameters<typeof isTestnetTx>[0])) continue;
     if (!isArcMainnetName(tx.fromChain) && !isArcMainnetName(tx.toChain)) continue;
+    // A Gateway deposit stays on its own network; it counts when it is spent.
+    if (tx.type === "bridge" && tx.fromChain === tx.toChain) continue;
     const hash = String(tx.txHash || "").trim().toLowerCase();
     if (!/^0x[a-f0-9]{64}$/.test(hash) || countedHashes.has(hash)) continue;
     out.set(hash, [...(out.get(hash) ?? []), tx]);

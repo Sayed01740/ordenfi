@@ -116,13 +116,21 @@ export function UnifiedBalanceCard({
     const request: GatewaySync = { key: gatewayKey, state: "loading" };
     setGatewaySync(request);
     try {
-      const snap = await fetchUnifiedGatewayBalances(walletAddress);
+      const snap = await fetchUnifiedGatewayBalances(walletAddress, isMainnet);
       setGatewaySync(current => current === request ? { key: gatewayKey, state: "ready", balance: snap.totalUsdc } : current);
     } catch (e) {
       const message = e instanceof Error ? e.message : "Could not fetch Gateway unified balance.";
       setGatewaySync(current => current === request ? { key: gatewayKey, state: "error", message } : current);
     }
   }
+
+  const gatewayN = currentGateway?.state === "ready" ? Number(currentGateway.balance) : null;
+  const needsGateway = transferAction === "spend" && Boolean(gatewayKey) && !currentGateway;
+  useEffect(() => {
+    if (needsGateway) void syncGateway();
+    // Runs when a balance is missing, not whenever syncGateway is recreated.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsGateway, gatewayKey]);
 
   const amountN = Number(amount);
   const validAmount = Number.isFinite(amountN) && amountN > 0;
@@ -132,8 +140,8 @@ export function UnifiedBalanceCard({
   if (walletAddress && !validAmount) {
     reviewIssue = "Enter a USDC amount greater than zero.";
   } else if (walletAddress && spendSelected) {
-    if (!hasVerifiedLiveBalance) reviewIssue = "Refresh your Arc balance before spending.";
-    else if (amountN > liveN) reviewIssue = `Only ${usdcFormat.format(liveN)} USDC is available on Arc.`;
+    if (gatewayN === null) reviewIssue = currentGateway?.state === "error" ? "Sync your Circle Gateway balance before spending." : "Checking your Circle Gateway balance…";
+    else if (amountN > gatewayN) reviewIssue = `Your Circle Gateway balance is ${usdcFormat.format(gatewayN)} USDC. Deposit first, or use Send to pay from your wallet.`;
     else if (!/^0x[a-fA-F0-9]{40}$/.test(spendTo.trim())) reviewIssue = "Enter a full recipient address to review.";
   }
 
@@ -172,6 +180,7 @@ export function UnifiedBalanceCard({
         tx.message ||
         `Deposited ${amount} USDC from ${depositFrom.replace(/_/g, " ")}`,
       );
+      setGatewaySync(null);
       await Promise.resolve(refreshBalances());
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Deposit failed");
@@ -188,15 +197,8 @@ export function UnifiedBalanceCard({
       setConfirm(null);
       return;
     }
-    if (!hasVerifiedLiveBalance) {
-      setErr("Live Arc USDC balance is not verified yet. Refresh your balance before spending.");
-      setConfirm(null);
-      return;
-    }
-    if (!validAmount || amountN > liveN) {
-      setErr(
-        `Insufficient verified Arc USDC balance. Available: ${liveN.toFixed(6)} USDC.`,
-      );
+    if (gatewayN === null || !validAmount || amountN > gatewayN) {
+      setErr("Your Circle Gateway balance does not cover this amount.");
       setConfirm(null);
       return;
     }
@@ -216,7 +218,8 @@ export function UnifiedBalanceCard({
       });
       addTransaction(tx);
       setActiveTx(tx.id);
-      setLastNote(tx.message || `Spent ${amount} USDC on Arc`);
+      setLastNote(tx.message || `Spent ${amount} USDC`);
+      setGatewaySync(null);
       await Promise.resolve(refreshBalances());
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Spend failed");
@@ -322,7 +325,7 @@ export function UnifiedBalanceCard({
           </div>
         </div>
         <p className="money-tool-note">
-          {spendSelected ? "Send USDC to a recipient on the network you choose." : "Add USDC to Circle Gateway from the network you choose."}
+          {spendSelected ? "Pay from your Circle Gateway balance to a recipient on the network you choose." : "Add USDC to Circle Gateway from the network you choose."}
         </p>
 
         <div className="money-tool-inset money-tool-pair items-center">
@@ -426,7 +429,7 @@ export function UnifiedBalanceCard({
       <ConfirmDialog
         open={confirm === "spend"}
         title="Spend Unified Balance"
-        summary={`Request a Gateway spend of ${amount} USDC to ${spendTo.trim() || "recipient"} on ${spendToChain.replace(/_/g, " ")}. Current verified Arc balance: ${hasVerifiedLiveBalance ? `${liveN.toFixed(6)} USDC` : "unavailable"}.`}
+        summary={`Request a Gateway spend of ${amount} USDC to ${spendTo.trim() || "recipient"} on ${spendToChain.replace(/_/g, " ")}. Your Gateway balance: ${gatewayN === null ? "unavailable" : `${usdcFormat.format(gatewayN)} USDC`}.`}
         feeUsd={0.08}
         mode={mode}
         busy={busy}

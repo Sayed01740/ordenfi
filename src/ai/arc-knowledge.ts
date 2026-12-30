@@ -82,12 +82,12 @@ export const ARC_KNOWLEDGE = {
 export const ARC_SYSTEM_KNOWLEDGE_BLOCK = `Arc Network Reference (verified Ordenfi registry):
 - Overview: ${ARC_KNOWLEDGE.overview}
 - Native Gas: USDC (6-decimal ERC-20 interface at ${ARC_USDC_ADDRESS}; dollar-denominated fees, no ETH needed).
-- Arc Mainnet: Chain ID 5042 (0x13b2) | RPC: https://rpc.mainnet.arc.network | Explorer: https://explorer.arc.io
+- Arc Mainnet: Chain ID 5042 (0x13b2) | RPC: https://rpc.mainnet.arc.io | Explorer: https://explorer.arc.io
   - Tokens: USDC (${ARC_MAINNET_TOKENS.USDC.address}, 6 dec), EURC (${ARC_MAINNET_TOKENS.EURC.address}, 6 dec), cirBTC (${ARC_MAINNET_TOKENS.cirBTC.address}, 8 dec)
   - DEX Swap: Uniswap Universal Router 2.1.2 + Permit2 (${ARC_PERMIT2_CONTRACT})
   - CCTP v2 (Domain 26): TokenMessenger ${ARC_KNOWLEDGE.mainnet.cctp.tokenMessenger} | MessageTransmitter ${ARC_KNOWLEDGE.mainnet.cctp.messageTransmitter}
   - Mainnet Bridge Peers: Base, Ethereum, Arbitrum, Optimism, Polygon, Avalanche, Solana
-- Arc Testnet: Chain ID 5042002 (0x4cef52) | RPC: https://rpc.testnet.arc.network | Explorer: https://testnet.arcscan.app | Faucet: https://faucet.circle.com
+- Arc Testnet: Chain ID 5042002 (0x4cef52) | RPC: https://rpc.testnet.arc.io | Explorer: https://explorer.testnet.arc.io | Faucet: https://faucet.circle.com
   - Tokens: USDC (${ARC_TESTNET_TOKENS.USDC.address}, 6 dec), EURC (${ARC_TESTNET_TOKENS.EURC.address}, 6 dec), cirBTC (${ARC_TESTNET_TOKENS.cirBTC.address}, 8 dec)
   - CCTP v2 (Domain 26): TokenMessenger ${ARC_KNOWLEDGE.testnet.cctp.tokenMessenger} | MessageTransmitter ${ARC_KNOWLEDGE.testnet.cctp.messageTransmitter}
   - Testnet Bridge Peers: Base Sepolia, Ethereum Sepolia, Arbitrum Sepolia, OP Sepolia, Polygon Amoy, Avalanche Fuji, Solana Devnet

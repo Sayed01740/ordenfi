@@ -63,7 +63,7 @@ export function ReceiptView() {
     const message = problem || (!receipt ? "" : !receipt.success ? "This transaction failed on Arc, so no payment was made." : payment ? "This payment did not go to the address in the link." : "This transaction is not a simple payment, so it has no receipt.");
     return (
       <div className="mx-auto w-full max-w-2xl px-4 py-10">
-        <h1 className="text-2xl font-semibold">Payment receipt</h1>
+        <h1 className="page-title sweep">Payment receipt</h1>
         {message ? <p role="alert" className="mt-3 text-sm text-warning">{message}</p> : <p role="status" className="mt-3 text-sm text-muted-foreground">Reading Arc…</p>}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {canRetry && link && <Button type="button" variant="outline" onClick={() => void load(link)}>Try again</Button>}
@@ -82,7 +82,7 @@ export function ReceiptView() {
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-10">
-      <article className="print-sheet money-tool-flow rounded-2xl border border-border bg-card p-5 sm:p-7">
+      <article className="print-sheet money-tool-flow surface-card p-5 sm:p-7">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold">Payment receipt</h1>

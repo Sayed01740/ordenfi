@@ -1,7 +1,10 @@
 "use client";
 
+import { PageHead } from "@/components/theme/page-head";
+import { motionIsOn } from "@/components/theme/motion";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { AccountGlance } from "@/components/workspace/account-glance";
 import { WorkspaceAssistant } from "@/components/workspace/workspace-assistant";
 import { AssistantWorkspaceProvider } from "@/components/workspace/assistant-workspace-context";
 import { assistantNetworkConflict, getKonaPageUrl, type KonaView } from "@/lib/assistant-tools";
@@ -201,7 +204,7 @@ export function OperationsWorkspace() {
       const target = document.getElementById(pendingTarget);
       if (!target?.getClientRects().length) return;
       target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      target.scrollIntoView({ block: "start", behavior: !motionIsOn() ? "instant" : "smooth" });
       setPendingTarget(null);
     });
     return () => cancelAnimationFrame(frame);
@@ -275,12 +278,7 @@ export function OperationsWorkspace() {
   return (
     <div className="operations-workspace" data-kona-view={assistantView}>
       <Suspense fallback={null}><KonaPageSync onChange={syncKonaPage} /></Suspense>
-      <header className="operations-heading" hidden={assistantFull}>
-        <div>
-          <h1>Your money. In order.</h1>
-          <p>Swap, send, bridge, and track every move in one place.</p>
-        </div>
-      </header>
+      {!assistantFull && <PageHead kicker="Workspace" title="Your money. In order."><p>Swap, send, bridge, and track every move in one place.</p></PageHead>}
 
       {payRequest && <div className="operations-payment-request" hidden={assistantFull}>
         <span>Payment Request: <strong>{payRequest.amount} USDC</strong> · {payRequest.chain === "Arc_Mainnet" ? "Arc Mainnet" : "Arc Testnet"}{payRequest.to && <span className="ml-2 text-xs">to <code className="font-mono">{shortenAddress(payRequest.to, 4)}</code></span>}</span>
@@ -306,6 +304,7 @@ export function OperationsWorkspace() {
           switchingNetwork={switchingNetwork}
           switchError={switchError}
         />
+        <AccountGlance hidden={assistantView === "full" || assistantView === "docked"} />
       </div></AssistantWorkspaceProvider>
 
       <section className="operations-activity" aria-label="Recent activity" hidden={assistantFull}>
@@ -379,7 +378,7 @@ export function OperationsWorkspace() {
                     </button>
                     {txExplorerHref && childSteps.length === 0 && (
                       <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
-                        <span className="truncate font-mono text-[11px] text-muted-foreground">
+                        <span className="truncate font-mono text-xs text-muted-foreground">
                           {tx.txHash ? `Tx: ${shortenAddress(tx.txHash, 4)}` : "On-chain receipt"}
                         </span>
                         {receiptHref && (

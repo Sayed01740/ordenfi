@@ -118,7 +118,7 @@ export function BridgeCard({ connected }: { connected: boolean }) {
           >
             <div className="font-semibold text-slate-100">Fast direct (CCTP)</div>
             <div className="text-xs text-emerald-400 font-medium">0.00 USDC Fee</div>
-            <div className="text-[9px] text-slate-500 mt-0.5">Self-mint on dest</div>
+            <div className="text-xs text-slate-500 mt-0.5">Self-mint on dest</div>
           </button>
 
           <button
@@ -133,7 +133,7 @@ export function BridgeCard({ connected }: { connected: boolean }) {
           >
             <div className="font-semibold text-slate-100">Auto-relayer</div>
             <div className="text-xs text-accent font-medium">Low Tier Fee</div>
-            <div className="text-[9px] text-slate-500 mt-0.5">Gasless dest mint</div>
+            <div className="text-xs text-slate-500 mt-0.5">Gasless dest mint</div>
           </button>
         </div>
       </div>

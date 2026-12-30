@@ -1,12 +1,13 @@
+import { MotionScript } from "@/components/theme/motion-script";
 import { ErrorListener } from "@/components/layout/error-listener";
 import type { Metadata, Viewport } from "next";
-import { Host_Grotesk, JetBrains_Mono } from "next/font/google";
+import { JetBrains_Mono, Manrope } from "next/font/google";
 import { BRAND_DESCRIPTION, BRAND_NAME, BRAND_URL } from "@/lib/brand";
 import { ORDENFI_X_HANDLE } from "@/lib/social";
 import "./globals.css";
 import "./ordenfi-web3-premium.css";
 
-const sans = Host_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-host", display: "swap" });
+const sans = Manrope({ subsets: ["latin"], variable: "--font-brand", display: "swap" });
 const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-jetbrains-mono", display: "swap" });
 const title = "Ordenfi — Your money. In order.";
 const ogImageUrl = `${BRAND_URL}/og.png?v=3`;
@@ -49,8 +50,8 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#111315" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#070a08" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className={sans.variable + " " + mono.variable}><body className="antialiased"><ErrorListener />{children}</body></html>;
+  return <html lang="en" suppressHydrationWarning className={sans.variable + " " + mono.variable}><body className="antialiased"><MotionScript /><ErrorListener />{children}</body></html>;
 }

@@ -206,7 +206,7 @@ export function EscrowCard({ initialDraft }: { initialDraft?: EscrowDraft } = {}
               id={`${fieldId}-token`}
               value={tokenSymbol}
               onChange={(e) => setTokenSymbol(e.target.value as "USDC" | "EURC")}
-              className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+              className="flex h-10 w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm text-foreground"
             >
               <option value="USDC">USDC (1-sig native)</option>
               <option value="EURC">EURC (ERC-20)</option>

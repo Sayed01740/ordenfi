@@ -216,25 +216,25 @@ export function ModularVaultCard({
           </div>
           <div className="flex items-center gap-1.5">
             {storedVault && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setShowKey((v) => !v)} className="h-7 px-2 text-[11px]">
+              <Button type="button" size="sm" variant="outline" onClick={() => setShowKey((v) => !v)} className="h-7 px-2 text-xs">
                 {showKey ? <EyeOff className="mr-1 size-3" /> : <Eye className="mr-1 size-3" />}
                 {showKey ? "Hide Key" : "Backup Key"}
               </Button>
             )}
-            <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen((v) => !v)} className="h-7 px-2 text-[11px]">
+            <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen((v) => !v)} className="h-7 px-2 text-xs">
               <Upload className="mr-1 size-3" /> Restore Key
             </Button>
           </div>
         </div>
 
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Back up your Agent Vault private key before clearing browser data so deposited USDC can always be restored.
         </p>
 
         {showKey && storedVault && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/5 px-2.5 py-2">
-            <code className="truncate font-mono text-[11px] text-foreground">{storedVault.privateKey}</code>
-            <Button type="button" size="sm" variant="ghost" onClick={copyEoaKey} className="h-7 shrink-0 px-2 text-[11px]">
+            <code className="truncate font-mono text-xs text-foreground">{storedVault.privateKey}</code>
+            <Button type="button" size="sm" variant="ghost" onClick={copyEoaKey} className="h-7 shrink-0 px-2 text-xs">
               {copiedKey ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
             </Button>
           </div>
@@ -255,7 +255,7 @@ export function ModularVaultCard({
           </div>
         )}
 
-        {eoaStatus && <p className="text-[11px] text-accent">{eoaStatus}</p>}
+        {eoaStatus && <p className="text-xs text-accent">{eoaStatus}</p>}
       </div>
 
       {/* 2. Circle Modular Passkey Smart Account (ERC-4337 + ERC-6900) */}
@@ -268,12 +268,12 @@ export function ModularVaultCard({
         </div>
 
         {!modularReady ? (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Configure {isMainnet ? "NEXT_PUBLIC_LIVE_CLIENT_KEY" : "NEXT_PUBLIC_CLIENT_KEY"} to enable Passkey Smart Accounts.
           </p>
         ) : !account ? (
           <div className="space-y-2.5">
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               ERC-4337 / ERC-6900 Smart Account with WebAuthn Passkey login, Circle Gas Station sponsorship, and 12-word BIP-39 recovery.
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -324,16 +324,16 @@ export function ModularVaultCard({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleSetupRecovery()} className="h-7 text-[11px]">
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleSetupRecovery()} className="h-7 text-xs">
                 <Shield className="mr-1 size-3 text-emerald-400" /> Setup 12-Word Recovery
               </Button>
-              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void handleSignOut()} className="h-7 text-[11px]">
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void handleSignOut()} className="h-7 text-xs">
                 Disconnect Passkey
               </Button>
             </div>
 
             {recoveryMnemonic && (
-              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-[11px]">
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs">
                 <p className="font-semibold text-emerald-300">Save this 12-word recovery phrase offline (shown once):</p>
                 <code className="mt-1 block break-words font-mono text-foreground">{recoveryMnemonic}</code>
               </div>
@@ -365,7 +365,7 @@ export function ModularVaultCard({
         )}
 
         {modularStatus && (
-          <p className={`text-[11px] ${modularStatus.type === "err" ? "text-danger" : "text-emerald-300"}`}>
+          <p className={`text-xs ${modularStatus.type === "err" ? "text-danger" : "text-emerald-300"}`}>
             {modularStatus.text}
           </p>
         )}

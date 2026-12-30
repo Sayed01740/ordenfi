@@ -34,7 +34,7 @@ export function AssistantToolbelt({ onGuide, disabled }: { onGuide: (guide: Assi
   return (
     <div role="group" aria-label="Assistant quick actions" className="flex flex-wrap gap-1.5">
       {shortcuts.map(({ label, guide, icon: Icon }) => (
-        <Button key={guide} type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onGuide(guide)} className="h-8 rounded-full border-white/[0.08] bg-white/[0.02] gap-1.5 px-2.5 text-[11px] hover:border-accent/40 hover:bg-accent/10">
+        <Button key={guide} type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onGuide(guide)} className="h-8 rounded-full border-white/[0.08] bg-white/[0.02] gap-1.5 px-2.5 text-xs hover:border-accent/40 hover:bg-accent/10">
           <Icon aria-hidden="true" className="size-3 text-accent" /> {label}
         </Button>
       ))}
@@ -103,7 +103,7 @@ export function AssistantTransactionCard({ tx, disabled, onGuide }: {
           {from && to && <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">{from}<ArrowRight aria-hidden="true" className="size-3" />{to}</p>}
           <ol aria-label="Bridge checkpoints" className="mt-2.5 grid grid-cols-4 gap-1.5">
             {bridgeCheckpoints(tx).map(({ label, state }) => (
-              <li key={label} className="min-w-0 text-[10px] leading-tight text-muted-foreground" aria-current={state === "active" ? "step" : undefined}>
+              <li key={label} className="min-w-0 text-xs leading-tight text-muted-foreground" aria-current={state === "active" ? "step" : undefined}>
                 <span aria-hidden="true" className={`mb-1 block h-0.5 rounded-full ${stepColors[state]}`} />
                 <span className="block break-words text-foreground">{label}</span>{stepLabels[state]}
               </li>
@@ -119,7 +119,7 @@ export function AssistantTransactionCard({ tx, disabled, onGuide }: {
           </summary>
           <div className="space-y-2 pb-1">
             <p className="text-xs text-muted-foreground">{tx.amount} {tx.token}{tx.tokenOut ? ` → ${tx.tokenOut}` : ""}{receipt.chain ? ` · ${CHAINS[receipt.chain]?.label}` : ""}</p>
-            <code className="block select-all break-all text-[11px] text-muted-foreground">{receipt.hash}</code>
+            <code className="block select-all break-all text-xs text-muted-foreground">{receipt.hash}</code>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => void copyHash(receipt.hash)} className="min-h-10 text-xs">
                 {copiedHash === receipt.hash ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}

@@ -1,5 +1,6 @@
 "use client";
 
+import { motionIsOn } from "@/components/theme/motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -202,6 +203,21 @@ export function ToolsWorkspace({
     setTab(next);
   }
 
+  // Other parts of the page can open a tool, such as the swap form when gas is short.
+  useEffect(() => {
+    function openTool(event: Event) {
+      const next = tabs.find((item) => item.id === (event as CustomEvent<string>).detail);
+      if (!next) return;
+      setGuide(null);
+      setDraft(null);
+      setEscrowDraft(null);
+      setLinkError(null);
+      setTab(next.id);
+    }
+    window.addEventListener("ordenfi:switch-tab", openTool);
+    return () => window.removeEventListener("ordenfi:switch-tab", openTool);
+  }, [tabs]);
+
   function clearSubmittedDraft() {
     setDraft(current => current === draft ? null : current);
   }
@@ -220,7 +236,7 @@ export function ToolsWorkspace({
       setGuide(null);
       setDraft(null);
       setTab("swap");
-      document.getElementById("tools")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+      document.getElementById("tools")?.scrollIntoView({ behavior: !motionIsOn() ? "instant" : "smooth", block: "start" });
     };
     window.addEventListener(SWAP_HANDOFF_EVENT, onHandoff);
     return () => window.removeEventListener(SWAP_HANDOFF_EVENT, onHandoff);
@@ -284,7 +300,7 @@ export function ToolsWorkspace({
     const { selector, tab: targetTab } = assistantGuides[guide.target];
     const panel = document.getElementById(`tools-panel-${targetTab}`);
     if (!panel || panel.hidden) return;
-    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    const behavior = !motionIsOn() ? "instant" : "smooth";
     let marked: HTMLElement | null = null;
     function pointToField() {
       const field = panel?.querySelector<HTMLElement>(selector);
@@ -301,7 +317,7 @@ export function ToolsWorkspace({
     }
     const observer = new MutationObserver(() => { if (pointToField()) observer.disconnect(); });
     if (!pointToField()) {
-      panel.focus({ preventScroll: true });
+      panel.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
       panel.scrollIntoView({ behavior, block: "center" });
       observer.observe(panel, { childList: true, subtree: true });
     }
@@ -320,8 +336,8 @@ export function ToolsWorkspace({
   useEffect(() => {
     if (!draft) return;
     const tool = document.getElementById(`tools-panel-${draft.plan.type}`);
-    tool?.focus({ preventScroll: true });
-    document.getElementById("tools")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+    tool?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+    document.getElementById("tools")?.scrollIntoView({ behavior: !motionIsOn() ? "instant" : "smooth", block: "start" });
   }, [draft]);
 
   return (

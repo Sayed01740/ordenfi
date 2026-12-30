@@ -104,7 +104,7 @@ function TokenPicker({
         disabled={disabled}
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#1d2125] hover:bg-[#252a2f] hover:border-white/[0.25] px-3.5 py-1.5 text-xs font-semibold text-white transition-all cursor-pointer shadow-sm disabled:opacity-50"
+        className="flex items-center gap-2 rounded-full border border-white/[0.14] bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] hover:border-white/[0.25] px-3.5 py-1.5 text-xs font-semibold text-white transition-all cursor-pointer shadow-sm disabled:opacity-50"
       >
         <TokenMark token={token} logoURI={logoMap?.[token.toUpperCase()]} size={18} />
         <span>{token}</span>
@@ -155,7 +155,7 @@ function SlippagePicker({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-white transition-colors cursor-pointer py-1 max-md:min-h-10"
+        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-white transition-colors cursor-pointer py-1 min-h-9 max-lg:min-h-11"
       >
         <span>Slippage</span>
         <span className="font-semibold text-white">{slippage}%</span>
@@ -163,8 +163,8 @@ function SlippagePicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 bottom-full z-50 mb-2 w-48 rounded-xl border border-white/[0.12] bg-[#1d2125] p-2.5 shadow-2xl backdrop-blur-md space-y-2">
-          <div className="text-[11px] font-medium text-muted-foreground">Slippage Tolerance</div>
+        <div className="absolute left-0 bottom-full z-50 mb-2 w-48 rounded-xl border border-white/[0.12] bg-[var(--surface-raised)] p-2.5 shadow-2xl backdrop-blur-md space-y-2">
+          <div className="text-xs font-medium text-muted-foreground">Slippage Tolerance</div>
           <div className="grid grid-cols-4 gap-1">
             {["0.5", "1", "2", "3"].map((val) => (
               <button
@@ -174,7 +174,7 @@ function SlippagePicker({
                   onChange(val);
                   setOpen(false);
                 }}
-                className={`py-1 rounded-md text-[11px] font-mono text-center transition-colors ${
+                className={`py-1 rounded-md text-xs font-mono text-center transition-colors ${
                   slippage === val
                     ? "bg-accent text-accent-foreground font-semibold"
                     : "bg-white/[0.04] text-muted-foreground hover:text-white hover:bg-white/[0.08]"
@@ -1588,13 +1588,13 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
     : "Connect wallet to get a quote";
 
   return (
-    <div className="space-y-4 max-w-2xl">
+    <div className="space-y-4">
       {initialPlan && <p className="text-xs text-muted-foreground">Assistant draft · {meta.name}. Review the token pair and quote.</p>}
 
       {/* Modern Horizontal Swap Board matching mockup */}
-      <div className="rounded-3xl border border-white/[0.08] bg-[#16181a] p-5 sm:p-7 space-y-6 shadow-2xl">
+      <div className="swap-board">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap rounded-xl border border-white/[0.08] bg-[#111315] p-1 text-xs">
+          <div className="inline-flex flex-wrap rounded-xl border border-white/[0.08] bg-inset p-1 text-xs">
             <button
               type="button"
               disabled={quoteBusy || swapBusy}
@@ -1608,7 +1608,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                 setError(null);
                 setNotice(null);
               }}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 min-h-9 max-lg:min-h-11 font-medium transition-colors ${
                 swapEngine === "auto" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
               }`}
             >
@@ -1628,7 +1628,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                 setError(null);
                 setNotice(null);
               }}
-              className={`rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
+              className={`rounded-lg px-2.5 py-1 min-h-9 max-lg:min-h-11 font-medium transition-colors ${
                 swapEngine === "lifi" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
               }`}
             >
@@ -1660,7 +1660,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                 setError(null);
                 setNotice(null);
               }}
-              className={`rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
+              className={`rounded-lg px-2.5 py-1 min-h-9 max-lg:min-h-11 font-medium transition-colors ${
                 swapEngine === "native" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
               }`}
             >
@@ -1683,7 +1683,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                   setError(null);
                   setNotice(null);
                 }}
-                className={`rounded-lg px-2.5 py-1 max-md:min-h-10 font-medium transition-colors ${
+                className={`rounded-lg px-2.5 py-1 min-h-9 max-lg:min-h-11 font-medium transition-colors ${
                   swapEngine === "kyberswap" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
                 }`}
               >
@@ -1693,9 +1693,9 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
           </div>
         </div>
         {/* Top 2-Column Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-6">
+        <div className="swap-legs">
           {/* Left: You pay */}
-          <div className="space-y-3 min-w-0">
+          <div className="swap-leg">
             <div className="text-xs font-medium text-muted-foreground">You pay</div>
             <div>
               <input
@@ -1733,7 +1733,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                       setError(null);
                       setNotice(null);
                     }}
-                    className="font-semibold text-accent hover:underline text-[11px] ml-1 max-md:min-h-10 max-md:px-2"
+                    className="font-semibold text-accent hover:underline text-xs ml-1 min-h-9 max-lg:min-h-11 max-md:px-2"
                   >
                     Max
                   </button>
@@ -1762,14 +1762,14 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
           </div>
 
           {/* Middle: Connector with Flip Button */}
-          <div className="relative flex md:flex-col items-center justify-center my-2 md:my-0">
+          <div className="swap-flip">
             <div className="hidden md:block h-6 w-px bg-white/[0.08]" />
             <div className="md:hidden absolute inset-x-0 h-px bg-white/[0.08]" />
             <button
               type="button"
               disabled={quoteBusy || swapBusy}
               onClick={flip}
-              className="relative z-10 size-10 rounded-xl border border-white/[0.14] bg-[#1e2226] hover:bg-[#282e35] hover:border-accent/50 text-muted-foreground hover:text-accent flex items-center justify-center transition-all shadow-sm"
+              className="relative z-10 size-10 rounded-xl border border-white/[0.14] bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] hover:border-accent/50 text-muted-foreground hover:text-accent flex items-center justify-center transition-all shadow-sm"
               aria-label="Reverse swap direction"
             >
               <ArrowLeftRight className="size-4" />
@@ -1778,7 +1778,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
           </div>
 
           {/* Right: You receive */}
-          <div className="space-y-3 min-w-0">
+          <div className="swap-leg">
             <div className="text-xs font-medium text-muted-foreground">You receive</div>
             <div>
               <div className={`h-[48px] sm:h-[60px] flex items-center font-sans ${(quote?.amountOut?.length ?? 0) > 6 ? "text-2xl sm:text-[22px] xl:text-3xl" : "text-4xl sm:text-5xl"} font-bold tracking-tight text-white tabular-nums truncate`}>
@@ -1819,14 +1819,14 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
         </div>
 
         {/* Bottom Bar: Slippage + Approval Mode on Left, Big Lime Button on Right */}
-        <div className="pt-5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-4">
+        <div className="swap-actions">
           <div className="flex flex-wrap items-center gap-3">
             <SlippagePicker
               slippage={slippage}
               disabled={quoteBusy || swapBusy}
               onChange={updateSlippage}
             />
-            <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-[#111315] p-0.5 text-[11px]">
+            <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-inset p-0.5 text-xs">
               <button
                 type="button"
                 disabled={quoteBusy || swapBusy}
@@ -1834,7 +1834,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                   setPolicyMode("capped");
                   setApprovalPolicyMode("capped");
                 }}
-                className={`rounded-lg px-2 py-1 max-md:min-h-10 font-medium transition-colors ${
+                className={`rounded-lg px-2 py-1 min-h-9 max-lg:min-h-11 font-medium transition-colors ${
                   policyMode === "capped" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
                 }`}
                 title="Reuse a safe 1,000-unit stablecoin approval to skip repeat approval signatures"
@@ -1848,7 +1848,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                   setPolicyMode("exact");
                   setApprovalPolicyMode("exact");
                 }}
-                className={`rounded-lg px-2 py-1 max-md:min-h-10 font-medium transition-colors ${
+                className={`rounded-lg px-2 py-1 min-h-9 max-lg:min-h-11 font-medium transition-colors ${
                   policyMode === "exact" ? "bg-accent/20 text-accent" : "text-muted-foreground hover:text-white"
                 }`}
                 title="Approve exact swap amount every time"
@@ -1944,7 +1944,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new CustomEvent("ordenfi:switch-tab", { detail: "bridge" }))}
-                className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-400/20 transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-400/20 transition-colors"
               >
                 Bridge USDC to Arc (CCTP) →
               </button>
@@ -1953,7 +1953,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
               <button
                 type="button"
                 onClick={() => void getQuote()}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-white/10 transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-foreground hover:bg-white/10 transition-colors"
               >
                 <RefreshCw className="h-3 w-3" /> Refresh quote
               </button>
@@ -2002,12 +2002,12 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
         </div>
       )}
       {orders.length > 0 && (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#16181a] p-4 space-y-3">
+        <div className="rounded-2xl border border-white/[0.08] bg-card p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-accent">
               Saved orders ({orders.length})
             </span>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               You run and sign each one
             </span>
           </div>
@@ -2019,23 +2019,23 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
               return (
                 <div
                   key={ord.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#111315] px-3 py-2 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-inset px-3 py-2 text-xs"
                 >
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 font-medium text-white">
-                      <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent">
+                      <span className="rounded bg-accent/15 px-1.5 py-0.5 text-xs font-semibold uppercase text-accent">
                         {ord.kind}
                       </span>
                       <span>
                         {ord.amount} {ord.tokenIn} → {ord.tokenOut}
                       </span>
                       {ready && (
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-400">
                           Ready
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {ord.kind === "dca"
                         ? `Every ${ord.intervalHours}h · Runs ${ord.runsCompleted}/${ord.maxRuns ?? "∞"}`
                         : `Target ≥ ${ord.targetRate} ${ord.tokenOut}/${ord.tokenIn}`}
@@ -2058,7 +2058,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                           setAutoQuote(true);
                           setNotice(`Loaded ${ord.kind.toUpperCase()} order into the swap form. Click Swap to sign.`);
                         }}
-                        className="rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 max-md:min-h-10 text-[11px] font-medium text-accent hover:bg-accent/20"
+                        className="rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 min-h-9 max-lg:min-h-11 text-xs font-medium text-accent hover:bg-accent/20"
                       >
                         Run now
                       </button>
@@ -2075,7 +2075,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                           ),
                         )
                       }
-                      className="rounded-lg border border-white/10 p-1 max-md:min-h-10 max-md:min-w-10 inline-flex items-center justify-center text-muted-foreground hover:text-white"
+                      className="rounded-lg border border-white/10 p-1 min-h-9 max-lg:min-h-11 max-md:min-w-10 inline-flex items-center justify-center text-muted-foreground hover:text-white"
                       title={ord.status === "paused" ? "Resume order" : "Pause order"}
                       aria-label={ord.status === "paused" ? "Resume order" : "Pause order"}
                     >
@@ -2085,7 +2085,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
                     <button
                       type="button"
                       onClick={() => updateOrders(orders.filter((o) => o.id !== ord.id))}
-                      className="rounded-lg border border-white/10 p-1 max-md:min-h-10 max-md:min-w-10 inline-flex items-center justify-center text-muted-foreground hover:text-red-400"
+                      className="rounded-lg border border-white/10 p-1 min-h-9 max-lg:min-h-11 max-md:min-w-10 inline-flex items-center justify-center text-muted-foreground hover:text-red-400"
                       title="Delete order"
                       aria-label="Delete order"
                     >

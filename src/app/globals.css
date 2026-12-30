@@ -1,5 +1,5 @@
 /* Hallmark · v2.0.0 · theme: console · scope: app */
-/* Critique: one shared token system, no decorative effects. */
+/* Tokens: ordenfi-theme.css. Light and material: ordenfi-web3-premium.css. */
 @import "./ordenfi-theme.css";
 
 /* Invoices and receipts print as a plain page without the app around them. */

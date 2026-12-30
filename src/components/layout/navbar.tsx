@@ -94,7 +94,7 @@ export function Navbar() {
       <div className="mx-auto grid min-h-16 w-full max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 md:flex md:justify-between sm:px-6">
         <Link href="/" className={cn("group flex min-h-11 min-w-11 items-center gap-2.5 justify-self-start rounded-lg", focusClass)} aria-label="Ordenfi home" aria-current={pathname === "/" ? "page" : undefined} onClick={() => setOpenMenu(null)}>
           <BrandLogo variant="icon" height={38} priority className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
-          <div className="min-w-0 leading-tight">
+          <div className="min-w-0 leading-tight max-[359px]:hidden">
             <div className="ordenfi-wordmark">Ordenfi</div>
           </div>
         </Link>
@@ -118,7 +118,7 @@ export function Navbar() {
             aria-label="Toggle Auto-Pilot"
             onClick={toggleAutopilot}
             className={cn(
-              "min-h-10 sm:min-h-11 gap-1.5 sm:gap-2 rounded-xl border px-2.5 sm:px-3 text-xs font-semibold transition-all",
+              "min-h-11 gap-1.5 sm:gap-2 rounded-xl border px-2.5 sm:px-3 text-xs font-semibold transition-all",
               focusClass,
               autoPilotEnabled
                 ? "border-accent/40 bg-accent/15 text-accent hover:bg-accent/20"
@@ -130,7 +130,7 @@ export function Navbar() {
             <span className="hidden font-medium min-[440px]:inline">Auto-Pilot</span>
             <span
               className={cn(
-                "rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tracking-wide",
+                "rounded-full px-1.5 py-0.5 text-xs font-bold leading-none tracking-wide",
                 autoPilotEnabled
                   ? "bg-accent text-accent-foreground shadow-sm"
                   : "bg-white/[0.08] text-muted-foreground"
@@ -208,7 +208,7 @@ export function Navbar() {
               <div className="my-1 h-px bg-border" />
               <Button variant="ghost" size="sm" type="button" onClick={() => { void onWalletClick(); closeMenu(); }} className={cn("min-h-11 w-full justify-start gap-2.5 rounded-xl text-danger hover:bg-danger/10", focusClass)}><LogOut aria-hidden="true" className="h-4 w-4" /> Disconnect</Button>
             </div>
-          </div> : <Button variant="default" size="sm" type="button" onClick={() => { setOpenMenu(null); void onWalletClick(); }} className={cn("min-h-10 sm:min-h-11 gap-2 rounded-xl border-accent/40 bg-accent px-4 font-semibold text-accent-foreground  hover:bg-accent/90", focusClass)} disabled={connecting} title="Connect MetaMask, Rabby, Coinbase, Brave...">
+          </div> : <Button variant="default" size="sm" type="button" onClick={() => { setOpenMenu(null); void onWalletClick(); }} className={cn("min-h-11 gap-2 rounded-xl border-accent/40 bg-accent px-4 font-semibold text-accent-foreground  hover:bg-accent/90", focusClass)} disabled={connecting} title="Connect MetaMask, Rabby, Coinbase, Brave...">
             <Wallet aria-hidden="true" className="h-4 w-4 shrink-0" />
             <span className="font-semibold" role="status">
               {connecting ? "Connecting..." : <><span className="sm:hidden">Connect</span><span className="hidden sm:inline">Connect wallet</span></>}

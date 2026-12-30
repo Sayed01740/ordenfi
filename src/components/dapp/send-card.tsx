@@ -126,7 +126,7 @@ export function SendCard({ connected }: { connected: boolean }) {
         onMax={connected ? () => void handleMax() : undefined}
       />
       {gasNote && (
-        <p className="px-1 text-[11px] text-cyan-300/80">{gasNote}</p>
+        <p className="px-1 text-xs text-cyan-300/80">{gasNote}</p>
       )}
 
       <div>

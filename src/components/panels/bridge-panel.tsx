@@ -550,7 +550,7 @@ export function BridgePanelBody() {
                 type="button"
                 disabled={busy || isSuiDestination}
                 onClick={flipDirection}
-                className="relative z-10 size-10 rounded-xl border border-white/[0.14] bg-[#1e2226] hover:bg-[#282e35] hover:border-accent/50 text-muted-foreground hover:text-accent flex items-center justify-center transition-all shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
+                className="relative z-10 size-10 rounded-xl border border-white/[0.14] bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] hover:border-accent/50 text-muted-foreground hover:text-accent flex items-center justify-center transition-all shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label="Reverse bridge direction"
               >
                 <ArrowLeftRight className="size-4" aria-hidden="true" />

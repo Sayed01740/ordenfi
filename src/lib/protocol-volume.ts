@@ -246,6 +246,11 @@ async function readRouterEvents(addresses: Address[], from: number, to: number):
   return actions.map((ev) => toCountedEvent({ ...ev, ...swapOutByTx.get(ev.txHash!) }));
 }
 
+/** Router transactions read after the baseline, oldest first. */
+export function getRouterTransactions(): readonly { category: string; txHash: string }[] {
+  return settledEvents;
+}
+
 /** Settled history after the baseline, in order and without gaps. */
 let settledThrough: number = ARC_MAINNET_ROUTER_BASELINE.blockNumber;
 let settledEvents: CountedEvent[] = [];

@@ -391,25 +391,21 @@
   68% { transform: translate(.058em, .016em); }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .robot[data-robot-pose] .eyes > span { animation: blink 4.6s ease-in-out infinite var(--kona-playback, paused); }
-  .robot[data-robot-pose="wave"] .arm:nth-child(2) { animation: wave 4.4s var(--ease-kona) infinite var(--kona-playback, paused); }
-  .robot[data-robot-pose="scan"] .sweep { animation: visor-scan 3.8s ease-in-out infinite var(--kona-playback, paused); }
-  .robot[data-robot-pose="point"] .arm:first-child { animation: point 4.1s var(--ease-kona) infinite var(--kona-playback, paused); }
-  .robot[data-robot-pose="carry"] .arm:nth-child(2) { animation: carry-signal 4.9s ease-in-out infinite var(--kona-playback, paused); }
-  .robot[data-robot-pose="nod"] .head { animation: nod 4.7s var(--ease-kona) infinite var(--kona-playback, paused); }
-}
+:global([data-motion="on"]) .robot[data-robot-pose] .eyes > span { animation: blink 4.6s ease-in-out infinite var(--kona-playback, paused); }
+:global([data-motion="on"]) .robot[data-robot-pose="wave"] .arm:nth-child(2) { animation: wave 4.4s var(--ease-kona) infinite var(--kona-playback, paused); }
+:global([data-motion="on"]) .robot[data-robot-pose="scan"] .sweep { animation: visor-scan 3.8s ease-in-out infinite var(--kona-playback, paused); }
+:global([data-motion="on"]) .robot[data-robot-pose="point"] .arm:first-child { animation: point 4.1s var(--ease-kona) infinite var(--kona-playback, paused); }
+:global([data-motion="on"]) .robot[data-robot-pose="carry"] .arm:nth-child(2) { animation: carry-signal 4.9s ease-in-out infinite var(--kona-playback, paused); }
+:global([data-motion="on"]) .robot[data-robot-pose="nod"] .head { animation: nod 4.7s var(--ease-kona) infinite var(--kona-playback, paused); }
 @keyframes carry-signal {
   0%, 100% { transform: rotate(-46deg); }
   50% { transform: rotate(-98deg); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .robot .head { transition: none; }
-  .launcher:is(:hover, :focus-visible, :active) .head { transform: none; }
-  .robot[data-robot-mood], .robot[data-robot-mood] *, .robot[data-robot-mood] *::before { animation: none !important; }
-  .robot .eyes { transform: none; transition: none; }
-  .robot[data-unread] .antenna::before { animation: none; }
-  .robot[data-docked][data-guiding] .head { transform: none; }
-  .robot[data-signal="expired"] .antenna { opacity: .3; }
-}
+:global([data-motion="off"]) .robot .head { transition: none; }
+:global([data-motion="off"]) .launcher:is(:hover, :focus-visible, :active) .head { transform: none; }
+:global([data-motion="off"]) .robot[data-robot-mood], :global([data-motion="off"]) .robot[data-robot-mood] *, :global([data-motion="off"]) .robot[data-robot-mood] *::before { animation: none !important; }
+:global([data-motion="off"]) .robot .eyes { transform: none; transition: none; }
+:global([data-motion="off"]) .robot[data-unread] .antenna::before { animation: none; }
+:global([data-motion="off"]) .robot[data-docked][data-guiding] .head { transform: none; }
+:global([data-motion="off"]) .robot[data-signal="expired"] .antenna { opacity: .3; }

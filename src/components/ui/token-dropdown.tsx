@@ -112,7 +112,7 @@ export function TokenDropdownPortal({
       ref={menuRef}
       role="listbox"
       style={{ position: "fixed", top, left, width: menuWidth, maxHeight: maxMenuHeight, zIndex: 200 }}
-      className="flex flex-col rounded-xl border border-white/[0.14] bg-[#1d2125] p-1.5 shadow-2xl backdrop-blur-md"
+      className="flex flex-col rounded-xl border border-white/[0.14] bg-[var(--surface-raised)] p-1.5 shadow-2xl backdrop-blur-md"
     >
       {tokens.length > 6 && (
         <div className="relative mb-1.5 shrink-0">
@@ -145,7 +145,7 @@ export function TokenDropdownPortal({
               type="button"
               onClick={() => setActiveCat(id)}
               className={cn(
-                "rounded-md py-1 text-[10px] font-semibold transition-colors",
+                "rounded-md py-1 text-xs font-semibold transition-colors",
                 activeCat === id
                   ? "bg-accent text-accent-foreground"
                   : "bg-white/[0.04] text-muted-foreground hover:text-white hover:bg-white/[0.08]",
@@ -180,7 +180,7 @@ export function TokenDropdownPortal({
                 ? "Loading on-chain token…"
                 : `Import ${trimmedQuery.slice(0, 6)}…${trimmedQuery.slice(-4)}`}
             </button>
-            {importError && <p className="px-1 text-[11px] text-danger">{importError}</p>}
+            {importError && <p className="px-1 text-xs text-danger">{importError}</p>}
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-2.5 py-3 text-center text-xs text-muted-foreground">No token found</div>
@@ -208,7 +208,7 @@ export function TokenDropdownPortal({
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
                 {categoryMap?.[t.toUpperCase()] === "stock" && (
-                  <span className="rounded border border-emerald-400/25 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-300">
+                  <span className="rounded border border-emerald-400/25 bg-emerald-500/15 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-emerald-300">
                     Stock
                   </span>
                 )}

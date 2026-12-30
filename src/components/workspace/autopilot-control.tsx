@@ -154,7 +154,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
           <Bot aria-hidden="true" className={`size-3.5 shrink-0 ${autoPilotEnabled ? "text-emerald-400" : "text-muted-foreground"}`} />
           <span className="truncate font-medium text-foreground">Auto-Pilot</span>
           <span
-            className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${autoPilotEnabled
+            className={`rounded-full border px-1.5 py-0.5 text-xs font-semibold leading-none ${autoPilotEnabled
               ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
               : "border-white/[0.08] bg-white/[0.04] text-muted-foreground"
               }`}
@@ -162,7 +162,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
             {autoPilotEnabled ? "ON" : "OFF"}
           </span>
           {!autoPilotEnabled && !expanded && (
-            <span className="hidden truncate text-[11px] text-muted-foreground/80 sm:inline">
+            <span className="hidden truncate text-xs text-muted-foreground/80 sm:inline">
               · Up to ${autoPilotMaxPerTx}/tx
             </span>
           )}
@@ -188,7 +188,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
       </div>
 
       {(expanded || autoPilotEnabled) && (
-        <div className="mt-2 space-y-2 border-t border-white/[0.06] pt-2 text-[11px] text-muted-foreground">
+        <div className="mt-2 space-y-2 border-t border-white/[0.06] pt-2 text-xs text-muted-foreground">
           {!autoPilotEnabled ? (
             <p>
               Off by default. Turn <strong className="text-foreground">ON</strong> to let Kona ask missing details and execute up to{" "}
@@ -205,7 +205,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
 
               {vaultAddr && (
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-2 py-1">
-                  <span className="truncate font-mono text-[11px] text-foreground">{vaultAddr}</span>
+                  <span className="truncate font-mono text-xs text-foreground">{vaultAddr}</span>
                   <button
                     type="button"
                     onClick={copyAddress}
@@ -227,7 +227,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
                       key={l}
                       type="button"
                       onClick={() => setAutoPilotMaxPerTx(l)}
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${autoPilotMaxPerTx === l
+                      className={`rounded px-1.5 py-0.5 font-mono text-xs ${autoPilotMaxPerTx === l
                         ? "bg-accent/20 text-accent border border-accent/40"
                         : "border border-border hover:text-foreground"
                         }`}
@@ -247,7 +247,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
                       }
                     }}
                     aria-label="Custom Auto-Pilot max per transaction USDC"
-                    className="h-5 w-14 rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-foreground tabular-nums focus:border-accent focus:outline-none"
+                    className="h-5 w-14 rounded border border-border bg-muted px-1.5 font-mono text-xs text-foreground tabular-nums focus:border-accent focus:outline-none"
                   />
                 </div>
               </div>
@@ -269,7 +269,7 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
                   variant="outline"
                   disabled={busy || !walletAddress}
                   onClick={() => void handleFund()}
-                  className="h-7 flex-1 gap-1 px-2 text-[11px]"
+                  className="h-7 flex-1 gap-1 px-2 text-xs"
                 >
                   <ArrowDownToLine className="size-3" /> Fund
                 </Button>
@@ -279,12 +279,12 @@ export function AutopilotControl({ disabled }: { disabled?: boolean }) {
                   variant="ghost"
                   disabled={busy || !walletAddress || Number(vaultBal || 0) <= 0.002}
                   onClick={() => void handleWithdraw()}
-                  className="h-7 gap-1 px-2 text-[11px]"
+                  className="h-7 gap-1 px-2 text-xs"
                 >
                   <ArrowUpFromLine className="size-3" /> Sweep
                 </Button>
               </div>
-              {notice && <p className="text-[11px] text-accent">{notice}</p>}
+              {notice && <p className="text-xs text-accent">{notice}</p>}
             </>
           )}
         </div>

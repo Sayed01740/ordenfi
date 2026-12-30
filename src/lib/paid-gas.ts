@@ -1,0 +1,58 @@
+/** What someone paid Arc for one real Ordenfi transaction. */
+export type PaidGas = { action: "swap" | "send" | "bridge"; txHash: string; block: number; feeUsdc: number };
+
+/**
+ * The 20 newest swaps (through RouterV3), sends and bridges up to block 39118311, with the fee from
+ * each receipt: gasUsed x effectiveGasPrice. Read from Arc Mainnet on 2026-12-30. Only 8 bridges
+ * exist. Newer transactions are added by live-gas.ts, so this list only saves a slow first read.
+ */
+export const PAID_GAS: readonly PaidGas[] = [
+  { action: "swap", txHash: "0x46ac8229258182817d5e086b7ead9a9bd09e9f919b67e4ac68d635ae592de1c7", block: 39067486, feeUsdc: 0.01323558 },
+  { action: "swap", txHash: "0x38cdd837698d558a2e3cc965ac20f583f449f9561ab77b774148532176a41801", block: 38928908, feeUsdc: 0.01133241 },
+  { action: "send", txHash: "0xe15e1afbdddb90b23ca7cd0d0ae79f5533093298aa0924f379f85ef83d03e7e7", block: 38884874, feeUsdc: 0.00116208 },
+  { action: "swap", txHash: "0x2ea954902d3f9e3227783de8f795b0c8d14234b90ef6b3edb31466959656a133", block: 38869659, feeUsdc: 0.00969265 },
+  { action: "swap", txHash: "0x70b529584b888960c4be308acd44af81a7174a099d5689affa48ac307459aa65", block: 38793572, feeUsdc: 0.00928104 },
+  { action: "swap", txHash: "0x08d8b552655965c88014bab6d3c8c9b03bfc7efc4a46b08bac365c11858e091a", block: 38793514, feeUsdc: 0.00995154 },
+  { action: "swap", txHash: "0x98e0d841990ebc9b8956509a810f38702e6a6c2b02932346c653628969fece1a", block: 38782583, feeUsdc: 0.01037508 },
+  { action: "swap", txHash: "0x893965c86e6799f10e9f70f012d171dc4a2f8c60826fffd982b3c8dff067ff9c", block: 38770238, feeUsdc: 0.0092814 },
+  { action: "swap", txHash: "0xe12b932e72ffa3c1ab489b17cdc071b0694bbc656205789fc53a88da6e64a01f", block: 38769085, feeUsdc: 0.00995142 },
+  { action: "swap", txHash: "0xd443232662938862bbafa17d96317a0b8e9f961d25ddfcf5ddea49834240b48d", block: 38694102, feeUsdc: 0.0092814 },
+  { action: "swap", txHash: "0xc8cfee62bbf1466fdc9dc69762eee724e9045e896641f3f74115179b48c82179", block: 38693786, feeUsdc: 0.00995112 },
+  { action: "swap", txHash: "0x4ab116be80f63dd930e31a5159a142c68f5827fe910f0ab72a380eed41638b95", block: 38613903, feeUsdc: 0.01093584 },
+  { action: "swap", txHash: "0x5d4a4b1dbc2b5128faca80853c9acc2c46a248435c43955d77d77c2e27fdf463", block: 38613824, feeUsdc: 0.01200384 },
+  { action: "send", txHash: "0x8af95679a14ce1c8d2bbe5f72b6d14015c33ece914fdf8e2d450e18e85bcd537", block: 38600578, feeUsdc: 0.00188886 },
+  { action: "swap", txHash: "0xdea38bb0c4ea938391d550b1931f961255c95db42026d0babce83e7203d45f08", block: 38593532, feeUsdc: 0.0092817 },
+  { action: "swap", txHash: "0x716ac5bd4bb380e79f8dbd1a0b1e179fb1fd668141bd6a1d1bdb4d193365dfbb", block: 38593471, feeUsdc: 0.00995184 },
+  { action: "swap", txHash: "0xadf49d9d0e6de969c8afefe3ed6439eae528dca91a509ead16aeeafbe254cc45", block: 38593401, feeUsdc: 0.00928134 },
+  { action: "swap", txHash: "0x539306b1b80cde081b48647e25b953d2ad986461495f71db918aba068d227b1e", block: 38592329, feeUsdc: 0.00995148 },
+  { action: "swap", txHash: "0x58a4ae2a70696779ced5cd25e752d24bf751cfb75d0c3f598b770d153c240140", block: 38589489, feeUsdc: 0.01155546 },
+  { action: "swap", txHash: "0x06686517696d73ae17673c475613b01ac01f8ede4cf357f4d25c4aea92a9fb0f", block: 38589387, feeUsdc: 0.0116055 },
+  { action: "send", txHash: "0xf38c61d70c7a3a260ea6e089f688d40b5490768ab813b4d572d90d4eb960a029", block: 38588752, feeUsdc: 0.00188886 },
+  { action: "swap", txHash: "0x354fbe6acca04b150fa0553c3e7a19a29e06d67e2f17b7f86cea90c75babb85c", block: 38588141, feeUsdc: 0.00965379 },
+  { action: "swap", txHash: "0xeecafa4274928b4e6c7f0afd682794f70dc807e32ed20ff20469cf96e7dc95b5", block: 38588084, feeUsdc: 0.00995064 },
+  { action: "send", txHash: "0x467bb42a9a3428e9d3d4e1109acf76ba034715b8d698c12f495fc75dce32eb71", block: 38407233, feeUsdc: 0.00188814 },
+  { action: "send", txHash: "0xb17d5637026cdef3985eb209a367684ac53c20009413cd5bed7294b156bdd4f9", block: 37691157, feeUsdc: 0.00188886 },
+  { action: "send", txHash: "0x4322c100e7787cb07aa48e9d6ad8ef957e6919be736780023ac0b12b8d18bbf7", block: 37540615, feeUsdc: 0.00251848 },
+  { action: "send", txHash: "0x2580829c8e37e9af49e9cc89469ddf3b404ca5070a4b4f1a3c62fbf679d0553a", block: 37400023, feeUsdc: 0.00188886 },
+  { action: "send", txHash: "0x8510ad4b2214ebe6428bbcca4436a63c487ac614148c69ee21423eacdde69387", block: 37397248, feeUsdc: 0.00188886 },
+  { action: "send", txHash: "0x5aa43fc9ce8aaf8650d5fe0764cb0b4f2c69491235ec0747c93cfbc1c7e77d71", block: 37327529, feeUsdc: 0.00103352 },
+  { action: "send", txHash: "0x3876f6607a928692cd029f1f68e7e5a8ba20e0ba5492be1d7e040e611a322380", block: 37327462, feeUsdc: 0.00181331 },
+  { action: "send", txHash: "0xf2507e999a2a36c9414147725a1d83de21fdfeb05183867615de8e9a5d9c67f3", block: 37233972, feeUsdc: 0.00188886 },
+  { action: "send", txHash: "0x4a0abbcea5d2ca55d50fff67245cb20fee6b278d0366bbfd215fd06b56e219a0", block: 37221351, feeUsdc: 0.00188886 },
+  { action: "send", txHash: "0x2b634a03c327b0ccc49c5fb27715a06189ff435abb328871cc157b40782eb58d", block: 37176946, feeUsdc: 0.00188886 },
+  { action: "send", txHash: "0x094a0afa4eadb87feda31e8f6c05c9c445e24d674b761bba4981ab411fd7004e", block: 37170765, feeUsdc: 0.00241837 },
+  { action: "send", txHash: "0x6de1ebabd908c9212c10a1e3771777ee1aeefaaa8ea253de40e72c6083af2673", block: 36836129, feeUsdc: 0.00188886 },
+  { action: "bridge", txHash: "0xde1cd103ec120cf7a6e33f97dc04dd9afa317d84267e335fe4430de9407567c6", block: 36199400, feeUsdc: 0.0044161 },
+  { action: "send", txHash: "0x02d3297ccb5863a050d0cb17af9ce2b30e8fc0532b5fac0befedd99032346076", block: 35804024, feeUsdc: 0.00184561 },
+  { action: "send", txHash: "0x7baa4887c81f6aa584542d0d0fe86c48a87a68f43dd5c4c36d714b8a6bc7276e", block: 35803976, feeUsdc: 0.00229752 },
+  { action: "bridge", txHash: "0x1c3e547fd6f7a352a20916d6665ffcce4492c4ae2369094e509cbd8fb36424f0", block: 35761591, feeUsdc: 0.00425261 },
+  { action: "bridge", txHash: "0x342c11053aa7932015691912ca94155308653872813e72b9a1cd6d9bac0b6e82", block: 35761518, feeUsdc: 0.00421571 },
+  { action: "send", txHash: "0x1f03d53f65611201c1facebc922df242acdf192e60347248a11c5a4a1460483a", block: 35759597, feeUsdc: 0.0018885 },
+  { action: "send", txHash: "0xd6b55eebc0e8055f618bd5e61f6fa16e6c352d1167a5f0190faa3dffb001caa9", block: 35261097, feeUsdc: 0.00097752 },
+  { action: "send", txHash: "0xe9982fdb20fc186f63df99f949bf712ddf9e3afa473f4c909496f8f5a83491ac", block: 35255742, feeUsdc: 0.00097752 },
+  { action: "bridge", txHash: "0xb28ca423e3f97f7d9b338deeee795c60cb8e147f78226afbdc9aafe697d27e7a", block: 35128554, feeUsdc: 0.00495558 },
+  { action: "bridge", txHash: "0x1d147e8acc2e2de406208238ed242f193235d43835eca859c1910cba9e083204", block: 35123539, feeUsdc: 0.00495558 },
+  { action: "bridge", txHash: "0xcabb51ec9dce04ed1a0f60e14bf41b7c17e2d2d75001c167ee3c0288493a149a", block: 35123289, feeUsdc: 0.00495486 },
+  { action: "bridge", txHash: "0xd26302be5809778ab2861c1932812686586d7f9545ded9ab633f4c07e6c72a99", block: 34974202, feeUsdc: 0.00495486 },
+  { action: "bridge", txHash: "0xbbbc3792306b05c7c50ef6cef84ed5c86ecd4ca9817fe00023e8907ccff3875b", block: 34795141, feeUsdc: 0.00495486 },
+];

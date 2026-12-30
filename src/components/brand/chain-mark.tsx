@@ -376,7 +376,7 @@ export function ChainMark({
       {!compact && (
         <span className="min-w-0">
           <span className="block truncate text-xs font-medium text-slate-200">{extra ? extra.name : mark.name}</span>
-          <span className="block text-[9px] tracking-[0.08em] text-slate-400">{extra ? extra.short : mark.short}</span>
+          <span className="block text-xs tracking-[0.08em] text-slate-400">{extra ? extra.short : mark.short}</span>
         </span>
       )}
     </span>

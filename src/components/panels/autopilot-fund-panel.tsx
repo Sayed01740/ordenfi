@@ -297,7 +297,7 @@ export function AutopilotFundPanel() {
                 {mode === "circle" ? "Circle Auto-Pilot Vault" : "Auto-Pilot Agent Vault"}
               </span>
               {mode === "circle" && (
-                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs font-medium text-emerald-300">
                   Auto-Recovery
                 </span>
               )}
@@ -368,14 +368,14 @@ export function AutopilotFundPanel() {
                 {isMainnet ? "Arc Mainnet" : "Arc Testnet"}
               </span>
               {mode === "circle" ? (
-                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300">
+                <span className="inline-flex items-center gap-1 text-xs text-emerald-300">
                   <ShieldCheck className="size-3.5" /> Linked to Main Wallet
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={() => setBackupOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline hover:text-foreground"
+                  className="inline-flex items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground"
                 >
                   <KeyRound className="size-3" /> Backup / Restore
                 </button>
@@ -403,7 +403,7 @@ export function AutopilotFundPanel() {
               </button>
             </div>
             {showKey && (
-              <code className="block break-all rounded bg-muted p-2 font-mono text-[11px] text-foreground">
+              <code className="block break-all rounded bg-muted p-2 font-mono text-xs text-foreground">
                 {localVault.privateKey}
               </code>
             )}
@@ -575,10 +575,10 @@ export function AutopilotFundPanel() {
                 aria-label="Custom Auto-Pilot limit per transfer in USDC"
                 className="w-20 bg-transparent font-mono text-xs font-semibold text-foreground tabular-nums focus:outline-none"
               />
-              <span className="text-[11px] font-medium text-muted-foreground">USDC</span>
+              <span className="text-xs font-medium text-muted-foreground">USDC</span>
             </div>
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Kona executes swaps, sends, and bridges within this limit automatically with zero wallet popups.
           </p>
         </fieldset>

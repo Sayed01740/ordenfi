@@ -122,7 +122,7 @@ export function InvoiceView() {
   if (!invoice) {
     return (
       <div className="mx-auto w-full max-w-2xl px-4 py-10">
-        <h1 className="text-2xl font-semibold">Invoice</h1>
+        <h1 className="page-title sweep">Invoice</h1>
         {linkError && <p role="alert" className="mt-3 text-sm text-warning">{linkError}</p>}
       </div>
     );
@@ -136,7 +136,7 @@ export function InvoiceView() {
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-10">
-      <article className="print-sheet money-tool-flow rounded-2xl border border-border bg-card p-5 sm:p-7">
+      <article className="print-sheet money-tool-flow surface-card p-5 sm:p-7">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="break-words text-2xl font-semibold">Invoice {invoice.number}</h1>

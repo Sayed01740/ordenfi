@@ -56,7 +56,7 @@ export function SwapQuoteSummaryCard({
           <div className="flex items-center justify-between gap-1.5">
             <p className="text-muted-foreground text-xs">Route</p>
             {quote.bestRateBadge && (
-              <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+              <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-xs font-semibold text-emerald-400">
                 {quote.bestRateBadge}
               </span>
             )}
@@ -85,7 +85,7 @@ export function SwapQuoteSummaryCard({
           <button
             type="button"
             onClick={() => setCompareOpen((v) => !v)}
-            className="flex w-full items-center justify-between text-left text-[11px] font-medium text-slate-300 hover:text-white"
+            className="flex w-full items-center justify-between text-left text-xs font-medium text-slate-300 hover:text-white"
           >
             <span>Compare {quote.comparedQuotes.length} routes (after gas)</span>
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${compareOpen ? "rotate-180" : ""}`} />
@@ -95,21 +95,21 @@ export function SwapQuoteSummaryCard({
               {quote.comparedQuotes.map((entry) => (
                 <div
                   key={entry.engine}
-                  className="flex items-center justify-between gap-2 text-[11px]"
+                  className="flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="flex items-center gap-1.5">
                     <span className={entry.isBest ? "font-semibold text-white" : "text-muted-foreground"}>
                       {entry.label}
                     </span>
                     {entry.isBest && (
-                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-400">
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs font-bold uppercase text-emerald-400">
                         Best
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2 tabular-nums">
                     {entry.gasUsd && (
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         ~${Number(entry.gasUsd).toFixed(3)} gas
                       </span>
                     )}

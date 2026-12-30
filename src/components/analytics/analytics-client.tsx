@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHead } from "@/components/theme/page-head";
 import { useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -169,25 +170,22 @@ export function AnalyticsClient({
   const total7dVolume = stats.days.reduce((acc, d) => acc + d.volume, 0);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 text-foreground sm:px-6 sm:py-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Analytics</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+    <div className="mx-auto max-w-7xl px-0 py-8 text-foreground sm:px-6 sm:py-8">
+      <PageHead kicker="Live from Arc" title="Analytics">
+          <p>
             Protocol activity on Arc, plus your own transactions
             {stats.empty ? ". No transactions recorded yet." : ` · ${transactions.length} tx recorded`}
           </p>
-        </div>
         {stats.empty && (
           <button
             type="button"
             onClick={() => loadDemoTransactions()}
-            className="inline-flex items-center rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20 transition-colors"
+            className="mt-4 inline-flex min-h-11 items-center rounded-full border border-accent/40 bg-accent/10 px-5 py-1.5 text-sm font-medium text-accent hover:bg-accent/20 transition-colors"
           >
             Load sample activity
           </button>
         )}
-      </div>
+      </PageHead>
 
       <Card className="mb-5 min-w-0 border-accent/25 bg-card">
           <CardContent className="p-5">
@@ -197,12 +195,12 @@ export function AnalyticsClient({
                   <span className="text-xs font-medium uppercase tracking-wider text-accent">
                     Protocol Volume (Arc Mainnet)
                   </span>
-                  <span role="status" className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${feedBadge.tone}`}>
+                  <span role="status" className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${feedBadge.tone}`}>
                     <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${feedBadge.dot}`} />
                     {feedBadge.label}
                   </span>
                   {protocolVolume?.lastScannedBlock ? (
-                    <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-mono tabular-nums text-muted-foreground">
+                    <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-mono tabular-nums text-muted-foreground">
                       Block #{protocolVolume.lastScannedBlock.toLocaleString()}
                     </span>
                   ) : null}
@@ -232,7 +230,7 @@ export function AnalyticsClient({
                     { label: "Agent", val: protocolVolume.agentUsdc },
                   ].map((item) => (
                     <div key={item.label} className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-                      <div className="text-[11px] text-muted-foreground">{item.label}</div>
+                      <div className="text-xs text-muted-foreground">{item.label}</div>
                       <div className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
                         {formatUsdc(item.val)} USDC
                       </div>
@@ -301,7 +299,7 @@ export function AnalyticsClient({
                   <button
                     type="button"
                     onClick={() => loadDemoTransactions()}
-                    className="font-medium text-accent hover:underline ml-2 shrink-0"
+                    className="font-medium text-accent hover:underline ml-2 min-h-9 max-lg:min-h-11 shrink-0"
                   >
                     Load sample activity
                   </button>

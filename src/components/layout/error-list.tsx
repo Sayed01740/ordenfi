@@ -35,7 +35,7 @@ export function ErrorList() {
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:py-10">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Errors</h1>
+        <h1 className="page-title sweep">Errors</h1>
         <Button type="button" onClick={() => void load()}>Refresh</Button>
       </header>
       {problem && <p role="status">{problem}</p>}

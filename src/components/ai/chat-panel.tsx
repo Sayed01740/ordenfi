@@ -1,5 +1,6 @@
 "use client";
 
+import { motionIsOn } from "@/components/theme/motion";
 import { reportError } from "@/lib/report-error";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -298,7 +299,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
     if (!conversation) return;
     const reply = opened && revealReply ? replyRef.current : null;
     const top = reply ? conversation.scrollTop + reply.getBoundingClientRect().top - conversation.getBoundingClientRect().top - 16 : conversation.scrollHeight;
-    conversation.scrollTo({ top, behavior: opened || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    conversation.scrollTo({ top, behavior: opened || !motionIsOn() ? "instant" : "smooth" });
   }, [messages, isThinking, statusLine, visible, revealReply]);
 
   // Follow the reply as it is written, unless the user has scrolled up to read.
@@ -979,7 +980,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h2>{!avatar && <Bot aria-hidden="true" className="h-4 w-4" />} {assistantName}</h2>
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium leading-none ${
+              <span className={`rounded-full border px-2 py-0.5 text-xs font-medium leading-none ${
                 (walletChainId === 5042 || (walletChainId !== 5042002 && networkMode === "mainnet"))
                   ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                   : "border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
@@ -1120,7 +1121,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
               type="button"
               disabled={isThinking}
               onClick={() => send(s)}
-              className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 min-h-8 flex items-center justify-center text-[11px] font-medium text-foreground/90 hover:text-accent hover:border-accent/40 hover:bg-accent/10 transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50"
+              className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 min-h-8 flex items-center justify-center text-xs font-medium text-foreground/90 hover:text-accent hover:border-accent/40 hover:bg-accent/10 transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50"
             >
               {s}
             </button>
@@ -1181,7 +1182,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
             <span data-active={autoPilotEnabled}>Auto-Pilot {autoPilotEnabled ? "on" : "off"}</span>
             <span>{autoPilotEnabled ? `${autoPilotMaxPerTx} USDC per transaction` : "Confirm in wallet"}</span>
           </div>
-        ) : <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground px-1">
+        ) : <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-1">
           <Zap className={`h-3 w-3 ${autoPilotEnabled ? "text-emerald-400" : "text-accent"}`} />
           {autoPilotEnabled ? (
             <span className="text-emerald-300/90">Auto-Pilot active · Agent Vault (up to ${autoPilotMaxPerTx} USDC/tx)</span>

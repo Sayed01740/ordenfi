@@ -1,5 +1,6 @@
 import { W3SSdk } from "@circle-fin/w3s-pw-web-sdk";
 import { type Address } from "viem";
+import { CIRCLE_SESSION_KEY } from "@/sdk/circle-session";
 import { CIRCLE_BRIDGE_CHAINS, CCTP_CHAIN_CONFIG, cctpConfigByChainId } from "@/lib/cctp-chains";
 import { ARC_CHAIN_ID, ARC_CHAIN_ID_HEX, IS_ARC_MAINNET } from "@/lib/arc-chain";
 
@@ -22,7 +23,7 @@ export type CircleSession = {
   supportedBlockchains: string[];
 };
 
-const SESSION_KEY = "agfusion_circle_session_v1";
+const SESSION_KEY = CIRCLE_SESSION_KEY;
 const WALLET_META_KEY = "agfusion_circle_wallet_meta_v1";
 
 let circleSession: CircleSession | null = null;

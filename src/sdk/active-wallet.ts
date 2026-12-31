@@ -5,6 +5,7 @@
  */
 
 import type { DiscoveredWallet, InjectedProvider } from "@/sdk/wallet-adapter";
+import { hasStoredCircleSession } from "@/sdk/circle-session";
 
 const STORAGE_KEY = "agfusion_active_wallet_v1";
 const CIRCLE_META_KEY = "agfusion_circle_wallet_meta_v1";
@@ -280,6 +281,7 @@ export function getActiveProvider(): InjectedProvider | null {
 }
 
 async function restoreCircleActiveWallet(): Promise<{ provider: InjectedProvider; meta: ActiveWalletMeta } | null> {
+  if (!hasStoredCircleSession()) return null;
   try {
     const circle = await import("@/sdk/circle-pw");
     const restored = await circle.restoreCircleSession();

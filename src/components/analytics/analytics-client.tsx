@@ -1,10 +1,13 @@
 "use client";
 
 import { PageHead } from "@/components/theme/page-head";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WhenNear } from "@/components/ui/when-near";
+import { canLoadAhead, whenIdle } from "@/lib/idle";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { formatUsd } from "@/lib/utils";
 import { useProtocolVolume, type ProtocolFeedStatus } from "@/components/analytics/use-protocol-volume";
 import {
@@ -35,9 +38,13 @@ const AllocationBarChart = dynamic(
   { ssr: false, loading: ChartFallback },
 );
 
+/** The page is in English, so numbers and dates are too. The device's own language would not match what the server sent. */
+const LOCALE = "en-US";
+const never = () => () => {};
+
 const formatUsdc = (value: number) =>
   Number.isFinite(value)
-    ? value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })
+    ? value.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 6 })
     : "0.00";
 
 const CHAIN_COLORS: Record<string, string> = {
@@ -71,7 +78,7 @@ export function AnalyticsClient({
 }: {
   initialProtocolVolume: ProtocolVolumeSummary | null;
 }) {
-  const { balances, transactions: allTransactions, networkMode, hydrate, walletAddress, authenticated, loadServerTransactions, loadDemoTransactions, refreshBalances } = usePilotStore();
+  const { balances, transactions: allTransactions, networkMode, hydrate, walletAddress, authenticated, loadServerTransactions, loadDemoTransactions, refreshBalances } = usePilotStore(useShallow((state) => ({ balances: state.balances, transactions: state.transactions, networkMode: state.networkMode, hydrate: state.hydrate, walletAddress: state.walletAddress, authenticated: state.authenticated, loadServerTransactions: state.loadServerTransactions, loadDemoTransactions: state.loadDemoTransactions, refreshBalances: state.refreshBalances })));
   const {
     summary: protocolVolume,
     loading: protocolLoading,
@@ -79,10 +86,17 @@ export function AnalyticsClient({
     ageMs,
   } = useProtocolVolume(initialProtocolVolume);
   const feedBadge = FEED_BADGE[feedStatus];
+  // The last seven days depend on the visitor's own clock, which the server cannot know.
+  const inBrowser = useSyncExternalStore(never, () => true, () => false);
   const transactions = useMemo(
     () => selectAnalyticsTransactions(allTransactions, networkMode),
     [allTransactions, networkMode],
   );
+
+  // Fetch the chart code while the page is quiet, not in the middle of a scroll.
+  useEffect(() => whenIdle(() => {
+    if (canLoadAhead()) void import("@/components/analytics/analytics-charts").catch(() => {});
+  }), []);
 
   useEffect(() => {
     hydrate();
@@ -129,9 +143,9 @@ export function AnalyticsClient({
 
       const dayVolume = dayTx.reduce((sum, t) => sum + computeTxUsdVolume(t), 0);
       days.push({
-        day: d.toLocaleDateString(undefined, { weekday: "short" }),
-        date: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
-        fullDate: d.toLocaleDateString(),
+        day: d.toLocaleDateString(LOCALE, { weekday: "short" }),
+        date: d.toLocaleDateString(LOCALE, { month: "short", day: "numeric" }),
+        fullDate: d.toLocaleDateString(LOCALE),
         volume: Number(dayVolume.toFixed(6)),
         count: dayTx.length,
       });
@@ -201,7 +215,7 @@ export function AnalyticsClient({
                   </span>
                   {protocolVolume?.lastScannedBlock ? (
                     <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-mono tabular-nums text-muted-foreground">
-                      Block #{protocolVolume.lastScannedBlock.toLocaleString()}
+                      Block #{protocolVolume.lastScannedBlock.toLocaleString(LOCALE)}
                     </span>
                   ) : null}
                 </div>
@@ -290,7 +304,7 @@ export function AnalyticsClient({
             </div>
           </CardHeader>
           <CardContent>
-            <VolumeAreaChart days={stats.days} />
+            <WhenNear fallback={<ChartFallback />}><VolumeAreaChart days={stats.days} /></WhenNear>
 
             {!hasRecentVolume && (
               <div className="mt-2 flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -325,7 +339,7 @@ export function AnalyticsClient({
                     </tr>
                   </thead>
                   <tbody>
-                    {stats.days.map((day) => (
+                    {inBrowser && stats.days.map((day) => (
                       <tr key={day.date} className="border-b border-border/50 hover:bg-muted/30">
                         <th scope="row" className="py-2 pr-3 font-normal">{day.date}</th>
                         <td className="py-2 pr-3 text-muted-foreground">{day.day}</td>
@@ -352,7 +366,7 @@ export function AnalyticsClient({
               </p>
             ) : (
               <>
-                <ChainUsagePieChart chainUsage={stats.chainUsage} />
+                <WhenNear fallback={<ChartFallback />}><ChainUsagePieChart chainUsage={stats.chainUsage} /></WhenNear>
                 <ul aria-label="Chain usage counts and shares" className="mt-3 space-y-2 text-xs">
                   {stats.chainUsage.map((c) => (
                     <li key={c.name} className="flex flex-wrap items-center justify-between gap-2">
@@ -378,7 +392,7 @@ export function AnalyticsClient({
           </CardHeader>
           <CardContent>
             {allocation.some((b) => b.value > 0) ? (
-              <AllocationBarChart allocation={allocation} />
+              <WhenNear fallback={<ChartFallback />}><AllocationBarChart allocation={allocation} /></WhenNear>
             ) : (
               <p className="flex min-h-40 items-center justify-center rounded-xl bg-muted p-5 text-center text-sm text-muted-foreground">
                 {allocation.length === 0

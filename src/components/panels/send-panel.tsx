@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { TokenMark } from "@/components/brand/token-mark";
 import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { executeSend } from "@/lib/client-actions";
 import { quoteSendFee } from "@/lib/fees";
@@ -23,7 +24,7 @@ export function SendPanelBody({ initialPlan, onDraftSubmitted }: {
   onDraftSubmitted?: () => void;
 } = {}) {
   const { addTransaction, setActiveTx, setThinking, updateLiveOperation, executionMode, walletAddress, walletChainId, networkMode, liveBalanceUsdc } =
-    usePilotStore();
+    usePilotStore(useShallow((state) => ({ addTransaction: state.addTransaction, setActiveTx: state.setActiveTx, setThinking: state.setThinking, updateLiveOperation: state.updateLiveOperation, executionMode: state.executionMode, walletAddress: state.walletAddress, walletChainId: state.walletChainId, networkMode: state.networkMode, liveBalanceUsdc: state.liveBalanceUsdc })));
   const effectiveChainId =
     walletChainId === 5042 || walletChainId === 5042002
       ? walletChainId

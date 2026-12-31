@@ -8,6 +8,7 @@ import { FeeLineItems } from "@/components/ui/fee-line-items";
 import { ChainMark } from "@/components/brand/chain-mark";
 import { Field } from "@/components/panels/field";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { CHAIN_LIST } from "@/lib/chains";
 import { executeUnifiedDeposit } from "@/lib/client-actions";
 import { quoteBridgeFee } from "@/lib/fees";
@@ -15,7 +16,7 @@ import type { ChainId } from "@/types";
 
 export function UnifiedBalancePanelBody() {
   const { addTransaction, setActiveTx, setThinking, executionMode } =
-    usePilotStore();
+    usePilotStore(useShallow((state) => ({ addTransaction: state.addTransaction, setActiveTx: state.setActiveTx, setThinking: state.setThinking, executionMode: state.executionMode })));
   const [amount, setAmount] = useState("");
   const [from, setFrom] = useState<ChainId>("Base_Sepolia");
   const [busy, setBusy] = useState(false);

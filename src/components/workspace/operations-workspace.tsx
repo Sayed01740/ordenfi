@@ -17,6 +17,8 @@ import { UserGuideCard } from "@/components/onboarding/user-guide";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { usePilotStore } from "@/store/pilot-store";
+import { canLoadAhead, whenIdle } from "@/lib/idle";
+import { useShallow } from "zustand/react/shallow";
 import { cn, shortenAddress, transactionStatusLabel } from "@/lib/utils";
 import { History, ExternalLink } from "lucide-react";
 import { executeBridgeRecovery, executeSend } from "@/lib/client-actions";
@@ -115,7 +117,22 @@ export function OperationsWorkspace() {
     refreshBalances,
     loadServerTransactions,
     addMessage,
-  } = usePilotStore();
+  } = usePilotStore(useShallow((state) => ({
+    transactions: state.transactions,
+    activeTxId: state.activeTxId,
+    setActiveTx: state.setActiveTx,
+    addTransaction: state.addTransaction,
+    setThinking: state.setThinking,
+    updateLiveOperation: state.updateLiveOperation,
+    walletAddress: state.walletAddress,
+    walletChainId: state.walletChainId,
+    networkMode: state.networkMode,
+    setNetworkMode: state.setNetworkMode,
+    setWallet: state.setWallet,
+    refreshBalances: state.refreshBalances,
+    loadServerTransactions: state.loadServerTransactions,
+    addMessage: state.addMessage,
+  })));
   const [switchingNetwork, setSwitchingNetwork] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
   const active = activeTxId ? transactions.find((t) => t.id === activeTxId) : undefined;
@@ -209,6 +226,16 @@ export function OperationsWorkspace() {
     });
     return () => cancelAnimationFrame(frame);
   }, [pendingTarget, guideOpen, assistantFull]);
+
+  // A connected visitor is likely to sign soon, so the Circle code is ready before the click.
+  const connected = Boolean(walletAddress);
+  useEffect(() => {
+    if (!connected || !canLoadAhead()) return;
+    return whenIdle(() => {
+      void import("@circle-fin/app-kit").catch(() => {});
+      void import("@circle-fin/adapter-viem-v2").catch(() => {});
+    });
+  }, [connected]);
 
   async function retryActive() {
     if (active?.type !== "bridge" || !active.fromChain || !active.toChain) return;

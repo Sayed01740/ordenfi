@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { AppLink } from "@/components/ui/app-link";
 import { ArrowUpRight, Plus, ShieldCheck, Zap } from "lucide-react";
 import { ChainMark } from "@/components/brand/chain-mark";
 import { Reveal } from "@/components/theme/reveal";
@@ -15,6 +16,7 @@ import { Costs } from "./costs";
 import { HeroStage } from "./hero-stage";
 import { AppCode, LiveBlock, LiveFigures, LiveProvider, ProductBoard, SourceRace, SwapStrip } from "./live";
 import { FolderScene, LimitScene, OrbitScene, OrbScene, PayoutScene, PromptScene } from "./scenes";
+import { SettleSections } from "./settle";
 import { SiteNav } from "./site-nav";
 import styles from "./ordenfi-landing.module.css";
 
@@ -100,6 +102,7 @@ export function OrdenfiLanding() {
   return (
     <div className={styles.landing}><LiveProvider>
       <Silk />
+      <SettleSections />
       <a className="skip-link" href="#landing-main">Skip to content</a>
       <SiteNav links={links} />
 
@@ -112,7 +115,7 @@ export function OrdenfiLanding() {
           </h1>
           <p className={styles.lead}>Swap, send, and bridge USDC from one workspace. Nothing leaves your wallet until you sign.</p>
           <div className={styles.actions}>
-            <Link href="/app" prefetch={false} className={styles.primary}>Go to App</Link>
+            <AppLink href="/app" className={styles.primary}>Go to App</AppLink>
             <Link href="#workflow" className={styles.secondary}>How it works</Link>
           </div>
           <p className={styles.heroKicker}>Connected networks</p>
@@ -230,7 +233,7 @@ export function OrdenfiLanding() {
           <Kona3D act="happy" />
           <h2 id="ready-title">Ready? Open the app!</h2>
           <p>Connect a wallet, or look around first. Nothing asks for a signature until you review it.</p>
-          <div className={styles.actions}><Link href="/app" prefetch={false}>Go to App</Link><Link href="/docs">Read the docs</Link></div>
+          <div className={styles.actions}><AppLink href="/app">Go to App</AppLink><Link href="/docs">Read the docs</Link></div>
         </section>
       </main>
 

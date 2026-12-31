@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { createPaymentLink, paymentChain } from "@/lib/payment-tools";
 import { AssistantRobot } from "@/components/workspace/assistant-robot";
 import { CHAINS } from "@/lib/chains";
 
 /** Receiving requests only; signing and payment happen in the payer's workspace. */
 export function QrPayCard({ embedded = false }: { embedded?: boolean }) {
-  const { walletAddress, walletChainId, networkMode } = usePilotStore();
+  const { walletAddress, walletChainId, networkMode } = usePilotStore(useShallow((state) => ({ walletAddress: state.walletAddress, walletChainId: state.walletChainId, networkMode: state.networkMode })));
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
   const [address, setAddress] = useState("");

@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { useWallet } from "@/providers/wallet-provider";
 import { formatUsd } from "@/lib/utils";
 import {
@@ -65,7 +66,7 @@ export function UnifiedBalanceCard({
     setThinking,
     executionMode,
     refreshBalances,
-  } = usePilotStore();
+  } = usePilotStore(useShallow((state) => ({ balances: state.balances, liveBalanceUsdc: state.liveBalanceUsdc, walletAddress: state.walletAddress, walletChainId: state.walletChainId, networkMode: state.networkMode, hydrated: state.hydrated, addTransaction: state.addTransaction, setActiveTx: state.setActiveTx, setThinking: state.setThinking, executionMode: state.executionMode, refreshBalances: state.refreshBalances })));
 
   const effectiveChainId =
     walletChainId === 5042 || walletChainId === 5042002

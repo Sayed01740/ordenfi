@@ -178,7 +178,11 @@ Desktop navigation yields to a fixed bottom navigation below 1024px. On phones a
 
 ## Elevation & Depth
 
-One canvas, `src/components/theme/silk.tsx`, draws the moving cloth behind every page. It is a small WebGL picture stretched to the window. It is dimmed on app pages, stops while the page is hidden, and keeps its last frame on a device that cannot keep up.
+One canvas, `src/components/theme/silk.tsx`, draws the moving cloth behind every page. It is a small WebGL picture stretched to the window. It is dimmed on app pages, stops while the page is hidden, and keeps its last frame on a device that cannot keep up. The drawing runs in a worker (`silk-worker.ts`), so it never holds up a tap; browsers without that support draw it on the page.
+
+A device seen to be slow gets light drawing through `<html data-light>` (`src/components/theme/light.ts`): the cloth becomes a plain picture, glass bars become solid, headings skip their shine, and looping scenes rest while the page scrolls. Give any new blur or looping effect a `data-light` or `data-scrolling` rule too.
+
+Keep pages light: load wallet kits, charts and Kona's chat only when they are needed or when the page is idle (`src/lib/idle.ts`), and use `AppLink` for links to heavy pages. Do not add a `loading.tsx` at the app root: it hides the text of every page until scripts run.
 
 Tiles are translucent, with a light upper edge, a thin inner outline and a faint dot grid. The shared tile style is in `src/app/ordenfi-web3-premium.css`; the home page has its own in its CSS module. The open Kona panel is opaque because it covers other content.
 

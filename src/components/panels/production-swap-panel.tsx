@@ -26,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { TokenMark } from "@/components/brand/token-mark";
 import { TokenDropdownPortal } from "@/components/ui/token-dropdown";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { useWallet } from "@/providers/wallet-provider";
 import { executeSwap } from "@/lib/client-actions";
 import { getArcDexSwapQuote } from "@/blockchain/production-swap";
@@ -200,7 +201,7 @@ export function ProductionSwapPanel({ initialPlan, onDraftSubmitted }: {
   onDraftSubmitted?: () => void;
 } = {}) {
   const { openConnectModal } = useWallet();
-  const { addTransaction, setActiveTx, setThinking, updateLiveOperation, walletAddress, walletChainId, networkMode, liveBalanceUsdc, autoPilotMaxPerTx, autoPilotEnabled } = usePilotStore();
+  const { addTransaction, setActiveTx, setThinking, updateLiveOperation, walletAddress, walletChainId, networkMode, liveBalanceUsdc, autoPilotMaxPerTx, autoPilotEnabled } = usePilotStore(useShallow((state) => ({ addTransaction: state.addTransaction, setActiveTx: state.setActiveTx, setThinking: state.setThinking, updateLiveOperation: state.updateLiveOperation, walletAddress: state.walletAddress, walletChainId: state.walletChainId, networkMode: state.networkMode, liveBalanceUsdc: state.liveBalanceUsdc, autoPilotMaxPerTx: state.autoPilotMaxPerTx, autoPilotEnabled: state.autoPilotEnabled })));
   const effectiveChainId = initialPlan
     ? initialPlan.chain === "Arc_Mainnet" ? 5042 : 5042002
     : walletChainId === 5042 || walletChainId === 5042002

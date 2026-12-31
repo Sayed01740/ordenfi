@@ -8,7 +8,7 @@ import type {
   UnifiedBalanceSnapshot,
 } from "@/types";
 import { emptyBalanceSnapshot } from "@/lib/balances-empty";
-import { welcomeMessage } from "@/ai/orchestrator";
+import { welcomeMessage } from "@/ai/welcome-message";
 import {
   clearTransactions as clearStoredTransactions,
   loadTransactions,

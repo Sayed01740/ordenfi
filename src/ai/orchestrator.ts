@@ -116,23 +116,3 @@ export async function orchestrateUserMessage(content: string, options?: { execut
   if (transaction?.status === "success") message.content += `\n\n✅ **Completed** — ${transaction.type} of ${transaction.amount} ${transaction.token}${transaction.recipientLabel ? ` to ${transaction.recipientLabel}` : ""}.`;
   return { message, transaction };
 }
-
-export function welcomeMessage(networkMode?: "mainnet" | "testnet"): ChatMessage {
-  const isMainnet = networkMode ? networkMode === "mainnet" : IS_ARC_MAINNET;
-  const networkName = isMainnet ? "Arc Mainnet" : "Arc Testnet";
-  return {
-    id: uid("msg"),
-    role: "assistant",
-    content: [
-      "**What would you like to move?**",
-      "",
-      `Plan a swap, send a payment, or bridge on ${networkName}. Tell me what you need in your own words.`,
-      "",
-      "You review the details. Your wallet confirms the move.",
-      "",
-      "Choose a suggestion below to get started.",
-    ].join("\n"),
-    createdAt: new Date().toISOString(),
-    intent: "unknown",
-  };
-}

@@ -15,13 +15,14 @@ import { fetchInvoicePayments } from "@/lib/invoice-store";
 import { receiptPath } from "@/lib/payment-receipt";
 import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 
 const attemptKey = (invoice: Invoice) => `ordenfi_invoice_attempt_${invoiceRef(invoice)}`;
 const POLL_MS = 15_000;
 
 /** What the client sees: the invoice, its status on Arc, and one way to pay it. */
 export function InvoiceView() {
-  const { walletAddress, walletChainId, isThinking, setThinking, updateLiveOperation, addTransaction } = usePilotStore();
+  const { walletAddress, walletChainId, isThinking, setThinking, updateLiveOperation, addTransaction } = usePilotStore(useShallow((state) => ({ walletAddress: state.walletAddress, walletChainId: state.walletChainId, isThinking: state.isThinking, setThinking: state.setThinking, updateLiveOperation: state.updateLiveOperation, addTransaction: state.addTransaction })));
   const { openConnectModal, switchToArc } = useWallet();
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [linkError, setLinkError] = useState("");

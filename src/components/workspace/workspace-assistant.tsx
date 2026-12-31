@@ -1,8 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { ArrowLeft, ChevronDown, X } from "lucide-react";
-import { ChatPanel } from "@/components/ai/chat-panel";
 import { ASSISTANT_PLAN_EVENT, type AssistantPlan } from "@/lib/assistant-plan";
 import { assistantNetworkConflict, assistantReceipt, getKonaDockView, guideTo, type AssistantGuide, type KonaView } from "@/lib/assistant-tools";
 import type { PaymentChain } from "@/lib/payment-tools";
@@ -13,6 +13,16 @@ import { useAssistantWorkspace } from "./assistant-workspace-context";
 import { KonaViewToggle } from "./kona-view-toggle";
 import styles from "./assistant-robot.module.css";
 import identity from "./kona-identity.json";
+
+/** Kona's chat comes after the page itself, so the money tools are ready first. */
+const ChatPanel = dynamic(
+  () => import("@/components/ai/chat-panel").then((m) => m.ChatPanel).catch(() => ChatMissing),
+  { ssr: false, loading: () => <p role="status" className="p-5 text-sm text-muted-foreground">Opening Kona…</p> },
+);
+
+function ChatMissing() {
+  return <p role="alert" className="p-5 text-sm text-warning">Kona could not load. Check your connection and reload the page.</p>;
+}
 
 const launcherDescription: Record<AssistantMood, string> = {
   idle: "AI assistant",

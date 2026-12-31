@@ -16,6 +16,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { canLoadAhead, whenIdle } from "@/lib/idle";
 import { usePilotStore } from "@/store/pilot-store";
 import {
   BridgePanelBody,
@@ -63,6 +64,17 @@ const EscrowCard = dynamic(
   () => import("@/components/pay/escrow-card").then((m) => m.EscrowCard),
   { ssr: false, loading: ToolPanelLoading },
 );
+
+/** Fetches the other tools while the page is quiet, so a tab opens at once. A tab that is asked for first still loads itself. */
+function loadToolsAhead() {
+  for (const load of [
+    () => import("@/components/pay/receive-panel"),
+    () => import("@/components/pay/batch-payroll"),
+    () => import("@/components/pay/escrow-card"),
+    () => import("@/components/pay/onramp-card"),
+    () => import("@/components/balance/unified-balance"),
+  ]) void load().catch(() => {});
+}
 
 type TabId = "send" | "swap" | "autopilot" | "bridge" | "receive" | "batch" | "escrow" | "buy-usdc" | "unified-balance";
 
@@ -177,6 +189,8 @@ export function ToolsWorkspace({
     { id: "buy-usdc" as const, label: "Buy USDC", short: "Fiat Onramp", icon: CreditCard },
     { id: "unified-balance" as const, label: "Unified Balance", short: "Cross-chain balance", icon: Wallet },
   ], [autoPilotEnabled]);
+
+  useEffect(() => canLoadAhead() ? whenIdle(loadToolsAhead) : undefined, []);
 
   const prevAutoPilot = useRef(autoPilotEnabled);
   useEffect(() => {

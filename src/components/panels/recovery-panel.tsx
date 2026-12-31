@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ArrowRight, ChevronDown, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { executeBridgeRecovery } from "@/lib/client-actions";
 import type { TransactionRecord } from "@/types";
 import { CHAINS } from "@/lib/chains";
@@ -12,7 +13,7 @@ import { formatErrorMessage } from "@/lib/format-error";
 
 export function RecoveryPanelBody() {
   const { addTransaction, setActiveTx, setThinking, transactions, activeTxId } =
-    usePilotStore();
+    usePilotStore(useShallow((state) => ({ addTransaction: state.addTransaction, setActiveTx: state.setActiveTx, setThinking: state.setThinking, transactions: state.transactions, activeTxId: state.activeTxId })));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

@@ -6,11 +6,12 @@ import { TokenMark } from "@/components/brand/token-mark";
 import { Button } from "@/components/ui/button";
 import { cn, shortenAddress } from "@/lib/utils";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { useWallet } from "@/providers/wallet-provider";
 import { getAppKit } from "@/sdk/appkit-client";
 
 export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
-  const { walletAddress } = usePilotStore();
+  const { walletAddress } = usePilotStore(useShallow((state) => ({ walletAddress: state.walletAddress })));
   const { openConnectModal } = useWallet();
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"popup" | "inline">("popup");

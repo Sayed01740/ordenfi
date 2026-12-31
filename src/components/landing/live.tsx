@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/app-link";
 import { ArrowLeftRight, ArrowUpRight, Check, Repeat2 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { BrandLogo } from "@/components/brand/logo";
@@ -88,7 +88,7 @@ export function ProductBoard({ links }: { links: Record<RateAmount, string> }) {
         <div className={styles.productTop}>
           <BrandLogo variant="full" height={30} />
           <span className={styles.productNote}>Live prices, no wallet needed</span>
-          <Link href={links[amount]} prefetch={false} className={styles.productCta}>Open this swap</Link>
+          <AppLink href={links[amount]} className={styles.productCta}>Open this swap</AppLink>
         </div>
         <ul className={styles.productTools} aria-label="Tools in the app">{tools.map((tool, index) => <li key={tool} data-on={index === 0 || undefined}>{index === 0 ? <ArrowLeftRight size={16} aria-hidden="true" /> : <i />}{tool}</li>)}</ul>
         <div className={styles.productBody}>

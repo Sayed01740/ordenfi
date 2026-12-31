@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { AppLink } from "@/components/ui/app-link";
 import { Check } from "lucide-react";
 import { PaidFee } from "./live";
 import styles from "./ordenfi-landing.module.css";
@@ -28,7 +28,7 @@ export function Costs() {
             <h3>{plan.name}</h3>
             <ul>{plan.points.map((point) => <li key={point}><Check size={15} aria-hidden="true" />{point}</li>)}</ul>
             <p className={styles.price} key={String(gas)}>{gas ? <PaidFee action={plan.action} /> : <><b>0</b><small>Ordenfi fee</small></>}</p>
-            <Link href="/app" prefetch={false} className={styles.primary}>Open in the app</Link>
+            <AppLink href="/app" className={styles.primary}>Open in the app</AppLink>
           </article>
         ))}
       </div>

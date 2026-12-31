@@ -7,13 +7,14 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FeeLineItems } from "@/components/ui/fee-line-items";
 import { Field } from "@/components/panels/field";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { ARC_NETWORK_NAME } from "@/lib/arc-chain";
 import { executeSwap } from "@/lib/client-actions";
 import { quoteSwapFee } from "@/lib/fees";
 
 export function SwapPanelBody() {
   const { addTransaction, setActiveTx, setThinking, executionMode } =
-    usePilotStore();
+    usePilotStore(useShallow((state) => ({ addTransaction: state.addTransaction, setActiveTx: state.setActiveTx, setThinking: state.setThinking, executionMode: state.executionMode })));
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

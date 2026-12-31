@@ -1,9 +1,9 @@
 "use client";
 
-import { motionIsOn } from "@/components/theme/motion";
+import { motionIsOn, useMotionOn } from "@/components/theme/motion";
 import { reportError } from "@/lib/report-error";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "framer-motion";
 import {
   ArrowUp,
   Bot,
@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { uid, transactionStatusLabel } from "@/lib/utils";
 import { formatErrorMessage } from "@/lib/format-error";
 import { bridgeChainForWallet } from "@/lib/bridge-route";
@@ -258,7 +259,25 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
     autoPilotEnabled,
     autoPilotMaxPerTx,
     activeSwapDraft,
-  } = usePilotStore();
+  } = usePilotStore(useShallow((state) => ({
+    messages: state.messages,
+    isThinking: state.isThinking,
+    addMessage: state.addMessage,
+    setThinking: state.setThinking,
+    updateLiveOperation: state.updateLiveOperation,
+    addKonaTransaction: state.addKonaTransaction,
+    clearKonaTransaction: state.clearKonaTransaction,
+    markPreviewExecuted: state.markPreviewExecuted,
+    walletAddress: state.walletAddress,
+    walletChainId: state.walletChainId,
+    networkMode: state.networkMode,
+    liveBalanceUsdc: state.liveBalanceUsdc,
+    forceDemo: state.forceDemo,
+    autoPilotEnabled: state.autoPilotEnabled,
+    autoPilotMaxPerTx: state.autoPilotMaxPerTx,
+    activeSwapDraft: state.activeSwapDraft,
+  })));
+  const motionOn = useMotionOn();
   const [input, setInput] = useState("");
   const messageInputId = useId();
   const workspace = Boolean(workspaceHeader);
@@ -966,7 +985,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
   }
 
   return (
-    <div
+    <MotionConfig reducedMotion={motionOn ? "never" : "always"}><div
       className={workspace ? "kona-chat flex min-h-0 flex-col overflow-hidden" : "ordenfi-chat flex h-full min-h-0 flex-col overflow-hidden"}
     >
 
@@ -1192,6 +1211,6 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         </div>}
       </div>
 
-    </div>
+    </div></MotionConfig>
   );
 }

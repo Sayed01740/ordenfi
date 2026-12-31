@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import {
   ARC_CHAIN_ID,
   ARC_CURRENCY_SYMBOL,
@@ -36,7 +37,7 @@ export function ArcOnboarding() {
     signingIn,
     walletName,
   } = useWallet();
-  const { walletAddress, walletChainId, liveBalanceUsdc } = usePilotStore();
+  const { walletAddress, walletChainId, liveBalanceUsdc } = usePilotStore(useShallow((state) => ({ walletAddress: state.walletAddress, walletChainId: state.walletChainId, liveBalanceUsdc: state.liveBalanceUsdc })));
   const onArc = walletChainId === ARC_CHAIN_ID;
   const [showAdvanced, setShowAdvanced] = useState(false);
 

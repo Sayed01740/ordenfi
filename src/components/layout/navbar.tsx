@@ -5,14 +5,15 @@ import { usePathname } from "next/navigation";
 import { useState, useRef, useEffect, useId } from "react";
 import { LayoutDashboard, LineChart, LogOut, Wallet, Bot } from "lucide-react";
 import { cn, shortenAddress } from "@/lib/utils";
+import { AppLink } from "@/components/ui/app-link";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/brand/logo";
 import { ChainMark } from "@/components/brand/chain-mark";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { useWallet } from "@/providers/wallet-provider";
 import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { formatUsdc } from "@/lib/fees";
-import { getOrCreateAgentVault } from "@/sdk/agent-autopilot";
 
 const links = [
   { href: "/app", label: "Workspace", icon: LayoutDashboard },
@@ -31,7 +32,15 @@ export function Navbar() {
     transactions,
     autoPilotEnabled,
     setAutoPilotEnabled,
-  } = usePilotStore();
+  } = usePilotStore(useShallow((state) => ({
+    walletAddress: state.walletAddress,
+    walletChainId: state.walletChainId,
+    networkMode: state.networkMode,
+    liveBalanceUsdc: state.liveBalanceUsdc,
+    transactions: state.transactions,
+    autoPilotEnabled: state.autoPilotEnabled,
+    setAutoPilotEnabled: state.setAutoPilotEnabled,
+  })));
   const {
     connect,
     disconnect,
@@ -76,10 +85,12 @@ export function Navbar() {
 
   const isActive = (href: string) => pathname === href || (href === "/app" && (pathname === "/dashboard" || pathname === "/welcome")) || pathname.startsWith(`${href}/`);
   async function onWalletClick() { if (walletAddress) disconnect(); else await connect(); }
-  function toggleAutopilot() {
+  async function toggleAutopilot() {
     const next = !autoPilotEnabled;
     if (next) {
-      getOrCreateAgentVault(walletAddress);
+      // The vault must exist before Auto-Pilot is on.
+      const { getOrCreateAgentVault } = await import("@/sdk/agent-autopilot");
+      getOrCreateAgentVault(usePilotStore.getState().walletAddress);
     }
     setAutoPilotEnabled(next);
   }
@@ -103,9 +114,9 @@ export function Navbar() {
           {links.map((link) => {
             const active = isActive(link.href);
             const Icon = link.icon;
-            return <Link key={link.href} href={link.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMenu(null)} className={cn("ordenfi-nav-link", focusClass)}>
+            return <AppLink key={link.href} href={link.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMenu(null)} className={cn("ordenfi-nav-link", focusClass)}>
               <Icon aria-hidden="true" className="relative h-3.5 w-3.5" /><span className="relative font-medium">{link.label}</span>
-            </Link>;
+            </AppLink>;
           })}
         </nav>
 
@@ -116,7 +127,7 @@ export function Navbar() {
             role="switch"
             aria-checked={autoPilotEnabled}
             aria-label="Toggle Auto-Pilot"
-            onClick={toggleAutopilot}
+            onClick={() => void toggleAutopilot()}
             className={cn(
               "min-h-11 gap-1.5 sm:gap-2 rounded-xl border px-2.5 sm:px-3 text-xs font-semibold transition-all",
               focusClass,
@@ -222,7 +233,7 @@ export function Navbar() {
         {links.map((link) => {
           const active = isActive(link.href);
           const Icon = link.icon;
-          return <Link key={link.href} href={link.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMenu(null)} className={cn("flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-semibold transition-colors", focusClass, active ? "bg-accent/10 text-accent ring-1 ring-accent/30" : "text-muted-foreground hover:bg-muted hover:text-foreground")}><Icon aria-hidden="true" className="h-4 w-4" /><span>{link.label}</span></Link>;
+          return <AppLink key={link.href} href={link.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMenu(null)} className={cn("flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-semibold transition-colors", focusClass, active ? "bg-accent/10 text-accent ring-1 ring-accent/30" : "text-muted-foreground hover:bg-muted hover:text-foreground")}><Icon aria-hidden="true" className="h-4 w-4" /><span>{link.label}</span></AppLink>;
         })}
       </div>
     </nav>

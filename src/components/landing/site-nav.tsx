@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { AppLink } from "@/components/ui/app-link";
 import { ArrowRight } from "lucide-react";
 import { BrandLogo } from "@/components/brand/logo";
 import styles from "./ordenfi-landing.module.css";
@@ -38,7 +39,7 @@ export function SiteNav({ links }: { links: ReadonlyArray<{ href: string; label:
           <button ref={button} type="button" className={styles.dots} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="site-menu" onClick={() => setOpen(!open)}>
             {Array.from({ length: 9 }, (_, index) => <i key={index} />)}
           </button>
-          <Link href="/app" prefetch={false} className={`${styles.primary} ${styles.navAction}`} aria-label="Go to App"><span>Go to App</span><ArrowRight size={18} aria-hidden="true" /></Link>
+          <AppLink href="/app" className={`${styles.primary} ${styles.navAction}`} aria-label="Go to App"><span>Go to App</span><ArrowRight size={18} aria-hidden="true" /></AppLink>
         </div>
         <div id="site-menu" className={styles.navPanel} inert={!open}>
           <ul>{links.map(({ href, label }) => <li key={href}><Link href={href} onClick={() => setOpen(false)}>{label}</Link></li>)}</ul>

@@ -5,7 +5,6 @@ import { usePilotStore } from "@/store/pilot-store";
 import { isValidTxHash, verifyReceiptOnChain } from "@/lib/tx-verify";
 import { getCctpConfig } from "@/lib/cctp-chains";
 import { explorerTxUrl, IS_ARC_MAINNET } from "@/lib/arc-chain";
-import { matchesNativeArcTransfer } from "@/blockchain/live-send";
 import type { TransactionRecord, TxStep } from "@/types";
 
 export interface FinalityCheckResult {
@@ -223,6 +222,7 @@ export async function checkSingleTransactionFinality(
   if (verified.status === "success") {
     const nativeSender = tx.type === "send" && tx.steps?.find(step => step.nativeTransferSender)?.nativeTransferSender;
     if (nativeSender) {
+      const { matchesNativeArcTransfer } = await import("@/blockchain/live-send");
       const receipt = verified.receipt as { blockHash?: string; transactionHash?: string } | null;
       if ((targetChain !== "Arc_Mainnet" && targetChain !== "Arc_Testnet") ||
         !receipt?.blockHash || receipt.transactionHash !== tx.txHash || !tx.recipient ||

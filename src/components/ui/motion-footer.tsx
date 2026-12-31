@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AppLink } from "@/components/ui/app-link";
 import { ArrowRight, Asterisk } from "lucide-react";
 import { Kona3D } from "@/components/theme/kona-3d";
 import { Marquee } from "@/components/theme/marquee";
@@ -35,7 +36,7 @@ export function CinematicFooter({ home = true, className }: { home?: boolean; cl
           </div>
           <nav aria-label="Footer">
             <ul>{explore.map((link) => <li key={link.href}><Link href={linkTo(link.href)}>{link.label}</Link></li>)}</ul>
-            <ul>{more.map((link) => <li key={link.href}><Link href={link.href}>{link.label}</Link></li>)}
+            <ul>{more.map((link) => <li key={link.href}><AppLink href={link.href}>{link.label}</AppLink></li>)}
               <li><a href={ARC_EXPLORER} target="_blank" rel="noreferrer">Explorer<span className="sr-only"> (opens in a new tab)</span></a></li>
               {!IS_ARC_MAINNET && <li><a href="https://faucet.circle.com" target="_blank" rel="noreferrer">Faucet<span className="sr-only"> (opens in a new tab)</span></a></li>}
             </ul>

@@ -3,7 +3,6 @@
  * Always reuses the user-selected wallet (Rabby, MetaMask, …) — never hijacks to MetaMask.
  */
 
-import { ArcTestnet } from "@circle-fin/app-kit/chains";
 import {
   ARC_CHAIN_ID,
   ARC_CHAIN_ID_HEX,

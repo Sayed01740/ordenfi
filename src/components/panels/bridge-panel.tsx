@@ -10,6 +10,7 @@ import { TokenMark } from "@/components/brand/token-mark";
 import { TokenDropdownPortal } from "@/components/ui/token-dropdown";
 import { useWallet } from "@/providers/wallet-provider";
 import { usePilotStore } from "@/store/pilot-store";
+import { useShallow } from "zustand/react/shallow";
 import { CHAINS } from "@/lib/chains";
 import { getArcNetworkMeta } from "@/lib/arc-chain";
 import { cn } from "@/lib/utils";
@@ -184,7 +185,7 @@ function BridgeTokenSelect({
 
 export function BridgePanelBody() {
   const { addTransaction, setActiveTx, setThinking, updateLiveOperation, isThinking, walletAddress, walletType, walletChainId, networkMode, liveBalanceUsdc } =
-    usePilotStore();
+    usePilotStore(useShallow((state) => ({ addTransaction: state.addTransaction, setActiveTx: state.setActiveTx, setThinking: state.setThinking, updateLiveOperation: state.updateLiveOperation, isThinking: state.isThinking, walletAddress: state.walletAddress, walletType: state.walletType, walletChainId: state.walletChainId, networkMode: state.networkMode, liveBalanceUsdc: state.liveBalanceUsdc })));
   const { openConnectModal } = useWallet();
   const effectiveChainId =
     walletChainId === 5042 || walletChainId === 5042002

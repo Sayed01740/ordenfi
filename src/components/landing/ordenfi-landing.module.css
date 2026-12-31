@@ -67,7 +67,9 @@
 .product { display: grid; grid-template: auto 1fr / 13.5rem minmax(0, 1fr); gap: 1.4rem 1.75rem; padding: clamp(0.9rem, 2.4vw, 2rem); border-radius: clamp(1.1rem, 2.4vw, 1.9rem); background: linear-gradient(170deg, #18221bf5, #0b110df5); box-shadow: inset 0 0 0 1px #ffffff1a, inset 0 1px 0 #ffffff40, 0 3.5rem 6rem -2rem #000, 0 0 7rem -2rem #7bbd1059; text-align: left; }
 .productTop { grid-column: 1 / -1; display: grid; grid-template-columns: 13.5rem 1fr auto; align-items: center; gap: 1.75rem; }
 .productNote { color: var(--color-muted-foreground); font-size: 0.9375rem; }
-.productCta { display: inline-flex; align-items: center; min-height: 2.75rem; white-space: nowrap; padding-inline: 1.25rem; border-radius: 6rem; background: var(--color-accent); color: var(--color-accent-foreground); font-size: 0.9375rem; font-weight: 600; }
+.productCta { position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; white-space: nowrap; padding-inline: 1.25rem; border-radius: 6rem; background: var(--color-accent); color: var(--color-accent-foreground); font-size: 0.9375rem; font-weight: 600; }
+/* The board is drawn smaller than its real size, so the touch area reaches past the button. */
+.productCta::after { position: absolute; inset: -0.75rem -0.5rem; content: ""; }
 .productTools { display: grid; align-content: start; gap: 0.35rem; }
 .productTools li { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 0.8rem; border-radius: 0.6rem; color: #b5c2b4; font-weight: 500; }
 .productTools li > i { width: 7px; height: 7px; margin-inline: 4.5px; border-radius: 3px; background: #7f9180; }
@@ -104,6 +106,8 @@
 
 /* Shared section parts */
 .section { width: min(100% - 2.5rem, 85rem); margin-inline: auto; padding-top: clamp(6.5rem, 13vw, 11.5rem); }
+/* First visit only: see settle.tsx. */
+:global(html:not([data-whole])) .section:not([data-laid]) { content-visibility: auto; contain-intrinsic-size: auto 60rem; }
 .kicker { width: fit-content; padding-bottom: 0.7rem; background: linear-gradient(90deg, var(--color-accent), transparent) 0 100% / 2rem 1px no-repeat; color: #cbdcbd; font-size: 0.875rem; font-weight: 500; letter-spacing: 0.3em; text-transform: uppercase; }
 .kicker i { font-style: normal; white-space: pre; }
 .heading h2 { font-size: clamp(2.35rem, 4.6vw, 3.9rem); font-weight: 600; line-height: 1.12; letter-spacing: -0.045em; }
@@ -347,6 +351,7 @@
 :global([data-motion="on"]) .orbKona { animation: bob 4.4s ease-in-out infinite; }
 /* Looping scenes rest while they are out of the window. */
 :global([data-motion="on"]) .card[data-reveal]:not([data-live]) :is(*, *::before, *::after) { animation-play-state: paused; }
+:global([data-scrolling]) .card[data-reveal] :is(*, *::before, *::after), :global([data-scrolling]) .card[data-reveal]:is(.prompt, .sheet) { animation-play-state: paused; }
 @keyframes breathe { to { opacity: 0.4; } }
 @keyframes arrive { from { opacity: 0; transform: translateY(1.2rem); } }
 @keyframes focus-in { from { opacity: 0; filter: blur(14px); transform: translateY(0.25em); } }
@@ -358,6 +363,8 @@
 @keyframes shuffle { 0%, 26% { transform: translateY(1.1rem) rotate(2deg); z-index: 3; } 33% { transform: translateY(-2.4rem) rotate(-7deg); z-index: 3; } 34% { z-index: 1; } 42%, 60% { transform: translateY(0) rotate(-5deg); z-index: 1; } 67%, 93% { transform: translateY(0.55rem) rotate(-1deg); z-index: 2; } 100% { transform: translateY(1.1rem) rotate(2deg); z-index: 3; } }
 @keyframes spin { to { rotate: 360deg; } }
 @keyframes pick { 0% { border-color: var(--color-accent); color: var(--color-accent); outline: 1px dashed #b9fa0ab3; } 33.4%, 100% { border-color: #6e9c40; color: #6e9c40; outline: 0; } }
+:global([data-light]) .nav { background: #151e18f7; backdrop-filter: none; }
+:global([data-light]) .boxed::before { background: #0a120cb3; backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) { .nav { background: var(--color-card); backdrop-filter: none; } }
 
 /* Kona */

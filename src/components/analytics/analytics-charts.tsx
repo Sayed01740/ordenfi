@@ -27,7 +27,7 @@ const tooltipText = { color: "var(--color-foreground)" };
 
 export const formatUsdc = (value: number) =>
   Number.isFinite(value)
-    ? value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })
+    ? value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })
     : "0.00";
 
 export interface DailyVolumePoint {

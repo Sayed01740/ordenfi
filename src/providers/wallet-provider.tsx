@@ -34,7 +34,8 @@ import {
   setWalletManuallyDisconnected,
 } from "@/sdk/active-wallet";
 import { usePilotStore } from "@/store/pilot-store";
-import { isAppKitInstalled } from "@/sdk/appkit-client";
+import { useShallow } from "zustand/react/shallow";
+import { hasStoredCircleSession } from "@/sdk/circle-session";
 import { WalletModal } from "@/components/wallet/wallet-modal";
 import { useTransactionWatcher } from "@/lib/tx-watcher";
 
@@ -42,7 +43,6 @@ type WalletContextValue = {
   connecting: boolean;
   signingIn: boolean;
   authenticated: boolean;
-  appKitReady: boolean | null;
   walletName: string | null;
   chainId: number | null;
   isMainnet: boolean;
@@ -79,12 +79,21 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setAuthenticated,
     loadServerTransactions,
     refreshBalances,
-  } = usePilotStore();
+  } = usePilotStore(useShallow((state) => ({
+    setWallet: state.setWallet,
+    setLiveBalance: state.setLiveBalance,
+    walletAddress: state.walletAddress,
+    walletChainId: state.walletChainId,
+    networkMode: state.networkMode,
+    hydrate: state.hydrate,
+    setAuthenticated: state.setAuthenticated,
+    loadServerTransactions: state.loadServerTransactions,
+    refreshBalances: state.refreshBalances,
+  })));
   const [connecting, setConnecting] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authenticated, setAuthLocal] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [appKitReady, setAppKitReady] = useState<boolean | null>(null);
   const [provider, setProvider] = useState<InjectedProvider | null>(null);
   const [walletName, setWalletName] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -100,7 +109,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     hydrate();
-    isAppKitInstalled().then(setAppKitReady);
     const storedName = getStoredWalletName();
     if (storedName) setWalletName(storedName);
 
@@ -115,9 +123,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
 
     // Restore a persisted Circle Email Wallet session (Phase 4)
-    void import("@/sdk/circle-pw")
+    // The Circle code is large, so only a visitor with a saved session loads it.
+    void (hasStoredCircleSession() ? import("@/sdk/circle-pw") : Promise.resolve(null))
       .then(async (mod) => {
-        const restored = await mod.restoreCircleSession();
+        const restored = await mod?.restoreCircleSession();
         if (restored) {
           setActiveProvider(restored.provider as never, {
             uuid: "circle-pw",
@@ -509,7 +518,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       connecting,
       signingIn,
       authenticated,
-      appKitReady,
       walletName,
       chainId: walletChainId,
       isMainnet: networkMeta.isMainnet,
@@ -533,7 +541,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       connecting,
       signingIn,
       authenticated,
-      appKitReady,
       walletName,
       walletChainId,
       networkMeta,

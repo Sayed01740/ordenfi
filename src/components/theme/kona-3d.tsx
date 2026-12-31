@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { ACT_COLUMNS, poseAt, type KonaAct } from "./kona-acts";
+import { canLoadAhead, whenIdle } from "@/lib/idle";
 import { motionIsOn, onMotionChange } from "./motion";
 
 /** The turn sheet holds one turn of the model, 8 frames across and 6 down. REST is where every act begins. */
@@ -14,7 +15,7 @@ const SMALL = { act: 270, turn: 230, height: 280, suffix: "-small" };
 
 /** Decoded away from the page's own thread, once, and kept while a Kona on the page needs it. */
 async function load(name: string) {
-  const reply = await fetch(`/theme/kona-${name}.webp`);
+  const reply = await fetch(`/theme/kona-${name}.webp`, { priority: "low" });
   if (!reply.ok) throw new Error("Kona's sheet did not load");
   return createImageBitmap(await reply.blob());
 }
@@ -95,7 +96,7 @@ export function Kona3D({ act, className }: { act: KonaAct; className?: string })
     }
     /** The act comes first. Only a mouse can lead Kona's eyes, so touch screens skip the turn sheet. */
     async function fetchSheets() {
-      if (loading || !motionIsOn() || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+      if (loading || !motionIsOn() || !canLoadAhead()) return;
       loading = true;
       try {
         const first = await load(act + size.suffix);
@@ -117,10 +118,12 @@ export function Kona3D({ act, className }: { act: KonaAct; className?: string })
     const hover = (event: PointerEvent) => { if (event.pointerType === "mouse") ask(); };
     const motionChanged = () => { if (near) void fetchSheets(); sync(); };
 
-    let near = false;
+    let near = false, cancelWait = () => {};
     const nearby = new IntersectionObserver(([entry]) => {
       near = entry.isIntersecting;
-      if (near) void fetchSheets();
+      cancelWait();
+      // The page itself comes first. Kona is a still picture until then.
+      if (near) cancelWait = whenIdle(() => void fetchSheets(), 1200);
     }, { rootMargin: "900px 0px" });
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting !== inView) { inView = entry.isIntersecting; quietSince = performance.now(); sync(); }
@@ -135,6 +138,7 @@ export function Kona3D({ act, className }: { act: KonaAct; className?: string })
     document.addEventListener("visibilitychange", sync);
     return () => {
       gone = true;
+      cancelWait();
       cancelAnimationFrame(running);
       nearby.disconnect();
       observer.disconnect();

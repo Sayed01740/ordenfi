@@ -1,6 +1,6 @@
 /** What Kona does in each place. Every sheet holds 40 frames, 8 across and 5 down:
     0 is the resting pose, 11 is the pose reached, and 11 to 39 is one loop that ends where it began. */
-export const ACT_COLUMNS = 8, ACT_ROWS = 5;
+export const ACT_COLUMNS = 8;
 const REACHED = 11, LOOP = 28, END = 39;
 
 export type KonaAct = "wave" | "wink" | "happy" | "hide";

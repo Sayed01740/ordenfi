@@ -427,3 +427,8 @@ select.money-tool-control--with-icon { padding-inline: 40px 32px; }
 
 /* The card clips anything outside it, so the focus outline is drawn inside. */
 .trade-body:focus-visible { outline-offset: -3px; }
+
+/* Fingers need more room than a mouse, whatever the width of the screen. */
+@media (pointer: coarse) {
+  .trade-body button:not([role="switch"]) { min-height: 44px; }
+}

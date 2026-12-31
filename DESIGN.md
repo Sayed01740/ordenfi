@@ -182,7 +182,7 @@ One canvas, `src/components/theme/silk.tsx`, draws the moving cloth behind every
 
 Tiles are translucent, with a light upper edge, a thin inner outline and a faint dot grid. The shared tile style is in `src/app/ordenfi-web3-premium.css`; the home page has its own in its CSS module. The open Kona panel is opaque because it covers other content.
 
-Kona is the only 3D figure. `src/components/theme/kona-3d.tsx` turns Kona towards the pointer, sways when idle, and is a still picture with motion off. Each place has its own act, timed in `kona-acts.ts`: waving on the home page board, winking in the portrait card, hopping with joy above the closing call, and hiding behind the footer band on other pages. An act plays when Kona comes into view, on hover or tap, and again after nine quiet seconds. Keep one act per place. The large lime band and cropped wordmark close every page through `CinematicFooter`.
+Kona is the only 3D figure. `src/components/theme/kona-3d.tsx` turns Kona towards the pointer, sways when idle, and is a still picture with motion off. Each place has its own act, timed in `kona-acts.ts`: waving on the home page board, winking in the portrait card, hopping with joy above the closing call, and hiding behind the footer band on other pages. An act plays when Kona comes into view, on hover or tap, and again after nine quiet seconds. Keep one act per place. Screens that need 260 pixels or less get the `-small` sheets, and touch screens skip the turn sheet. The large lime band and cropped wordmark close every page through `CinematicFooter`.
 
 ## Motion
 

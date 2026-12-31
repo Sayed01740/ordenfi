@@ -111,7 +111,7 @@ function ChainIcon({ family, size }: { family: ChainFamily; size: number }) {
       return (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src="/brand/arc-logo.png"
+          src="/theme/arc-logo.webp"
           alt=""
           width={size}
           height={size}

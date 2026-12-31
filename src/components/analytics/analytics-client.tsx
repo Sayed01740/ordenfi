@@ -192,7 +192,7 @@ export function AnalyticsClient({
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium uppercase tracking-wider text-accent">
+                  <span className="inline-flex min-h-[22px] items-center text-xs font-medium uppercase tracking-wider text-accent">
                     Protocol Volume (Arc Mainnet)
                   </span>
                   <span role="status" className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${feedBadge.tone}`}>
@@ -308,7 +308,7 @@ export function AnalyticsClient({
             )}
 
             <details className="mt-4 text-sm">
-              <summary className="cursor-pointer font-medium text-accent hover:underline">
+              <summary className="cursor-pointer py-3 font-medium text-accent hover:underline">
                 View daily volume breakdown
               </summary>
               <div className="mt-3 overflow-x-auto">
@@ -388,7 +388,7 @@ export function AnalyticsClient({
             )}
             {allocation.length > 0 && (
               <details className="mt-4 text-sm">
-                <summary className="cursor-pointer font-medium text-accent hover:underline">
+                <summary className="cursor-pointer py-3 font-medium text-accent hover:underline">
                   View allocation data
                 </summary>
                 <table className="mt-3 w-full text-left text-xs tabular-nums">

@@ -1,7 +1,6 @@
 import Image from "next/image";
 import { ArrowDown, Sparkles } from "lucide-react";
 import { ChainMark } from "@/components/brand/chain-mark";
-import { LandingKona } from "./landing-kona";
 import styles from "./ordenfi-landing.module.css";
 
 /** One of the examples in content/docs/kona.md. */
@@ -35,7 +34,7 @@ export function LimitScene() {
 }
 
 export function OrbScene() {
-  return <div className={styles.orb} aria-hidden="true"><Image src="/theme/orb.webp" alt="" width={560} height={560} /><LandingKona /></div>;
+  return <div className={styles.orb} aria-hidden="true"><Image src="/theme/orb.webp" alt="" width={560} height={560} /><Image className={styles.orbKona} src="/theme/kona.webp" alt="" width={368} height={448} unoptimized /></div>;
 }
 
 /** The columns a batch file needs, from content/docs/batch-payments.md. No sample people or amounts. */

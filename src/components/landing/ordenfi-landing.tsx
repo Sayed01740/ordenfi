@@ -13,7 +13,6 @@ import type { RateAmount } from "@/lib/live-rates";
 import { ORDENFI_SUPPORT_MAILTO } from "@/lib/social";
 import { Costs } from "./costs";
 import { HeroStage } from "./hero-stage";
-import { LandingKonaMotion } from "./landing-kona";
 import { AppCode, LiveBlock, LiveFigures, LiveProvider, ProductBoard, SourceRace, SwapStrip } from "./live";
 import { FolderScene, LimitScene, OrbitScene, OrbScene, PayoutScene, PromptScene } from "./scenes";
 import { SiteNav } from "./site-nav";
@@ -99,7 +98,7 @@ function Case({ title, text, href, scene }: { title: string; text: string; href:
 
 export function OrdenfiLanding() {
   return (
-    <LandingKonaMotion><LiveProvider>
+    <div className={styles.landing}><LiveProvider>
       <Silk />
       <a className="skip-link" href="#landing-main">Skip to content</a>
       <SiteNav links={links} />
@@ -236,6 +235,6 @@ export function OrdenfiLanding() {
       </main>
 
       <CinematicFooter />
-    </LiveProvider></LandingKonaMotion>
+    </LiveProvider></div>
   );
 }

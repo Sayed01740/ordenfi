@@ -33,14 +33,11 @@ main:has(#ready-title) + .site-footer { margin-top: 0; }
 .site-topics svg { color: var(--color-accent); }
 .site-word { margin: 0 0 -0.27em; background: linear-gradient(100deg, #7ff0c0, var(--color-accent) 55%, #eaffb0); background-clip: text; color: transparent; font-size: 26.5vw; font-weight: 600; line-height: 1.12; letter-spacing: -0.075em; text-align: center; white-space: nowrap; user-select: none; }
 .site-slab { position: relative; padding: clamp(3rem, 6vw, 5rem) max(1.25rem, calc(50% - 37rem)) 1.5rem; background: linear-gradient(170deg, #cbff3f, #a9ea00); }
-.kona-3d { position: relative; aspect-ratio: 368 / 448; }
-.kona-3d > i { position: absolute; inset: 0; background: url("/theme/kona.webp") 50% / 100% 100% no-repeat; }
-.kona-3d[data-turning] > i:first-child { background-image: url("/theme/kona-turn.webp"); background-size: 800% 600%; }
-/* The act sheets are 432 wide, so a raised hand has room on both sides. */
-.kona-3d > i + i { visibility: hidden; inset-inline: -8.696%; background: none; }
-.kona-3d[data-turning] > i + i { background: var(--act) 0 0 / 800% 500% no-repeat; will-change: transform; }
-.kona-3d[data-acting] > i { visibility: hidden; }
-.kona-3d[data-acting] > i + i { visibility: visible; }
+.kona-3d { position: relative; aspect-ratio: 368 / 448; background: url("/theme/kona.webp") 50% / 100% 100% no-repeat; }
+.kona-3d[data-ready] { background: none; }
+/* The canvas is wider than Kona, so a raised hand has room on both sides. */
+.kona-3d > canvas { position: absolute; top: 0; left: -8.696%; width: 117.392%; max-width: none; height: 100%; visibility: hidden; transform-origin: 50% 96%; }
+.kona-3d[data-ready] > canvas { visibility: visible; will-change: transform; }
 /* Hiding cuts Kona off at the edge underneath, --edge above the feet. */
 .kona-3d[data-acting="hide"] { clip-path: inset(-10% -20% calc(var(--edge, 0px) * var(--sunk, 0))); }
 .site-kona { --edge: 1.4vw; position: absolute; bottom: calc(100% - 1.4vw); right: 1.5vw; width: 16.5vw; }

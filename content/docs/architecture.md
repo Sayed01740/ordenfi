@@ -27,12 +27,11 @@ Ordenfi is one Next.js application and a small set of contracts. The browser bui
 | Saved payroll lists and invoices | Your browser |
 | Protocol volume and transaction records | Ordenfi's database |
 | Keys to your wallet | Your wallet only |
-| Keys to an Auto-Pilot vault | Circle, used by Ordenfi's server |
+| Key to an Auto-Pilot vault | Your browser |
 
 ## Circle services in use
 
 - **CCTP** moves USDC between chains.
-- **Developer-Controlled Wallets** hold Auto-Pilot vaults.
 - **App Kit** supports the Unified Balance and Buy USDC screens.
 
 ## Code map

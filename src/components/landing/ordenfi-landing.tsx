@@ -62,7 +62,7 @@ const moreCases = [
 ];
 
 const questions = [
-  { q: "Does Ordenfi hold my money?", a: "No, with three exceptions that you choose. USDC you add to Unified Balance is held in Circle Gateway until you spend it. Money in an escrow is held by a contract until it is released or refunded. Money in an Auto-Pilot vault is in a wallet operated through Circle by Ordenfi's server. Nothing else leaves your wallet until you sign." },
+  { q: "Does Ordenfi hold my money?", a: "No, with three exceptions that you choose. USDC you add to Unified Balance is held in Circle Gateway until you spend it. Money in an escrow is held by a contract until it is released or refunded. Money in an Auto-Pilot vault is in a separate wallet whose key is stored in your browser, and Kona can spend it up to your limit. Nothing else leaves your wallet until you sign." },
   { q: "Has Ordenfi been audited?", a: "No external firm has audited the contracts. They have automated tests, fuzz tests and static analysis, which find some problems but do not replace an audit." },
   { q: "Do I need ETH?", a: "Not on Arc. Gas is paid in USDC. If you bridge from another chain, you need that chain's gas token there." },
   { q: "Does Ordenfi find the best price?", a: "It compares KyberSwap, Uniswap and LI.FI and ranks them after gas. It does not check every market, so it cannot promise the best price anywhere." },

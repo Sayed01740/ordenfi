@@ -66,7 +66,7 @@ flowchart LR
   W -->|signed| B[Circle CCTP]
 ```
 
-The optional Auto-Pilot vault works differently: Ordenfi's server signs for it through Circle, up to a limit you set. It is off by default. [Read the trade-off](https://ordenfi.xyz/docs/auto-pilot).
+The optional Auto-Pilot vault works differently: its key is stored in your browser, and the AI agent signs with it up to a limit you set. It is off by default. [Read the trade-off](https://ordenfi.xyz/docs/auto-pilot).
 
 ## Contracts
 
@@ -100,7 +100,7 @@ Open <http://localhost:3000>. Some features need their own keys in `.env.local`:
 |---|---|
 | Uniswap quotes | `UNISWAP_API_KEY` |
 | KyberSwap cross-chain routes | `KYBERSWAP_API_KEY` |
-| Auto-Pilot | `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET` |
+| Auto-Pilot vaults held by Circle instead of the browser (not used on ordenfi.xyz) | `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET` |
 | Unified Balance and Buy USDC | `KIT_KEY` |
 | Kona | `BAZAARLINK_API_KEY`, `BAZAARLINK_BASE_URL`, `BAZAARLINK_MODEL` |
 | Analytics and saved transactions | `DATABASE_URL` |

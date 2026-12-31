@@ -18,7 +18,7 @@
 | Ordenfi's owner wallet | One wallet, not a multisig, controls the router settings and decides escrow disputes. [Details](/docs/contracts) |
 | Ordenfi's website | A compromised site could show you a harmful transaction. Read what your wallet shows |
 | Exchanges and bridges | Swaps and bridges depend on KyberSwap, Uniswap, LI.FI and Circle |
-| Circle and Ordenfi together | Only for money in an [Auto-Pilot](/docs/auto-pilot) vault |
+| Your browser and device | Only for money in an [Auto-Pilot](/docs/auto-pilot) vault, because its key is stored there |
 | Stablecoin issuers | Circle can freeze USDC and EURC at an address |
 
 ## How the code is tested

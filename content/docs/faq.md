@@ -1,6 +1,6 @@
 ## Does Ordenfi hold my money?
 
-No, with two exceptions that you choose. Money in an [escrow](/docs/escrow) is held by a contract until it is released or refunded. Money in an [Auto-Pilot](/docs/auto-pilot) vault is in a wallet operated through Circle by Ordenfi's server. Everything else stays in your own wallet until you sign.
+No, with two exceptions that you choose. Money in an [escrow](/docs/escrow) is held by a contract until it is released or refunded. Money in an [Auto-Pilot](/docs/auto-pilot) vault is in a separate wallet whose key is stored in your browser, and Kona can spend it up to your limit. Everything else stays in your own wallet until you sign.
 
 ## Has Ordenfi been audited?
 

@@ -26,6 +26,10 @@ Choose the network button in the app and approve the switch. If the wallet refus
 2. Turn off other wallet extensions if they conflict.
 3. On a phone, open Ordenfi inside the wallet app's browser.
 
+## Rabby says "Listed by: None"
+
+Rabby shows this, and "Site popularity: Very Low", for sites that are new to it. [Wallets](/docs/wallets) explains both notices and what to check before you connect.
+
 ## My bridge stopped
 
 Do not start a second transfer. Open it in your activity list and choose **Resume bridge** or retry. More detail is on [Bridge](/docs/bridge).

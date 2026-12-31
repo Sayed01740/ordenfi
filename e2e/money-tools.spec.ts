@@ -169,6 +169,7 @@ test("buy USDC: opens Circle in a new window or on the page", async ({ page }) =
   await connect(page);
   await page.getByRole("tab", { name: /Buy USDC/ }).click();
   const tool = page.getByRole("tabpanel");
+  await expect(tool.getByText(/Not available in some countries/)).toBeVisible();
 
   const opening = page.waitForEvent("popup");
   await tool.getByRole("button", { name: "Buy USDC" }).click();

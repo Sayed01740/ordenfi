@@ -111,7 +111,7 @@ export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
         <dl className="space-y-2 border-t border-border pt-3">
           <div className="money-tool-meta">
             <dt>Payment methods</dt>
-            <dd>Card, Apple Pay or bank</dd>
+            <dd>Vary by country</dd>
           </div>
           <div className="money-tool-meta">
             <dt>Destination wallet</dt>
@@ -120,6 +120,9 @@ export function OnrampCard({ embedded = false }: { embedded?: boolean }) {
             </dd>
           </div>
         </dl>
+        <p className="money-tool-note">
+          Not available in some countries, including Bangladesh. Circle shows the options for yours at checkout.
+        </p>
       </div>
 
       <fieldset className="min-w-0">

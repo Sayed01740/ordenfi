@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { formatEther, type Address } from "viem";
@@ -27,12 +28,14 @@ import {
   type InjectedProvider,
 } from "@/sdk/wallet-adapter";
 import {
+  DISCONNECT_FLAG_KEY,
   getActiveProvider,
   getActiveWalletMeta,
   isWalletManuallyDisconnected,
   setActiveProvider,
   setWalletManuallyDisconnected,
 } from "@/sdk/active-wallet";
+import { forgetSite, siteWasRemoved, watchWallet } from "@/sdk/wallet-events";
 import { usePilotStore } from "@/store/pilot-store";
 import { useShallow } from "zustand/react/shallow";
 import { hasStoredCircleSession } from "@/sdk/circle-session";
@@ -107,10 +110,94 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   // Background real-time transaction watcher for pending/retryable operations
   useTransactionWatcher();
 
+  const stopFollowing = useRef(() => {});
+  /** The visitor picked a wallet on this page, so a slow restore must not replace it. */
+  const picked = useRef(false);
+
+  /** Clears the connection on this page only. The wallet and the sign-in session are handled by the callers. */
+  const resetConnection = useCallback(() => {
+    stopFollowing.current();
+    stopFollowing.current = () => {};
+    disconnectActiveWallet();
+    // Clear in-memory state on disconnect so another wallet won't see it on screen,
+    // while preserving per-wallet localStorage history for when this user reconnects.
+    usePilotStore.getState().resetInMemoryTransactions();
+    setProvider(null);
+    setWallet(null, null);
+    setLiveBalance(null);
+    setAuthLocal(false);
+    setAuthenticated(false);
+    setWalletName(null);
+    setError(null);
+    usePilotStore.getState().setWalletType("evm");
+  }, [setWallet, setLiveBalance, setAuthenticated]);
+
+  /** Keeps the page in step with the wallet: account, network, lock and removal. */
+  const followWallet = useCallback(
+    (p: InjectedProvider, name: string | null) => {
+      stopFollowing.current();
+      const stop = watchWallet(p, {
+        accounts: (accounts) => {
+          const current = usePilotStore.getState().walletAddress;
+          const next = accounts[0];
+          if (next) {
+            if (next.toLowerCase() === current?.toLowerCase()) return;
+            setAuthLocal(false);
+            setAuthenticated(false);
+            setWallet(next, usePilotStore.getState().walletChainId || ARC_CHAIN_ID);
+            setWalletName(name);
+            return;
+          }
+          if (current) {
+            setWallet(null, null);
+            setLiveBalance(null);
+            setAuthLocal(false);
+            setAuthenticated(false);
+            setWalletName(null);
+          }
+          // A locked wallet comes back by itself when unlocked. A removed site has to connect again.
+          void siteWasRemoved(p).then((removed) => {
+            if (!removed || stopFollowing.current !== stop) return;
+            void fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+            resetConnection();
+          });
+        },
+        chain: (id) => {
+          const current = usePilotStore.getState().walletAddress;
+          if (!current) return;
+          // The new chain id also refreshes the balance, in the live data effect below.
+          setWallet(current, id);
+        },
+      });
+      stopFollowing.current = stop;
+    },
+    [setWallet, setLiveBalance, setAuthenticated, resetConnection],
+  );
+
+  useEffect(() => () => stopFollowing.current(), []);
+
+  // Disconnecting in one tab disconnects the others.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== DISCONNECT_FLAG_KEY) return;
+      if (event.newValue !== "1") {
+        // Connected again in another tab, so this tab may restore on its next load.
+        try { sessionStorage.removeItem(DISCONNECT_FLAG_KEY); } catch { /* ignore */ }
+        return;
+      }
+      // An email wallet belongs to its own tab.
+      if (usePilotStore.getState().walletType !== "circle") resetConnection();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [resetConnection]);
+
   useEffect(() => {
     hydrate();
     const storedName = getStoredWalletName();
     if (storedName) setWalletName(storedName);
+    const savedType = usePilotStore.getState().walletType;
+    let alive = true;
 
     // If the user explicitly clicked Disconnect, never auto-reconnect on reload.
     if (isWalletManuallyDisconnected()) {
@@ -124,8 +211,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
     // Restore a persisted Circle Email Wallet session (Phase 4)
     // The Circle code is large, so only a visitor with a saved session loads it.
-    void (hasStoredCircleSession() ? import("@/sdk/circle-pw") : Promise.resolve(null))
-      .then(async (mod) => {
+    const restoredWallet = (hasStoredCircleSession() ? import("@/sdk/circle-pw") : Promise.resolve(null))
+      .then(async (mod): Promise<string | null> => {
         const restored = await mod?.restoreCircleSession();
         if (restored) {
           setActiveProvider(restored.provider as never, {
@@ -139,10 +226,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           setWalletName("Circle Email Wallet");
           usePilotStore.getState().setWalletType("circle");
           usePilotStore.getState().setAuthenticated(true);
-          return;
+          return restored.address;
         }
         // No Circle session — rebind sticky EVM provider after refresh
         const p = await getInjectedProvider();
+        if (!alive) return null;
         setProvider(p);
         usePilotStore.getState().setWalletType("evm");
         try {
@@ -154,28 +242,47 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
             } catch {
               /* fallback */
             }
+            // Disconnect or a new choice made meanwhile wins.
+            if (!alive || isWalletManuallyDisconnected()) return null;
+            if (picked.current) return usePilotStore.getState().walletAddress;
             setWallet(accs[0], actualChainId);
             setActiveProvider(p, {
               uuid: "restored",
               name: storedName || "Wallet",
               address: accs[0].toLowerCase(),
             });
+            followWallet(p, storedName);
+            return accs[0];
           }
+          // Removed or locked while the visitor was on a page that does not follow the wallet.
+          if (alive && !picked.current) setWallet(null, null);
         } catch {
           /* ignore */
         }
+        return null;
       })
       .catch(() => {
         usePilotStore.getState().setWalletType("evm");
+        return null;
       });
 
-    void fetch("/api/auth/me")
-      .then((r) => r.json())
-      .then((d) => {
+    void Promise.all([fetch("/api/auth/me").then((r) => r.json()), restoredWallet])
+      .then(([d, restored]) => {
+        if (!alive || isWalletManuallyDisconnected()) return;
+        const signedIn = d.authenticated ? (d.user?.address as string | undefined) : undefined;
+        // The sign-in lasts for days, so it must not show a wallet that no longer allows this site.
+        // An email wallet has no browser wallet to ask.
+        const shown = usePilotStore.getState().walletAddress;
+        const sameWallet = Boolean(signedIn && shown?.toLowerCase() === signedIn.toLowerCase());
+        const emailOnly = savedType === "circle" && !restored && !shown;
+        if (!sameWallet && !emailOnly) {
+          if (!restored && !picked.current) setWalletName(null);
+          return;
+        }
         const ok = Boolean(d.authenticated);
         setAuthLocal(ok);
         setAuthenticated(ok);
-        if (d.user?.address) {
+        if (signedIn) {
           const st = usePilotStore.getState();
           const currentId =
             st.walletChainId === 5042 || st.walletChainId === 5042002
@@ -183,12 +290,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
               : st.networkMode === "mainnet"
                 ? 5042
                 : 5042002;
-          setWallet(d.user.address, currentId);
-          void loadServerTransactions(d.user.address);
+          setWallet(signedIn, currentId);
+          void loadServerTransactions(signedIn);
         }
       })
       .catch(() => {});
-  }, [hydrate, setAuthenticated, setWallet, loadServerTransactions]);
+    return () => { alive = false; };
+  }, [hydrate, followWallet, setAuthenticated, setLiveBalance, setWallet, loadServerTransactions]);
 
   const refreshBalance = useCallback(async () => {
     if (!walletAddress) {
@@ -250,44 +358,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }, 15_000);
     return () => window.clearInterval(id);
   }, [walletAddress, walletChainId, networkMode, refreshBalance]);
-
-  const attachListeners = useCallback(
-    (p: InjectedProvider, address: string) => {
-      const onAccounts = (...args: unknown[]) => {
-        const accs = args[0] as string[] | undefined;
-        if (!accs?.length) {
-          setWallet(null, null);
-          setLiveBalance(null);
-          setAuthLocal(false);
-          setAuthenticated(false);
-          setWalletName(null);
-        } else {
-          // preserve current detected chain ID
-          const currentId = usePilotStore.getState().walletChainId || ARC_CHAIN_ID;
-          if (accs[0].toLowerCase() !== address.toLowerCase()) {
-            setAuthLocal(false);
-            setAuthenticated(false);
-          }
-          setWallet(accs[0], currentId);
-        }
-      };
-      const onChain = (...args: unknown[]) => {
-        const hex = String(args[0] || "0x0");
-        const id = parseInt(hex, 16);
-        // Keep current account; update chain id dynamically from wallet event
-        const addr =
-          usePilotStore.getState().walletAddress || address;
-        setWallet(addr, Number.isFinite(id) ? id : null);
-        // Trigger balance re-fetch on the new chain
-        setTimeout(() => {
-          void refreshBalance();
-        }, 100);
-      };
-      p.on?.("accountsChanged", onAccounts);
-      p.on?.("chainChanged", onChain);
-    },
-    [setWallet, setLiveBalance, setAuthenticated, refreshBalance],
-  );
 
   /**
    * EIP-4361 SIWE via personal_sign only.
@@ -369,13 +439,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       setConnecting(true);
       setError(null);
       try {
+        picked.current = true;
         // connectWallet sets sticky active wallet (Rabby stays Rabby for send/bridge)
         const { address, chainId, provider: p } = await connectWallet(wallet);
         setProvider(p);
         setWalletName(wallet.name);
         setWallet(address, chainId || ARC_CHAIN_ID);
         usePilotStore.getState().setWalletType("evm");
-        attachListeners(p, address);
+        followWallet(p, wallet.name);
         setModalOpen(false);
 
         // Connect only — never auto-prompt SIWE
@@ -388,7 +459,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setConnecting(false);
       }
     },
-    [setWallet, attachListeners, refreshBalance],
+    [setWallet, followWallet, refreshBalance],
   );
 
   const openConnectModal = useCallback(() => {
@@ -444,24 +515,18 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   );
 
   const disconnect = useCallback(() => {
-    void fetch("/api/auth/logout", { method: "POST" });
+    const wallet = getActiveProvider();
+    const email = usePilotStore.getState().walletType === "circle" || getActiveWalletMeta()?.uuid === "circle-pw";
+    void fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     void import("@/sdk/circle-pw").then((mod) => mod.clearCircleSession());
-    disconnectActiveWallet();
-    // Clear in-memory state on disconnect so another wallet won't see it on screen,
-    // while preserving per-wallet localStorage history for when this user reconnects.
-    usePilotStore.getState().resetInMemoryTransactions();
-    setProvider(null);
-    setWallet(null, null);
-    setLiveBalance(null);
-    setAuthLocal(false);
-    setAuthenticated(false);
-    setWalletName(null);
-    setError(null);
-    usePilotStore.getState().setWalletType("evm");
-  }, [setWallet, setLiveBalance, setAuthenticated]);
+    resetConnection();
+    if (wallet && !email) void forgetSite(wallet);
+  }, [resetConnection]);
 
   const connectCircleWallet = useCallback(
     (circleProvider: InjectedProvider, address: string) => {
+      picked.current = true;
+      stopFollowing.current();
       setWalletManuallyDisconnected(false);
       setProvider(circleProvider);
       setWallet(address, ARC_CHAIN_ID);

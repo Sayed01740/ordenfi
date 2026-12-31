@@ -9,7 +9,7 @@ import { hasStoredCircleSession } from "@/sdk/circle-session";
 
 const STORAGE_KEY = "agfusion_active_wallet_v1";
 const CIRCLE_META_KEY = "agfusion_circle_wallet_meta_v1";
-const DISCONNECT_FLAG_KEY = "agfusion_wallet_disconnected_v1";
+export const DISCONNECT_FLAG_KEY = "agfusion_wallet_disconnected_v1";
 
 type WalletRpcConfig = {
   name: string;
@@ -87,6 +87,13 @@ function clearCircleSelectionMarker() {
   }
 }
 
+const rawProviders = new WeakMap<InjectedProvider, InjectedProvider>();
+
+/** The wallet's own object. The guarded copy below can lack its event methods, which MetaMask keeps on its class. */
+export function rawWalletProvider(provider: InjectedProvider): InjectedProvider {
+  return rawProviders.get(provider) ?? provider;
+}
+
 function wrapWalletRpcGuard(
   provider: InjectedProvider,
   meta: ActiveWalletMeta,
@@ -146,7 +153,7 @@ function wrapWalletRpcGuard(
     }
   };
 
-  return {
+  const guarded = {
     ...provider,
     request: async (args: { method: string; params?: unknown[] | Record<string, unknown> }) => {
       if (args.method === "wallet_switchEthereumChain") {
@@ -199,6 +206,8 @@ function wrapWalletRpcGuard(
       return originalRequest(args);
     },
   } as InjectedProvider;
+  rawProviders.set(guarded, rawWalletProvider(provider));
+  return guarded;
 }
 
 export function isWalletManuallyDisconnected(): boolean {

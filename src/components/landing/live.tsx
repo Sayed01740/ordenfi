@@ -3,7 +3,6 @@
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { AppLink } from "@/components/ui/app-link";
 import { ArrowLeftRight, ArrowUpRight, Check, Repeat2 } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
 import { BrandLogo } from "@/components/brand/logo";
 import { TokenMark } from "@/components/brand/token-mark";
 import type { LiveNetwork } from "@/lib/live-network";
@@ -165,11 +164,6 @@ export function SourceRace() {
       <p>EURC behind the best, after gas, for {whole(Number(amount))} USDC</p>
     </div>
   );
-}
-
-/** A working code, so a phone can open the app from a computer screen. */
-export function AppCode() {
-  return <div className={styles.code}><QRCodeSVG value="https://ordenfi.xyz/app" size={168} marginSize={2} bgColor="#edf6e2" fgColor="#14210f" title="QR code that opens ordenfi.xyz/app" /></div>;
 }
 
 const ROUTER = "0x11a77a75f468e57fa8c009f54764e389b4f3fe32";

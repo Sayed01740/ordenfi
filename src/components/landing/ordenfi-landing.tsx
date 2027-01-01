@@ -14,8 +14,8 @@ import type { RateAmount } from "@/lib/live-rates";
 import { ORDENFI_SUPPORT_MAILTO } from "@/lib/social";
 import { Costs } from "./costs";
 import { HeroStage } from "./hero-stage";
-import { AppCode, LiveBlock, LiveFigures, LiveProvider, ProductBoard, SourceRace, SwapStrip } from "./live";
-import { FolderScene, LimitScene, OrbitScene, OrbScene, PayoutScene, PromptScene } from "./scenes";
+import { LiveBlock, LiveFigures, LiveProvider, ProductBoard, SourceRace, SwapStrip } from "./live";
+import { ApproveScene, Example, HelpScene, LanguageScene, LimitScene, OrbScene, PayoutScene, PromptScene } from "./scenes";
 import { SettleSections } from "./settle";
 import { SiteNav } from "./site-nav";
 import styles from "./ordenfi-landing.module.css";
@@ -134,10 +134,10 @@ export function OrdenfiLanding() {
               <h3 className={styles.small}>Three sources, ranked after gas</h3>
               <SourceRace />
             </Reveal>
-            <Reveal className={styles.card} delay={200}><FolderScene /><h3>Invoices and receipts</h3></Reveal>
-            <Reveal className={styles.card}><OrbitScene /><h3 className="sr-only">Bridge USDC between networks</h3></Reveal>
-            <Reveal className={styles.card} delay={120}><AppCode /><h3>Scan to open the app</h3></Reveal>
-            <Reveal className={styles.card} delay={200}><h3>Auto-Pilot limit per transfer</h3><LimitScene /><p className={styles.fine}>Off by default. You choose the limit.</p></Reveal>
+            <Reveal className={`${styles.card} ${styles.limit}`} delay={200}><h3>Auto-Pilot limit per transfer</h3><LimitScene /><p className={styles.fine}>Off by default. You choose the limit.</p></Reveal>
+            <Reveal className={styles.card}><ApproveScene /><h3>Kona prepares, you approve</h3><Example /></Reveal>
+            <Reveal className={styles.card} delay={120}><LanguageScene /><h3>Write in your own language</h3><Example /></Reveal>
+            <Reveal className={styles.card} delay={200}><HelpScene /><h3>Ask when something fails</h3><Example /></Reveal>
           </div>
         </section>
 

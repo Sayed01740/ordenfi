@@ -280,18 +280,33 @@ select.money-tool-control--with-icon { padding-inline: 40px 32px; }
 [data-kona-view="full"] .operations-grid { grid-template-columns: minmax(0, 1fr); }
 [data-kona-view="full"] .operations-assistant-column { position: static; }
 [data-kona-view="full"] .kona-surface { width: min(100%, 52rem); height: max(24rem, calc(100dvh - 10rem)); margin-inline: auto; }
-.kona-chat { flex: 1 1 auto; }
+.kona-chat { position: relative; flex: 1 1 auto; }
+/* One Kona: in the middle of an empty chat, then small beside the name. */
+.kona-3d.kona-live { position: absolute; top: 5px; left: 12px; z-index: 1; width: 118px; transform: scale(0.37); transform-origin: 0 0; pointer-events: none; }
+/* Auto-Pilot is on: a light on Kona's chest, which beats while an action runs. */
+.kona-light { position: absolute; top: 67.5%; left: var(--chest, 41.5%); width: 24%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #f0ffc4 0 14%, #b9fa0a 22%, #b9fa0a47 36%, transparent 68%); translate: -50% -50%; }
+.kona-button .kona-light, .kona-live:not([data-large]) .kona-light { width: 34%; }
+[data-motion="on"] .kona-light[data-busy] { animation: kona-beat 1.1s ease-in-out infinite alternate; }
+@keyframes kona-beat { from { opacity: 0.35; } to { opacity: 1; scale: 1.3; } }
+.kona-stage { flex: none; height: 0; }
+@media (min-height: 641px) {
+  .kona-3d.kona-live[data-large] { top: 66px; left: calc(50% - 59px); transform: none; }
+  .kona-live[data-large] ~ .kona-stage { height: 156px; }
+  .kona-live[data-large] ~ .kona-chat-header > .kona-chat-identity { padding-inline-start: 0; }
+}
+[data-motion="on"] .kona-live { transition: top 420ms cubic-bezier(0.2, 0.9, 0.2, 1), left 420ms cubic-bezier(0.2, 0.9, 0.2, 1), transform 420ms cubic-bezier(0.2, 0.9, 0.2, 1); }
 .kona-chat-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-shrink: 0;
+  min-height: 64px;
   padding: 6px 8px 6px 14px;
   border-bottom: 1px solid var(--rule-soft);
 }
 .kona-chat-identity, .kona-view-controls { display: flex; align-items: center; gap: 4px; }
-.kona-chat-identity { --kona-size: 38px; gap: 8px; }
+.kona-chat-identity { padding-inline-start: 50px; }
 .kona-chat-identity h2 { font-size: 15px; font-weight: 600; }
 .kona-view-controls button {
   display: inline-flex;

@@ -1,4 +1,5 @@
 .launcher {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 12px;
@@ -8,7 +9,7 @@
   padding: 8px 16px 8px 12px;
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: var(--color-card);
+  background: transparent;
   text-align: left;
 }
 
@@ -57,11 +58,17 @@
 }
 
 .robot[data-docked] { font-size: var(--kona-size, 52px); }
-.launcher > .robot { font-size: 60px; }
+.launcher > :global(.kona-button) { flex: none; width: 68px; }
+/* While the chat is open, Kona is in it. */
+.launcher[aria-expanded="true"] > :is(:global(.kona-button), .badge) { display: none; }
+.badge { position: absolute; top: 10px; left: 72px; width: 10px; height: 10px; border: 2px solid var(--color-card); border-radius: 50%; box-sizing: content-box; background: var(--color-accent); }
+.badge[data-tone="warning"] { background: var(--color-warning); }
+.badge[data-tone="pending"] { background: var(--color-info, #97b8d6); }
 @media (max-width: 1023px) {
   /* Fixed over the page here, so show only the robot; the text stays for screen readers. */
-  .launcher { width: auto; min-height: 60px; padding: 4px; border-radius: 16px; }
-  .launcher > .robot { font-size: 50px; }
+  .launcher { width: auto; min-height: 60px; padding: 4px; border-color: transparent; border-radius: 16px; }
+  .launcher > :global(.kona-button) { width: 54px; }
+  .badge { top: 2px; left: auto; right: 2px; }
   .launcher > svg { display: none; }
   .launcherCopy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
@@ -250,8 +257,6 @@
   opacity: 0.9;
 }
 
-.launcher:is(:hover, :focus-visible) .head { transform: translateY(-0.035em) rotate(-8deg); }
-.launcher:active .head { transform: translateY(0.025em) rotate(3deg) scale(0.98); }
 
 .robot[data-robot-mood="thinking"] .eyes > span { transform: scaleY(.72) skewX(-13deg); animation: signal 1.14s ease-in-out 3; }
 .robot[data-robot-mood="thinking"] .eyes > span + span { animation-delay: 140ms; }
@@ -266,8 +271,6 @@
 .robot[data-unread] .antenna { animation: antenna-flick 700ms var(--ease-kona) both; }
 .robot[data-unread] .antenna::before { animation: signal 670ms ease-in-out 1; }
 
-.launcher .robot[data-robot-mood="idle"] .eyes > span { animation: blink 4.6s ease-in-out both; }
-.launcher .robot[data-robot-mood="idle"] { animation: idle-shift 4.6s ease-in-out both; }
 .robot[data-docked][data-robot-mood="idle"] .head { animation: lift-head 690ms var(--ease-kona) both; }
 .robot[data-docked][data-robot-mood="idle"] .body { animation: respond 690ms var(--ease-kona) both; }
 .robot[data-docked][data-robot-mood="idle"] .arm:nth-child(2) { animation: wave 650ms var(--ease-kona) both; }
@@ -277,7 +280,6 @@
 .robot[data-courier] .arm:nth-child(2) { transform: rotate(-102deg); animation: present 700ms var(--ease-kona) both; }
 .robot[data-signal="network"] .head { animation: check-network 740ms var(--ease-kona) both; }
 .robot[data-signal="expired"] .antenna { animation: antenna-dim 740ms var(--ease-kona) both; }
-.launcher[data-preview-gaze] .eyes { animation: look 860ms var(--ease-kona) both; }
 
 .receipt {
   position: absolute;
@@ -403,7 +405,6 @@
 }
 
 :global([data-motion="off"]) .robot .head { transition: none; }
-:global([data-motion="off"]) .launcher:is(:hover, :focus-visible, :active) .head { transform: none; }
 :global([data-motion="off"]) .robot[data-robot-mood], :global([data-motion="off"]) .robot[data-robot-mood] *, :global([data-motion="off"]) .robot[data-robot-mood] *::before { animation: none !important; }
 :global([data-motion="off"]) .robot .eyes { transform: none; transition: none; }
 :global([data-motion="off"]) .robot[data-unread] .antenna::before { animation: none; }

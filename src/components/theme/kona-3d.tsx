@@ -6,15 +6,19 @@ import { canLoadAhead, whenIdle } from "@/lib/idle";
 import { motionIsOn, onMotionChange } from "./motion";
 
 /** The turn sheet holds one turn of the model, 8 frames across and 6 down. REST is where every act begins. */
-const COLUMNS = 8, LAST = 47, REST = 18;
+export const COLUMNS = 8, LAST = 47, REST = 18;
 /** Seconds of quiet before Kona repeats the act without being asked. */
 const QUIET = 9;
 /** Pixels of one frame in the full and the small sheets. A turn frame sits in the middle of the wider act frame. */
 const FULL = { act: 432, turn: 368, height: 448, suffix: "" };
-const SMALL = { act: 270, turn: 230, height: 280, suffix: "-small" };
+export const SMALL = { act: 270, turn: 230, height: 280, suffix: "-small" };
+
+/** Where a frame goes on the canvas. Kona stands right of the middle in an act frame, so that frame moves
+    left by as much as a turn frame moves right. Without this Kona jumps sideways between the two. */
+export const frameLeft = (size: typeof FULL, width: number) => (width === size.act ? size.turn - size.act : size.act - size.turn) / 2;
 
 /** Decoded away from the page's own thread, once, and kept while a Kona on the page needs it. */
-async function load(name: string) {
+export async function load(name: string) {
   const reply = await fetch(`/theme/kona-${name}.webp`, { priority: "low" });
   if (!reply.ok) throw new Error("Kona's sheet did not load");
   return createImageBitmap(await reply.blob());
@@ -48,7 +52,7 @@ export function Kona3D({ act, className }: { act: KonaAct; className?: string })
       if (key === drawn) return;
       drawn = key;
       pen!.clearRect(0, 0, size.act, size.height);
-      pen!.drawImage(sheet, (frame % ACT_COLUMNS) * width, Math.floor(frame / COLUMNS) * size.height, width, size.height, (size.act - width) / 2, 0, width, size.height);
+      pen!.drawImage(sheet, (frame % ACT_COLUMNS) * width, Math.floor(frame / COLUMNS) * size.height, width, size.height, frameLeft(size, width), 0, width, size.height);
     }
     function rest(now: number) {
       playing = false;

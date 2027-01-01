@@ -231,12 +231,13 @@ async function executeKonaMainnetSwap(params: {
 
 const OPERATION_TITLES: Record<string, string> = { send: "Send", swap: "Swap", bridge: "Bridge", route: "Bridge & send", deploy: "Agent registration" };
 
-export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspaceHeader, tools, onAssistantMoodChange, onReviewPlan, onGuide, revealReply = false, visible = true }: {
+export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspaceHeader, tools, onAssistantMoodChange, onTypingChange, onReviewPlan, onGuide, revealReply = false, visible = true }: {
   avatar?: ReactNode;
   assistantName?: string;
   workspaceHeader?: ReactNode;
   tools?: ReactNode;
   onAssistantMoodChange?: (mood: AssistantMood) => void;
+  onTypingChange?: (typing: boolean) => void;
   onReviewPlan?: (plan: AssistantPlan) => void;
   onGuide?: (guide: AssistantGuide) => void;
   revealReply?: boolean;
@@ -309,6 +310,11 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
   useEffect(() => {
     onAssistantMoodChange?.(mood);
   }, [mood, onAssistantMoodChange]);
+
+  const typing = input.trim().length > 0;
+  useEffect(() => {
+    onTypingChange?.(typing);
+  }, [typing, onTypingChange]);
 
   useEffect(() => {
     const opened = visible && !wasVisible.current;
@@ -583,6 +589,7 @@ export function ChatPanel({ avatar, assistantName = "Ordenfi assistant", workspa
         } catch (err) {
           reportError("vault", err);
           const msg = formatErrorMessage(err, "Auto-Pilot could not complete.");
+          setChatError(`Auto-Pilot could not complete: ${msg}`);
           const msgId = uid("msg");
           addMessage({
             id: msgId,

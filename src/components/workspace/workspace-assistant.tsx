@@ -1,14 +1,16 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronDown, X } from "lucide-react";
 import { ASSISTANT_PLAN_EVENT, type AssistantPlan } from "@/lib/assistant-plan";
 import { assistantNetworkConflict, assistantReceipt, getKonaDockView, guideTo, type AssistantGuide, type KonaView } from "@/lib/assistant-tools";
 import type { PaymentChain } from "@/lib/payment-tools";
 import { usePilotStore } from "@/store/pilot-store";
-import { AssistantRobot, type AssistantMood } from "./assistant-robot";
+import type { AssistantMood } from "./assistant-robot";
 import { AssistantNetworkNotice, AssistantQuoteNotice, AssistantTransactionCard, transactionStatus } from "./assistant-toolbelt";
+import { KonaLive } from "./kona-live";
+import { konaChatCue } from "./kona-chat-cue";
 import { useAssistantWorkspace } from "./assistant-workspace-context";
 import { KonaViewToggle } from "./kona-view-toggle";
 import styles from "./assistant-robot.module.css";
@@ -44,8 +46,7 @@ export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, o
   const [mood, setMood] = useState<AssistantMood>("idle");
   const [unreadReply, setUnreadReply] = useState(false);
   const [revealReply, setRevealReply] = useState(false);
-  const [guiding, setGuiding] = useState(false);
-  const guideTimer = useRef<number | undefined>(undefined);
+  const [typing, setTyping] = useState(false);
   const latestVisibility = useRef(false);
   const surfaceRef = useRef<HTMLElement>(null);
   const restoreRef = useRef<HTMLButtonElement>(null);
@@ -55,6 +56,7 @@ export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, o
   const walletChainId = usePilotStore(state => state.walletChainId);
   const networkMode = usePilotStore(state => state.networkMode);
   const busy = usePilotStore(state => state.isThinking);
+  const autoPilot = usePilotStore(state => state.autoPilotEnabled);
   const tx = usePilotStore(state => state.transactions.find(item => item.id === state.konaTxId));
   const planConflict = assistantNetworkConflict(planChain, Boolean(walletAddress), walletChainId, networkMode);
   const requestConflict = assistantNetworkConflict(requestChain, Boolean(walletAddress), walletChainId, networkMode);
@@ -62,19 +64,17 @@ export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, o
   const requiredChain = planConflict ? planChain : requestChain;
   const status = tx ? transactionStatus(tx) : undefined;
   const pending = Boolean(tx && tx.executionMode !== "demo" && tx.status !== "success" && tx.status !== "error" && tx.status !== "retryable");
-  const signal = networkConflict ? "network" : quoteExpired ? "expired" : pending ? "pending" : undefined;
   const receipt = tx?.status === "success" ? assistantReceipt(tx) : null;
   const receiptReady = Boolean(receipt && (tx?.type !== "bridge" || receipt.scope === "Destination receipt"));
+  const empty = usePilotStore(state => !state.messages.some(message => message.role === "user"));
+  const lastMessage = usePilotStore(state => state.messages.at(-1));
+  const [since] = useState(() => Date.now());
+  const cue = konaChatCue({ empty, busy, typing: typing && visible, failed: mood === "error", last: lastMessage, tx, confirmed: receiptReady, since });
 
   function showGuide(guide: AssistantGuide) {
     revealWorkspace();
-    setGuiding(true);
-    window.clearTimeout(guideTimer.current);
-    guideTimer.current = window.setTimeout(() => setGuiding(false), 500);
     guideTo(guide);
   }
-
-  useEffect(() => () => window.clearTimeout(guideTimer.current), []);
 
   function revealWorkspace() {
     if (view === "full" || window.matchMedia("(max-width: 1023px)").matches) {
@@ -97,21 +97,6 @@ export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, o
     if (next === "reply" && !latestVisibility.current) setUnreadReply(true);
   }, []);
 
-  function trackPointer(event: PointerEvent<HTMLButtonElement>) {
-    if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
-    const launcher = event.currentTarget;
-    const face = launcher.firstElementChild?.getBoundingClientRect();
-    if (!face) return;
-    const clamp = (n: number) => Math.max(-4, Math.min(4, n));
-    launcher.style.setProperty("--gaze-x", `${clamp((event.clientX - face.left - face.width / 2) / 8)}px`);
-    launcher.style.setProperty("--gaze-y", `${clamp((event.clientY - face.top - face.height / 2) / 9)}px`);
-  }
-
-  function resetGaze(event: PointerEvent<HTMLButtonElement>) {
-    event.currentTarget.style.removeProperty("--gaze-x");
-    event.currentTarget.style.removeProperty("--gaze-y");
-  }
-
   const launcherMood = mood === "reply" && !unreadReply ? "idle" : mood;
   const launcherStatus = launcherMood !== "idle" ? launcherDescription[launcherMood] :
     networkConflict ? "Network mismatch" : quoteExpired ? "Swap quote expired" : status ?? launcherDescription.idle;
@@ -133,14 +118,13 @@ export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, o
           type="button"
           className={styles.launcher}
           onClick={() => changeView(visible ? "closed" : "popup")}
-          onPointerMove={trackPointer}
-          onPointerLeave={resetGaze}
           aria-label={visible ? "Hide Kona" : "Ask Kona"}
           aria-describedby="assistant-launcher-status"
           aria-expanded={visible}
           aria-controls="workspace-assistant"
         >
-          <AssistantRobot mood={launcherMood === "idle" && receiptReady ? "reply" : launcherMood} unread={unreadReply} docked={visible} guiding={guiding} receipt={receiptReady} signal={unreadReply ? undefined : signal} />
+          <KonaLive place="button" cue={unreadReply && cue === null ? { act: "wave", key: `reply:${lastMessage?.id}` } : cue} alive={!busy} autoPilot={autoPilot} busy={busy} />
+          {(launcherTone || pending) && <span className={styles.badge} data-tone={launcherTone ?? "pending"} aria-hidden="true" />}
           <span className={styles.launcherCopy} data-tone={launcherTone}>
             <strong>{identity.name}</strong>
             <span id="assistant-launcher-status" aria-live="polite">{launcherStatus}</span>
@@ -164,12 +148,10 @@ export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, o
       >
         <ChatPanel
           assistantName={identity.name}
-          workspaceHeader={
+          workspaceHeader={<>
+            <KonaLive place="chat" cue={cue} alive={empty && !busy} autoPilot={autoPilot} busy={busy} />
             <header className="kona-chat-header">
               <div className="kona-chat-identity">
-                {(view === "full" || view === "docked") && (
-                  <AssistantRobot mood={mood === "idle" && receiptReady ? "reply" : mood} docked guiding={guiding} receipt={receiptReady} signal={signal} />
-                )}
                 <h2 id="kona-chat-heading">{identity.name}</h2>
               </div>
               <div role="group" aria-label="Kona view controls" className="kona-view-controls">
@@ -185,7 +167,8 @@ export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, o
                 </button>
               </div>
             </header>
-          }
+            <div className="kona-stage" aria-hidden="true" />
+          </>}
           tools={visible && (networkConflict || quoteExpired || tx) ? (
             <div role="region" aria-label="Assistant tools and live status" className="kona-live-status scrollbar-thin">
               {networkConflict && (
@@ -206,6 +189,7 @@ export function WorkspaceAssistant({ view, onViewChange, onBack, requestChain, o
             </div>
           ) : undefined}
           onAssistantMoodChange={updateMood}
+          onTypingChange={setTyping}
           onReviewPlan={(plan: AssistantPlan) => {
             revealWorkspace();
             window.dispatchEvent(new CustomEvent(ASSISTANT_PLAN_EVENT, { detail: plan }));

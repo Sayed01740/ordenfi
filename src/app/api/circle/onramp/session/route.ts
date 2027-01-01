@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createAppServerKit, KitError } from "@circle-fin/app-kit/server";
-import { getSessionUser } from "@/lib/session";
 import { clientIp } from "@/lib/rate-limit";
 import { sharedRateLimit } from "@/lib/shared-rate-limit";
 import { readLimitedJson } from "@/lib/read-limited-json";
@@ -72,21 +71,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const session = await getSessionUser();
-  if (
-    session?.address &&
-    session.address.toLowerCase() !== destinationAddress.trim().toLowerCase()
-  ) {
-    return NextResponse.json(
-      { error: "destinationAddress does not match the signed-in wallet." },
-      { status: 403, headers: { "Cache-Control": "no-store" } },
-    );
-  }
-
-  const normalizedAddress = destinationAddress.trim().toLowerCase();
-  const appUserId = session?.address
-    ? `agfusion:${session.address.toLowerCase()}`
-    : `agfusion:${normalizedAddress}`;
+  // The wallet on screen decides, not the sign-in: a sign-in can still be for an account the user has since left.
+  const appUserId = `agfusion:${destinationAddress.trim().toLowerCase()}`;
 
   const rawAssets = (body as { assets?: unknown }).assets;
   const assets = Array.isArray(rawAssets)

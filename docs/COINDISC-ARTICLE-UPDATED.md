@@ -40,7 +40,7 @@ Security on OrdenFi combines **live production defenses** with a forward-looking
 - **Active Today:**
   - **Transport-Layer PQ Protection:** `ordenfi.xyz` uses Cloudflare TLS 1.3 with Post-Quantum Hybrid Key Agreement (`X25519MLKEM768`) to defend against *harvest-now, decrypt-later* attacks.
   - **Pre-Execution Simulation & Compliance:** Every Uniswap V3 swap is simulated locally and upstream before signing, paired with **Circle Compliance Engine** screening and Arc's 20 Gwei minimum base-fee enforcement.
-  - **Admin Key Rotation Readiness:** All OrdenFi core contracts support `transferOwnership` for clean migration to multisig or PQ-ready signers without redeployment.
+  - **Admin Key Rotation Readiness:** `OrdenFiRouter` and `OrdenFiRegistry` support `transferOwnership`, so their admin role can move to a multisig or PQ-ready smart account without redeployment. `OrdenFiDisperse` has no admin key. The live `OrdenFiEscrow` cannot yet hand over its arbitrator role; the next contract version adds this.
 
 - **Upcoming / Planned Post-Quantum Features:**
   - **Opt-In PQ Guardian (`SLH-DSA-SHA2-128s`):** Leveraging Arc Mainnet's native PQ Signature Verify Precompile (`0x1800...0004`, NIST FIPS 205) as an optional 2FA/guardian layer for high-value escrow and treasury approvals without changing the default 1-click UX.

@@ -113,7 +113,7 @@ export function OrdenfiLanding() {
             <span><span className={styles.echo} data-letter="K">K</span>eep <em>stablecoins</em></span>{" "}
             <span><span className={styles.boxed}><b>in order</b></span> on Arc</span>
           </h1>
-          <p className={styles.lead}>Swap, send, and bridge USDC from one workspace. Nothing leaves your wallet until you sign.</p>
+          <p className={styles.lead}>Swap, send, and bridge USDC from one workspace. Do it yourself or let Kona handle it for you.</p>
           <div className={styles.actions}>
             <AppLink href="/app" className={styles.primary}>Go to App</AppLink>
             <Link href="#workflow" className={styles.secondary}>How it works</Link>

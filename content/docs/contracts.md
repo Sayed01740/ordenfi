@@ -8,8 +8,8 @@ The contracts are written in Solidity 0.8.24 and built for the Cancun EVM with 2
 | OrdenFiRouterV2 | Earlier swap router | `0x0123735279dbF2E327B7ac1071fB470bd72e9CA5` | [Yes](https://repo.sourcify.dev/5042/0x0123735279dbF2E327B7ac1071fB470bd72e9CA5) |
 | OrdenFiRouter | First router, still used to record sends and bridges | `0x11a77a75f468e57fa8c009f54764e389b4f3fe32` | [Exact](https://repo.sourcify.dev/5042/0x11a77a75f468e57fa8c009f54764e389b4f3fe32) |
 | OrdenFiDisperse | Batch payments | `0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0` | [Yes](https://repo.sourcify.dev/5042/0x1E24dB5F90a5BaF8e11A4736F835Dfc43dCB23a0) |
-| OrdenFiEscrow | Escrow | `0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F` | Not yet |
-| OrdenFiRegistry | Project and module records | `0x06B16942e9bcE49b38281704eDBeE4CAE28FD884` | Not yet |
+| OrdenFiEscrow | Escrow | `0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F` | [Exact](https://repo.sourcify.dev/5042/0x206ffcc9510E9ffF0F0262D2d7485D8Cc13f023F) |
+| OrdenFiRegistry | Project and module records | `0x06B16942e9bcE49b38281704eDBeE4CAE28FD884` | [Exact](https://repo.sourcify.dev/5042/0x06B16942e9bcE49b38281704eDBeE4CAE28FD884) |
 
 A Sourcify match means the published source compiles to the code on Arc. It does not mean the code is safe.
 
